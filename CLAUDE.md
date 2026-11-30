@@ -215,7 +215,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-11-30: Phase A.8: each AI player keeps the level chosen when it was added (`seat.lvl`), shown as "AI · Hard" in the lobby. The e2e mixed test now uses the A.7 page (af7720f) as the previous release.
+- 2026-11-30: Phase A.8 (6cd2a2c): each AI player keeps the level chosen when it was added (`seat.lvl`), shown as "AI · Hard" in the lobby. The e2e mixed test now uses the A.7 page (af7720f) as the previous release.
 
 - 2026-11-30: Normal AI now slips on 35% of moves (04d1dff) (calibrated to sit halfway between Easy and Hard); the original AI is kept as "Classic" for standing in for away or timed-out people. `tests/ai-sim.js --calibrate` added.
 - 2026-11-30: Hard AI re-tuned for fewest points left (b39d95f); `tests/ai-sim.js` now reports points left per round, points when not winning, and a per-table-size breakdown, and checks Hard isn't left with more points than Normal.
