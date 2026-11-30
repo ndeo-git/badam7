@@ -176,6 +176,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-11-30: admin.html: the AI-win and round-time tiles say how many recorded rounds they are based on and since when (backfilled rounds have no winner or duration).
 - 2026-11-30: Rules published in the Firebase console and checked from outside: strangers can't read or change stats, feedback or admin data, junk writes are refused, tables still work.
 - 2026-11-30: Phase A.6 (046764b): anonymous stats, ⭐ feedback, admin.html (Google sign-in, charts, active tables, inbox, backfill, cleanup), validated rules in `database.rules.json`, tests in `tests/`. The copy of this file outside the repo was removed.
 - 2026-11-30: Phase A.6 (admin) planned. Changelog and the Host keys roadmap item added.

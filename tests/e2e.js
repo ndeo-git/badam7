@@ -163,7 +163,7 @@ S.admin = async () => {
   await a.goto(ORIGIN + '/admin.html'); ok(/Sign in with Google/.test(await a.textContent('#main')), 'sign-in screen');
   await click(a, '[data-a=in]'); await a.waitForSelector('.tiles');
   const tiles = await a.$$eval('.tile', t => t.map(x => x.textContent));
-  ok(tiles.some(x => /^1tables/.test(x)) && tiles.some(x => /^2rounds dealt/.test(x)) && tiles.some(x => /^1rounds finished/.test(x)) && tiles.some(x => /^1tables active now/.test(x)) && tiles.some(x => /^2new feedback/.test(x)), 'tiles before backfill', tiles);
+  ok(tiles.some(x => /^1tables/.test(x)) && tiles.some(x => /^2rounds dealt/.test(x)) && tiles.some(x => /^1rounds finished/.test(x)) && tiles.some(x => /won by AI: 0 of 1 finished round recorded since/.test(x)) && tiles.some(x => /^1tables active now/.test(x)) && tiles.some(x => /^2new feedback/.test(x)), 'tiles before backfill', tiles);
   ok(await a.$$eval('.fb p', p => p.some(x => x.textContent.includes('<script>'))), 'feedback text escaped');
   ok((await a.textContent('#main')).includes('2 tables to add'), 'backfill count', (await a.textContent('#main')).match(/Backfill.{0,120}/));
   await click(a, '[data-a=bf]');

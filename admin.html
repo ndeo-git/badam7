@@ -156,10 +156,12 @@ function upkeep(m){const S=D.stats,bfAt=S.bf&&num(S.bf.at),todo=backfillList().l
 function draw(){const m=model(),T=now();
  const ret=Object.values(m.days).filter(s=>s.size>=2).length,players=Object.keys(m.first).length,active=Object.values(D.t).filter(v=>v&&Object.keys(v.online||{}).length).length;
  const rd=(D.admin&&D.admin.read)||{},un=Object.keys(D.feedback).filter(id=>!rd[id]).length,aiWon=m.done.filter(r=>r.done.aiWon).length;
+ /* winners and round times exist only for rounds recorded since Phase A.6; backfilled tables never saved them */
+ const since=m.done.length?Math.min(...m.done.map(r=>r.at)):0,rec=`${m.done.length} finished round${m.done.length===1?'':'s'} recorded since ${since?fmtDate(since):''}`;
  const tile=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
  main(`<div class="tiles">${tile(m.tables.length,'tables')}${tile(m.rounds.length+m.bfRounds,'rounds dealt'+(m.bfRounds?` (${m.bfRounds} backfilled)`:''))}${tile(m.done.length,'rounds finished'+(m.abandoned?` · ${m.abandoned} abandoned`:''))}
  ${tile(players,'players')}${tile(ret,'returning (seen on 2+ days)')}${tile(one(avg(m.perV)),`players per table (${one(avg(m.hum))} people, ${one(avg(m.ai))} AI)`)}
- ${tile(dur(m.ms.length?avg(m.ms):NaN),'average round'+(m.ms.length?` · median ${dur(m.ms[m.ms.length>>1])}`:''))}${tile(m.done.length?Math.round(aiWon/m.done.length*100)+'%':'—','of finished rounds won by AI')}
+ ${tile(dur(m.ms.length?avg(m.ms):NaN),m.ms.length?`average round (median ${dur(m.ms[m.ms.length>>1])}) · ${rec}`:'average round · none recorded yet')}${tile(m.done.length?Math.round(aiWon/m.done.length*100)+'%':'—',m.done.length?`won by AI: ${aiWon} of ${rec}`:'won by AI · none recorded yet')}
  ${tile(active,'tables active now')}${tile(un,'new feedback')}</div>
  ${activity(m)}${hours(m)}${activeTables()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(fmtTime(D.at))}.</p>`)}
 
