@@ -130,7 +130,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 6. The larger center cards (A.3) also apply at 1–2 cards and stay through the finale, so the board does not resize.
 7. Status: live (787b253), waiting for family feedback before Phase B. Not yet tried on real phones; check how the new sounds feel.
 
-### Phase A.6 — admin (done; live once Nikhil publishes the rules)
+### Phase A.6 — admin (done, live)
 
 Nothing here may slow down or break a game. Every stats and feedback write is fire-and-forget, errors ignored, and dates use server time (`ServerValue.TIMESTAMP`).
 
@@ -176,6 +176,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-11-30: Rules published in the Firebase console and checked from outside: strangers can't read or change stats, feedback or admin data, junk writes are refused, tables still work.
 - 2026-11-30: Phase A.6 (046764b): anonymous stats, ⭐ feedback, admin.html (Google sign-in, charts, active tables, inbox, backfill, cleanup), validated rules in `database.rules.json`, tests in `tests/`. The copy of this file outside the repo was removed.
 - 2026-11-30: Phase A.6 (admin) planned. Changelog and the Host keys roadmap item added.
 - 2026-11-25: CLAUDE.md now lists the state fields, how each phone renders, test tips and the mixed-version rules.
