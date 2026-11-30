@@ -1,6 +1,6 @@
 // Simulated tournaments between AI levels, using the AI block from index.html itself.
 // Run: node tests/ai-sim.js [rounds per player count, default 4000]
-//      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another)
+//      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another; OBJ=pts to tune for points)
 // Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
 const fs = require('fs'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -36,25 +36,27 @@ function round(levels, rnd, W) {
 }
 
 // Tables of n players drawn from `pool` levels, rotated so every level sits in every seat equally often.
-// Score per player-round: win index (n if it won, else 0; 1.0 = fair share) and points relative to the table average.
+// Score per player-round: win index (n if it won, else 0; 1.0 = fair share), points left in hand (what the family scores),
+// points in rounds it didn't win, and points relative to the table average.
 function tourney(pool, ns, rounds, seed, W) {
-  const st = {}; for (const l of pool) st[l] = { pr: 0, win: 0, w2: 0, rel: 0, r2: 0 };
+  const st = {}; for (const l of pool) st[l] = { pr: 0, win: 0, w2: 0, rel: 0, r2: 0, p: 0, p2: 0, lost: 0, lp: 0 };
   const rnd = rng(seed);
   for (const n of ns) for (let k = 0; k < rounds; k++) {
     const levels = Array.from({ length: n }, (_, j) => pool[(j + k) % pool.length]);
     const res = round(levels, rnd, W); if (!res) continue;
     const avg = res.pts.reduce((a, b) => a + b, 0) / n;
-    levels.forEach((l, i) => { const w = i === res.winner ? n : 0, rel = res.pts[i] - avg, s = st[l]; s.pr++; s.win += w; s.w2 += w * w; s.rel += rel; s.r2 += rel * rel; });
+    levels.forEach((l, i) => { const w = i === res.winner ? n : 0, rel = res.pts[i] - avg, s = st[l]; s.pr++; s.win += w; s.w2 += w * w; s.rel += rel; s.r2 += rel * rel; s.p += res.pts[i]; s.p2 += res.pts[i] ** 2; if (!w) { s.lost++; s.lp += res.pts[i]; } });
   }
   const out = {}; for (const l of pool) { const s = st[l], m = s.win / s.pr, sd = Math.sqrt(s.w2 / s.pr - m * m), mr = s.rel / s.pr, sr = Math.sqrt(s.r2 / s.pr - mr * mr);
-    out[l] = { n: s.pr, win: m, winCI: 1.96 * sd / Math.sqrt(s.pr), pts: mr, ptsCI: 1.96 * sr / Math.sqrt(s.pr) }; }
+    const mp = s.p / s.pr, sp = Math.sqrt(s.p2 / s.pr - mp * mp);
+    out[l] = { n: s.pr, win: m, winCI: 1.96 * sd / Math.sqrt(s.pr), pts: mr, ptsCI: 1.96 * sr / Math.sqrt(s.pr), avg: mp, avgCI: 1.96 * sp / Math.sqrt(s.pr), lossAvg: s.lp / Math.max(1, s.lost) }; }
   return out;
 }
 const f = (m, ci, d = 3) => `${m.toFixed(d)} ± ${ci.toFixed(d)}`;
 function show(title, r) {
   console.log('\n' + title);
-  console.log('  level    player-rounds   win index (1 = fair share)   points vs table average (lower is better)');
-  for (const [l, v] of Object.entries(r)) console.log(`  ${l.padEnd(8)} ${String(v.n).padStart(13)}   ${f(v.win, v.winCI).padStart(26)}   ${f(v.pts, v.ptsCI, 2).padStart(16)}`);
+  console.log('  level    player-rounds   win index (1 = fair)   points left per round   points when not winning   vs table average');
+  for (const [l, v] of Object.entries(r)) console.log(`  ${l.padEnd(8)} ${String(v.n).padStart(13)}   ${f(v.win, v.winCI).padStart(20)}   ${f(v.avg, v.avgCI, 2).padStart(21)}   ${v.lossAvg.toFixed(2).padStart(23)}   ${f(v.pts, v.ptsCI, 2).padStart(16)}`);
 }
 const beats = (r, a, b) => r[a].win - r[a].winCI > r[b].win + r[b].winCI; // a's 95% range is wholly above b's
 
@@ -62,7 +64,9 @@ const NS = [3, 4, 5, 6, 7, 8];
 if (process.argv[2] === '--tune') {
   // random search around the current weights on deals from seed 1; the best is then checked on seed 2
   const tries = +process.argv[3] || 60, base = AI.HW, rnd = rng(99);
-  const score = (W, seed, rounds) => { const r = tourney(['hard', 'normal'], NS, rounds, seed, W); return r.hard.win - r.normal.win; };
+  const OBJ = process.env.OBJ || 'win'; // OBJ=pts tunes for fewer points left in hand instead of more wins
+  const TNS = process.env.TNS ? process.env.TNS.split(',').map(Number) : NS; // TNS=6,7,8 tunes for those table sizes only
+  const score = (W, seed, rounds) => { const r = tourney(['hard', 'normal'], TNS, rounds, seed, W); return OBJ === 'pts' ? r.normal.avg - r.hard.avg : r.hard.win - r.normal.win; };
   let best = base, bs = score(base, 1, 1500); console.log('start', bs.toFixed(3));
   for (let t = 0; t < tries; t++) {
     const W = {}; for (const [k, v] of Object.entries(best)) W[k] = k === 'noise' ? v : Math.max(0, v * (0.6 + 0.8 * rnd()) + (rnd() < 0.15 ? rnd() - 0.5 : 0));
@@ -80,9 +84,15 @@ const hn = tourney(['hard', 'normal'], NS, N, 8);
 show('Hard vs Normal only', hn);
 const ne = tourney(['normal', 'easy'], NS, N, 9);
 show('Normal vs Easy only', ne);
-for (const n of NS) { const r = tourney(['hard', 'normal'], [n], Math.round(N / 2), 100 + n); console.log(`  ${n} players, Hard vs Normal: win index ${r.hard.win.toFixed(2)} vs ${r.normal.win.toFixed(2)}`); }
+console.log('\nBy table size (points = points left in hand per round, lower is better)');
+console.log('  players   Hard vs Normal: win index | points | when not winning     Normal vs Easy: win index | points');
+const fewer = [];
+for (const n of NS) { const r = tourney(['hard', 'normal'], [n], N, 100 + n), e = tourney(['normal', 'easy'], [n], N, 200 + n), p2 = (a, b) => `${a.toFixed(2)} vs ${b.toFixed(2)}`;
+  if (r.hard.avg + r.hard.avgCI < r.normal.avg - r.normal.avgCI) fewer.push(n);
+  console.log(`  ${String(n).padStart(7)}   ${p2(r.hard.win, r.normal.win).padStart(12)} | ${p2(r.hard.avg, r.normal.avg).padStart(14)} | ${p2(r.hard.lossAvg, r.normal.lossAvg).padStart(14)}     ${p2(e.normal.win, e.easy.win).padStart(12)} | ${p2(e.normal.avg, e.easy.avg)}`); }
 const checks = [[ruleErrors === 0, `every AI move was legal (${ruleErrors} errors)`], [beats(hn, 'hard', 'normal'), 'Hard beats Normal'], [beats(ne, 'normal', 'easy'), 'Normal beats Easy'],
-  [beats(all, 'hard', 'normal') && beats(all, 'normal', 'easy'), 'mixed tables: Hard > Normal > Easy']];
+  [beats(all, 'hard', 'normal') && beats(all, 'normal', 'easy'), 'mixed tables: Hard > Normal > Easy'],
+  [hn.hard.avg <= hn.normal.avg, `Hard is left with no more points than Normal (${hn.hard.avg.toFixed(2)} vs ${hn.normal.avg.toFixed(2)}; clearly fewer at ${fewer.join(', ') || 'no'} players)`]];
 console.log(''); for (const [ok, m] of checks) console.log((ok ? 'PASS ' : 'FAIL ') + m);
 console.log(`(${Math.round((Date.now() - t0) / 1000)} s)`);
 process.exit(checks.every(c => c[0]) ? 0 : 1);

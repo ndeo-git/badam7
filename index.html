@@ -219,7 +219,7 @@ const AI=(()=>{
   if(r===7)sc+=mine.length*1.5-1;else sc+=(r<7?mine.filter(x=>x<r):mine.filter(x=>x>r)).length*2;if(sc>bs){bs=sc;best=c}}return best}
  /* Hard: blocking-aware, with tempo. W = weights, tuned with tests/ai-sim.js.
     "Reach" = the cards it can play on its own (the Sure test, partway); the rest are stuck behind someone else's gap. */
- const HW={st:2,in:0,u:1,un:.5,res:.3,s7:1,lone:1.5,nb:.5,dn:.5,goU:1,pt:.02,noise:.001};
+ const HW={st:1.76,in:0,u:1.31,un:0,res:0,s7:.66,lone:3.28,nb:.54,dn:.12,goU:1.44,pt:0,noise:.001};/* tuned for fewest points left (OBJ=pts), checked on fresh deals */
  function reach(h,rows){let hh=h.slice(),w=rows,k;const out=new Set();while((k=hh.findIndex(c=>fits(c,w,false)))>=0){out.add(hh[k]);w=grow(w,hh[k]);hh.splice(k,1)}return out}
  function hard(h,L,v,rnd,W){W=W||HW;const own=new Set(h),cl=reach(h,v.rows),going=cl.size===h.length,n=v.counts.length;
   const near=v.counts.some((k,j)=>j!==v.me&&k>0&&k<=2)||Object.entries(v.decl||{}).some(([j,d])=>+j!==v.me&&d&&d.s==='sure');

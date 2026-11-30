@@ -162,23 +162,25 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 3. **Easy:** a random legal card.
 4. **Normal:** the original `botPick`, unchanged.
 5. **Hard:** blocking-aware with tempo. For each legal card it weighs:
-   - **Unlocks for others:** the cards that become playable and aren't in its own hand. Fewer is better. A and K unlock nothing. This weighs less at bigger tables (full at 3 players, half at 8), because a block there helps every other player too.
+   - **Unlocks for others:** the cards that become playable and aren't in its own hand. Fewer is better. A and K unlock nothing. (The code can weigh this less at bigger tables, `un`; tuning set it to 0.)
    - **Tempo:** it prefers plays that start or advance a chain towards its own stuck cards, even ones several steps away, because others need turns to fill the gap. "Stuck" = not reachable with its own cards alone; cards it can reach alone count for little.
    - **Reserve:** "standalone" cards (ones that lead to none of its own cards) are kept as blockers and as later moves. It plays them only when nothing better is available or when going out. A card that blocks others is held as long as it has other legal plays.
    - **Sevens:** if it holds other cards in that suit, it opens the 7 early. The farther those cards are from 7 (A, 2, Q, K) and the higher their points, the more urgent. A lone 7 is kept as a blocker and in reserve, especially when an opponent is close to going out. It plays a lone 7 only when it's the only move or it is going out.
    - **Going out:** when it can go out on its own (the Sure test), it plays end cards first (A/K, or cards that unlock nothing for others) and the card that unlocks others last.
    - **Dumping:** it still sheds high-point cards when it risks being stuck, for example when it has few legal plays left or an opponent is down to 1–2 cards or Sure.
-   - Weights (`HW`) are set by hand. `node tests/ai-sim.js --tune` searches on one set of deals and checks on another; so far tuned weights did worse on fresh deals (overfitting), so the hand-set ones stay.
+   - Weights (`HW`) are tuned for **fewest points left in hand**, the family's scoring (`OBJ=pts node tests/ai-sim.js --tune`): search on one set of deals, check on another. Tuning for wins overfit and was dropped. Separate weights for 6–8 players didn't hold up on fresh deals either.
 6. **Who plays for an away or timed-out human:** always Normal, as today, whatever the table level, so a person isn't punished by Easy or helped by Hard.
 7. **Simulation test** `tests/ai-sim.js` (node only, the same engine code as the page): thousands of rounds at 3–8 players.
    - Seats and levels are rotated so each level sits in every position.
    - It reports per level: win rate, average points per round, and a 95% confidence range.
    - It also runs head-to-head tables (Hard vs Normal only) and checks every move is legal (must play if you can).
    - Pass condition: Hard beats Normal and Normal beats Easy, with confidence ranges that don't overlap.
-8. **Results** (4000 rounds per table size, win index 1.00 = fair share):
-   - Mixed tables: Hard 1.15, Normal 1.09, Easy 0.76.
-   - Hard vs Normal: 1.02 vs 0.98 overall. By table size: 3 players 1.12 vs 0.88, 4 players 1.05 vs 0.95, 5–8 players about 1.01–1.03.
-   - Normal vs Easy: 1.19 vs 0.81.
+8. **Judge an AI on points left in hand as well as wins.** Lowest total leads, so a strategy that wins a bit more but gets caught with high cards is worse. `tests/ai-sim.js` reports, per level and per table size: win index, points left per round, points in rounds it didn't win, and points vs the table average. Compare levels only at the same tables, because blocking raises everyone's points.
+9. **Results** (4000 rounds per table size, win index 1.00 = fair share, points = left in hand per round):
+   - Mixed tables: Hard 1.17 / 9.55 pts, Normal 1.09 / 9.94, Easy 0.74 / 12.18.
+   - Hard vs Normal: 1.03 / 9.96 vs 0.97 / 10.32. By table size: 3 players 1.09 / 9.28 vs 0.91 / 10.71; 4 players 1.06 / 8.88 vs 0.94 / 9.96; 5–8 players about even (within ±0.2 points).
+   - Normal vs Easy: 1.19 / 8.45 vs 0.81 / 10.71.
+   - The first, hand-set Hard won a little more than Normal but was left with as many points or more (more in rounds it didn't win): it held blockers too long. Tuning for points fixed that.
    - **Lesson: the game leaves little room for skill beyond Normal, except at small tables.** Several other scoring designs and a Monte Carlo look-ahead (random deals of the unseen cards, played out with Normal) all landed within about ±4% of Normal overall. Expert should be judged mainly at 3–4 players, and against points as well as wins.
 
 ### Phase B — cards and players
@@ -207,6 +209,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-11-30: Hard AI re-tuned for fewest points left; `tests/ai-sim.js` now reports points left per round, points when not winning, and a per-table-size breakdown, and checks Hard isn't left with more points than Normal.
 - 2026-11-30: Phase A.7 (14860dc): AI level setting (Easy / Normal / Hard), Hard AI, `tests/ai-sim.js` tournament. The e2e tests now treat the A.6 page as the previous release.
 - 2026-11-30: Phase A.7 (AI difficulty) planned; Expert AI added as a later item.
 - 2026-11-30: admin.html: the AI-win and round-time tiles say how many recorded rounds they are based on and since when (backfilled rounds have no winner or duration).
