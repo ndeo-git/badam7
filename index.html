@@ -177,7 +177,7 @@ const clip=s=>String(s||'').trim().slice(0,18);
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 let pid=ls.get('sl.pid');if(!pid){pid='p'+Math.random().toString(36).slice(2,10);ls.set('sl.pid',pid)}
 let nick=ls.get('sl.nick')||'',myKey=pid,S=null,isHost=false,got=false,online=new Set(),pend=null,lastRx=0,myN=0,msg='';
-const DEF={hints:true,hintOv:false,think:2,timer:30};
+const DEF={hints:true,hintOv:false,think:2,timer:30,ai:'normal'};
 const fresh=()=>({phase:'lobby',seats:[],hands:[],rows:{S:null,H:null,D:null,C:null},turn:0,turnAt:0,first:true,last:null,log:'',scores:[],lastPts:[],round:0,lastBy:{},hist:[],seq:{},chat:[],rx:null,host:'',anns:[],mv:0,set:{...DEF}});
 const THINK=[1,2,3,4,5],TIMER=[0,15,20,30,45,60],cfg=()=>({...DEF,...(S&&S.set||{})});
 const hintsOn=()=>{const o=cfg().hintOv?ls.get('sl.hints'):null;return o==='1'?true:o==='0'?false:cfg().hints!==false};
@@ -205,8 +205,44 @@ function deal(){const n=S.seats.length;if(n<3||n>8)return;const d=[];for(const s
  S.phase='play';S.round++;S.turn=S.hands.findIndex(h=>h.includes('7H'));S.turnAt=now();
  S.rs=null;if(db){const id=db.ref('stats/rounds').push().key,hu=humans();S.rs={id,r:S.round,at:now()};stat('rounds/'+id+'/dealt',{at:TS(),code,round:S.round,n,humans:hu,ai:n-hu,v:VER})}/* rs: this round's stats id, kept in state so a new host can finish it */
  S.log='Round '+S.round+' — '+nameOf(S.turn)+' opens with 7♥'}
-function botPick(h){let best=null,bs=-1e9;for(const c of h.filter(legal)){const{r,s}=pc(c),mine=h.filter(x=>pc(x).s===s&&x!==c).map(x=>pc(x).r);let sc=pts(c)/10;
- if(r===7)sc+=mine.length*1.5-1;else sc+=(r<7?mine.filter(x=>x<r):mine.filter(x=>x>r)).length*2;if(sc>bs){bs=sc;best=c}}return best}
+/* ---- AI (Phase A.7). It sees only what a player at the table could see: its own hand and aiView() — never other hands.
+   Self-contained on purpose: tests/ai-sim.js runs this same block outside the page. ---- */
+const AIL=['easy','normal','hard'];
+const AI=(()=>{
+ const R=c=>parseInt(c,10),U=c=>c.slice(-1);
+ const fits=(c,rows,first)=>{if(first)return c==='7H';const r=R(c),w=rows[U(c)];return r===7?!w:!!w&&(r===w[0]-1||r===w[1]+1)};
+ const grow=(rows,c)=>{const r=R(c),s=U(c),w=rows[s];return{...rows,[s]:w?[Math.min(w[0],r),Math.max(w[1],r)]:[7,7]}};
+ /* Sure = certain to go out without anyone else's help: every card fits now, or will once its own other cards are down */
+ function sure(hand,rows){let h=hand.slice(),w=rows,k;while((k=h.findIndex(c=>fits(c,w,false)))>=0){w=grow(w,h[k]);h.splice(k,1)}return!h.length}
+ /* Normal: the original AI, unchanged */
+ function normal(h,L){let best=null,bs=-1e9;for(const c of L){const r=R(c),s=U(c),mine=h.filter(x=>U(x)===s&&x!==c).map(R);let sc=r/10;
+  if(r===7)sc+=mine.length*1.5-1;else sc+=(r<7?mine.filter(x=>x<r):mine.filter(x=>x>r)).length*2;if(sc>bs){bs=sc;best=c}}return best}
+ /* Hard: blocking-aware, with tempo. W = weights, tuned with tests/ai-sim.js.
+    "Reach" = the cards it can play on its own (the Sure test, partway); the rest are stuck behind someone else's gap. */
+ const HW={st:2,in:0,u:1,un:.5,res:.3,s7:1,lone:1.5,nb:.5,dn:.5,goU:1,pt:.02,noise:.001};
+ function reach(h,rows){let hh=h.slice(),w=rows,k;const out=new Set();while((k=hh.findIndex(c=>fits(c,w,false)))>=0){out.add(hh[k]);w=grow(w,hh[k]);hh.splice(k,1)}return out}
+ function hard(h,L,v,rnd,W){W=W||HW;const own=new Set(h),cl=reach(h,v.rows),going=cl.size===h.length,n=v.counts.length;
+  const near=v.counts.some((k,j)=>j!==v.me&&k>0&&k<=2)||Object.entries(v.decl||{}).some(([j,d])=>+j!==v.me&&d&&d.s==='sure');
+  const u=W.u*Math.max(0,1-W.un*(n-3)/5);/* holding gates pays at small tables; with many players a block helps everyone else too */
+  let best=null,bs=-Infinity;
+  for(const c of L){const r=R(c),s=U(c),suit=h.filter(x=>U(x)===s&&x!==c).map(R);
+   const beyond=r===7?suit:r<7?suit.filter(x=>x<r):suit.filter(x=>x>r);/* its own cards this play leads towards */
+   const next=r===7?[6,8]:r<7?(r>1?[r-1]:[]):(r<13?[r+1]:[]),unl=next.filter(x=>!own.has(x+s)).length;/* cards it unlocks for others */
+   let sc;
+   if(going)sc=-W.goU*unl;/* going out: end cards first, the card that opens things for others last */
+   else{const stuck=beyond.filter(x=>!cl.has(x+s));
+    sc=W.st*stuck.reduce((a,x)=>a+.5+x/13,0)+W.in*(beyond.length-stuck.length)-u*unl-(near?W.nb*unl:0);/* tempo: open the way to stuck cards early, others need turns to fill the gap */
+    if(r===7){if(suit.length)sc+=W.s7*suit.reduce((a,x)=>a+Math.abs(x-7)/6+x/13,0)/* far-off and high cards make an early 7 urgent */;else sc-=W.lone}/* a lone 7 is a blocker, kept in reserve */
+    else if(!beyond.length)sc-=W.res;/* standalone: kept as a blocker and a move for later */
+    sc+=(near?W.dn:0)*r/13}/* shed high cards when someone may go out soon */
+   sc+=W.pt*r+rnd()*W.noise;if(sc>bs){bs=sc;best=c}}
+  return best}
+ function pick(level,hand,v,rnd,W){rnd=rnd||Math.random;const L=hand.filter(c=>fits(c,v.rows,v.first));if(!L.length)return null;if(L.length===1)return L[0];
+  return level==='easy'?L[Math.floor(rnd()*L.length)]:level==='hard'?hard(hand,L,v,rnd,W):normal(hand,L)}
+ return{pick,sure,fits,grow,HW}})();
+/* ---- end AI ---- */
+/* what player i can see: piles, cards left per player, calls and recent moves */
+const aiView=i=>({me:i,rows:S.rows,first:!!S.first,counts:S.hands.map(h=>(h||[]).length),decl:S.decl||{},hist:(S.hist||[]).slice()});
 function apply(k,t,d){const i=seatOf(k),who=i>=0?nameOf(i):clip(d.nick)||'Guest';
  if(t==='join'){if(S.phase!=='lobby'||i>=0||S.seats.length>=8)return;S.seats.push({k,name:clip(d.nick)||'Player'});S.scores.push(0)}
  else if(t==='mv'||t==='pass'){if(S.phase!=='play'||i<0||i!==S.turn||(d.n!=null&&d.n!==(S.mv||0)))return;/* n = move number the player saw, so a late tap can't count for a later turn */
@@ -215,7 +251,7 @@ function apply(k,t,d){const i=seatOf(k),who=i>=0?nameOf(i):clip(d.nick)||'Guest'
  else if(t==='rx'){if(EMO.includes(d.e)){const id=/^[a-z0-9]{4,12}$/.test(d.id)?d.id:Math.random().toString(36).slice(2,10);S.rx={w:who,e:d.e,at:now(),id};/* rx alone is kept for older pages */S.rxs=(Array.isArray(S.rxs)?S.rxs:[]).concat([{id,k,w:who,e:d.e}]).slice(-8)}}}
 /* Sure = certain to go out without anyone else's help: every card fits now, or will once the player's own other card is down.
    Piles only grow and only the holder can play these cards, so Sure can never turn back into Not sure. */
-function isSure(i){const h=(S.hands[i]||[]).slice(),rows={...S.rows};for(let k;(k=h.findIndex(c=>{const{r,s}=pc(c),w=rows[s];return r===7?!w:!!w&&(r===w[0]-1||r===w[1]+1)}))>=0;){const{r,s}=pc(h[k]),w=rows[s];rows[s]=w?[Math.min(w[0],r),Math.max(w[1],r)]:[7,7];h.splice(k,1)}return!h.length}
+const isSure=i=>AI.sure((S.hands[i]||[]).filter(c=>OKC.test(c)),S.rows);
 /* the game makes everyone's calls: on reaching 2 cards and 1 card, and out of turn when someone's play unblocks a Not-sure player */
 function autoCalls(){S.decl=S.decl||{};S.anns=Array.isArray(S.anns)?S.anns:[];S.seats.forEach((x,i)=>{const n=(S.hands[i]||[]).length;if(n<1||n>2)return;const s=isSure(i)?'sure':'unsure',d=S.decl[i],count=!d||d.n!==n;if(!count&&d.s===s)return;S.decl[i]={s,n};if(!count&&s!=='sure')return;
  const a={id:[S.round,S.mv||0,i,n,s].join('-'),i,s,n,now:!count,at:now()};S.ann=a;/* ann alone is kept for older pages */S.anns=S.anns.concat([a]).slice(-8)})}
@@ -223,7 +259,7 @@ function hostDo(a,v){if(!isHost||!S)return;
  if(a==='bot'){if(S.seats.length>=8||S.phase!=='lobby')return;const used=new Set(S.seats.map(x=>x.name));S.seats.push({k:'bot'+Date.now(),name:(BOTN.find(n=>!used.has(n+' (AI)'))||'Bot')+' (AI)',bot:true});S.scores.push(0)}
  else if(a==='rm'){if(S.phase!=='lobby')return;S.seats.splice(v,1);S.scores.splice(v,1)}
  else if(a==='deal')deal();
- else if(a==='set'){const{f,v:x}=v;if(f==='hints'||f==='hintOv')S.set={...cfg(),[f]:x===1};else if(S.phase==='play')return;/* pace settings only between rounds */else if(f==='think'&&THINK.includes(x))S.set={...cfg(),think:x};else if(f==='timer'&&TIMER.includes(x))S.set={...cfg(),timer:x};else return}
+ else if(a==='set'){const{f,v:x}=v;if(f==='hints'||f==='hintOv')S.set={...cfg(),[f]:x===1};else if(S.phase==='play')return;/* pace settings only between rounds */else if(f==='think'&&THINK.includes(x))S.set={...cfg(),think:x};else if(f==='timer'&&TIMER.includes(x))S.set={...cfg(),timer:x};else if(f==='ai'&&AIL[x])S.set={...cfg(),ai:AIL[x]};else return}
  else if(a==='lobby'){S.phase='lobby';emptyBoard();S.log='Back to the lobby'}
  else if(a==='reset'){S.phase='lobby';emptyBoard();S.scores=S.seats.map(()=>0);S.round=0;S.log='New game — scores cleared'}
  else return;commit()}
@@ -232,7 +268,7 @@ function hostDo(a,v){if(!isHost||!S)return;
 const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
 let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
 let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2,VER='A.6';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+const PV=2,VER='A.7';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
 const now=()=>Date.now()+offset;
 const netStatus=t=>{$('net').textContent=t};
 /* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
@@ -289,7 +325,7 @@ setInterval(()=>{const t=now();if(t-tickAt>3000)hold=t+2500;tickAt=t;/* just wok
  else if(away){due=t-awayT[x.k]>30000?1400:8000;why='away'}
  else{if(o.timer){due=o.timer*1000+1000;why='time'}if(!can&&x.k!==myKey&&!((onV[x.k]||{}).v>=2)){due=1300;why='old'}}
  if(age<due)return;
- if(can){const c=botPick(S.hands[i]);if(!c||!play(i,c))return;if(away)S.log+=' (AI stood in)'}else pass(i);
+ if(can){const c=AI.pick(x.bot?cfg().ai:'normal',S.hands[i],aiView(i));/* a person who is away or out of time always gets Normal */if(!c||!play(i,c))return;if(away)S.log+=' (AI stood in)'}else pass(i);
  if(why&&S.last)S.last.auto=why;commit()},250);
 
 /* ---- player actions ---- */
@@ -383,12 +419,12 @@ function stopShow(){if(show)show.tm.forEach(clearTimeout);show=null;$('show').hi
 function closeShow(){stopShow();render();const m=$('mid');try{m.scrollIntoView({block:'start',behavior:rm.matches?'auto':'smooth'})}catch(e){}}
 function confetti(){if(rm.matches)return;for(let n=0;n<70;n++){const d=document.createElement('i');d.className='conf';d.style.cssText=`left:${Math.random()*100}vw;background:${PCOL[n%8]}`;document.body.appendChild(d);
  const an=d.animate([{transform:'none',opacity:1},{transform:`translate(${(Math.random()-.5)*220}px,${innerHeight+60}px) rotate(${(Math.random()-.5)*1800}deg)`,opacity:.9}],{duration:2400+Math.random()*2200,delay:Math.random()*1400,easing:'cubic-bezier(.25,.5,.6,1)',fill:'backwards'});an.onfinish=()=>d.remove()}}
-let hsOpen=false;
-function setPanel(hintsOnly){const o=cfg(),tm=v=>v?v+' s':'Off';if(!isHost)return`<p class="note">Table settings: hints ${o.hints?'on':'off'}${o.hintOv?' (you can change yours)':''} · AI thinks ${o.think} s · turn timer ${o.timer?o.timer+' s':'off'}</p>`;
+let hsOpen=false;const AIN={easy:'Easy',normal:'Normal',hard:'Hard'};
+function setPanel(hintsOnly){const o=cfg(),tm=v=>v?v+' s':'Off';if(!isHost)return`<p class="note">Table settings: hints ${o.hints?'on':'off'}${o.hintOv?' (you can change yours)':''} · AI level ${AIN[o.ai]||'Normal'} · AI thinks ${o.think} s · turn timer ${o.timer?o.timer+' s':'off'}</p>`;
  const row=(l,f,vs,cur,nm)=>`<div class="srow" role="group" aria-label="${l}"><span>${l}</span>${vs.map(v=>`<button type="button" data-a="set" data-f="${f}" data-v="${v}" aria-pressed="${v===cur}">${nm(v)}</button>`).join('')}</div>`;
  const yn=v=>v?'Yes':'No',hr=row('Hints','hints',[1,0],o.hints?1:0,v=>v?'On':'Off')+row('Players can change hints','hintOv',[0,1],o.hintOv?1:0,yn);
  if(hintsOnly)return`<div class="panel">${hr}</div>`;
- return`<div class="set"><h3>Table settings</h3>${hr}${row('AI think time','think',THINK,o.think,v=>v+' s')}${row('Turn timer (countdown shows for the last 15 s)','timer',TIMER,o.timer,tm)}</div>`}
+ return`<div class="set"><h3>Table settings</h3>${hr}${row('AI level','ai',[0,1,2],Math.max(0,AIL.indexOf(o.ai)),v=>AIN[AIL[v]])}${row('AI think time','think',THINK,o.think,v=>v+' s')}${row('Turn timer (countdown shows for the last 15 s)','timer',TIMER,o.timer,tm)}</div>`}
 function render(){if(!S)return;
  if(got){const ph=S.phase;if(ph==='over'&&render.ph==='play')startShow();else if(show&&(ph!=='over'||show.round!==S.round))stopShow();render.ph=ph}
  const mine=seatOf(myKey),n=S.seats.length,last=S.last&&S.last.c;

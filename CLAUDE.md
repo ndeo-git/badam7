@@ -155,6 +155,32 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 4. **Cleanup:** tables with no `state.upd` for 30+ days and nobody online. A button in admin.html lists them, runs the backfill first so their stats are kept, then deletes after a confirm. The free Firebase plan has no scheduled server jobs.
 5. **Rules** validate every stats and feedback write (see Architecture). Checked offline by `tests/rules.test.js` (84 cases).
 
+### Phase A.7 — AI difficulty (done)
+
+1. **Host table setting "AI level": Easy / Normal / Hard**, default Normal. It sits in the table settings in the lobby and on the end-of-round screen, changeable only between rounds like the other pace settings. Others see it in the settings line. Saved as `set.ai` (`'easy' | 'normal' | 'hard'`); older tables without it play Normal. A host on an older page ignores it and plays Normal.
+2. **The AI sees only what a player at the table could see:** its own hand, the piles, cards left per player, the move history (plays and passes) and the Sure / Not-sure calls. The code is the self-contained `AI` block in `index.html` (`AI.pick(level, hand, aiView(i))`), so it cannot read other hands even by mistake. `tests/ai-sim.js` runs that same block. Plain names stay ("Aaji (AI)"); the level shows only in the settings.
+3. **Easy:** a random legal card.
+4. **Normal:** the original `botPick`, unchanged.
+5. **Hard:** blocking-aware with tempo. For each legal card it weighs:
+   - **Unlocks for others:** the cards that become playable and aren't in its own hand. Fewer is better. A and K unlock nothing. This weighs less at bigger tables (full at 3 players, half at 8), because a block there helps every other player too.
+   - **Tempo:** it prefers plays that start or advance a chain towards its own stuck cards, even ones several steps away, because others need turns to fill the gap. "Stuck" = not reachable with its own cards alone; cards it can reach alone count for little.
+   - **Reserve:** "standalone" cards (ones that lead to none of its own cards) are kept as blockers and as later moves. It plays them only when nothing better is available or when going out. A card that blocks others is held as long as it has other legal plays.
+   - **Sevens:** if it holds other cards in that suit, it opens the 7 early. The farther those cards are from 7 (A, 2, Q, K) and the higher their points, the more urgent. A lone 7 is kept as a blocker and in reserve, especially when an opponent is close to going out. It plays a lone 7 only when it's the only move or it is going out.
+   - **Going out:** when it can go out on its own (the Sure test), it plays end cards first (A/K, or cards that unlock nothing for others) and the card that unlocks others last.
+   - **Dumping:** it still sheds high-point cards when it risks being stuck, for example when it has few legal plays left or an opponent is down to 1–2 cards or Sure.
+   - Weights (`HW`) are set by hand. `node tests/ai-sim.js --tune` searches on one set of deals and checks on another; so far tuned weights did worse on fresh deals (overfitting), so the hand-set ones stay.
+6. **Who plays for an away or timed-out human:** always Normal, as today, whatever the table level, so a person isn't punished by Easy or helped by Hard.
+7. **Simulation test** `tests/ai-sim.js` (node only, the same engine code as the page): thousands of rounds at 3–8 players.
+   - Seats and levels are rotated so each level sits in every position.
+   - It reports per level: win rate, average points per round, and a 95% confidence range.
+   - It also runs head-to-head tables (Hard vs Normal only) and checks every move is legal (must play if you can).
+   - Pass condition: Hard beats Normal and Normal beats Easy, with confidence ranges that don't overlap.
+8. **Results** (4000 rounds per table size, win index 1.00 = fair share):
+   - Mixed tables: Hard 1.15, Normal 1.09, Easy 0.76.
+   - Hard vs Normal: 1.02 vs 0.98 overall. By table size: 3 players 1.12 vs 0.88, 4 players 1.05 vs 0.95, 5–8 players about 1.01–1.03.
+   - Normal vs Easy: 1.19 vs 0.81.
+   - **Lesson: the game leaves little room for skill beyond Normal, except at small tables.** Several other scoring designs and a Monte Carlo look-ahead (random deals of the unseen cards, played out with Normal) all landed within about ±4% of Normal overall. Expert should be judged mainly at 3–4 players, and against points as well as wins.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -171,11 +197,18 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 ### Later (not now)
 
 9. **Host keys:** control who can start tables, and a master pause switch.
+10. **Expert AI level** (after Hard is validated): opponent modelling from public information only, never other players' hands.
+   - A pass is certain evidence that the player holds none of the playable cards at that moment.
+   - It counts unseen cards, and treats which suits a player opens or extends as soft evidence.
+   - It uses Sure / Not-sure calls and cards left to block whoever is closest to going out.
+   - Expert joins the simulated tournament and must beat Hard there before it ships.
 
 ## Changelog
 
 Newest first. Add an entry after every change.
 
+- 2026-11-30: Phase A.7: AI level setting (Easy / Normal / Hard), Hard AI, `tests/ai-sim.js` tournament. The e2e tests now treat the A.6 page as the previous release.
+- 2026-11-30: Phase A.7 (AI difficulty) planned; Expert AI added as a later item.
 - 2026-11-30: admin.html: the AI-win and round-time tiles say how many recorded rounds they are based on and since when (backfilled rounds have no winner or duration).
 - 2026-11-30: Rules published in the Firebase console and checked from outside: strangers can't read or change stats, feedback or admin data, junk writes are refused, tables still work.
 - 2026-11-30: Phase A.6 (046764b): anonymous stats, ⭐ feedback, admin.html (Google sign-in, charts, active tables, inbox, backfill, cleanup), validated rules in `database.rules.json`, tests in `tests/`. The copy of this file outside the repo was removed.
@@ -197,6 +230,7 @@ Newest first. Add an entry after every change.
 - Keep the old state readable: add new state fields with defaults, because tables in progress may hold the older shape.
 - **Test locally before pushing.** The tests live in `tests/` (run `npm i` there once; needs Google Chrome):
   - `node tests/rules.test.js`: the rules, offline, with targaryen.
+  - `node tests/ai-sim.js [rounds]`: AI tournament (Easy / Normal / Hard), about 6 s; exits 1 if the levels aren't clearly ordered or an AI move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small, and fewer rounds can't separate it from Normal.
   - `node tests/e2e.js [game feedback admin mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
   - Firebase's own emulator needs Java, which isn't installed.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.

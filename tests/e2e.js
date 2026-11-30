@@ -1,4 +1,4 @@
-// Browser tests for Phase A.6 (stats, feedback, admin) and that the game still plays.
+// Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
 // Scenarios: game, feedback, admin, mixed. Screenshots go to tests/out/ (git-ignored).
@@ -8,8 +8,9 @@ const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 787b253:index.html', { cwd: ROOT }).toString(); // Phase A.5, the page before stats
+const OLD = execSync('git show 046764b:index.html', { cwd: ROOT }).toString(); // Phase A.6, the previous release
 const ORIGIN = 'http://game.test';
+const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const ok = (cond, name, extra) => { if (cond) pass++; else { fail++; console.log('  FAIL', name, extra !== undefined ? JSON.stringify(extra).slice(0, 400) : ''); } };
@@ -42,7 +43,8 @@ async function tap(page) { // the player whose turn it is plays a glowing card, 
   if (t) await page.mouse.click(t.x, t.y).catch(() => {});
 }
 async function playOut(fb, code, pages, ms = 300000) {
-  await until(async () => { const s = state(fb, code); if (s && s.phase === 'over') return true; for (const p of pages) await tap(p); return false; }, ms, 'round over');
+  try { await until(async () => { const s = state(fb, code); if (s && s.phase === 'over') return true; for (const p of pages) await tap(p); return false; }, ms, 'round over'); }
+  catch (e) { const s = state(fb, code) || {}; throw new Error(e.message + ' — turn ' + s.turn + ', seats ' + JSON.stringify(s.seats) + ', hands ' + JSON.stringify(s.hands) + ', rows ' + JSON.stringify(s.rows) + ', host ' + JSON.stringify(fb.get('t/' + code + '/host')) + ', errors ' + JSON.stringify(pages.map(p => p.errors))); }
 }
 async function startTable(fb, url, hostName) {
   const h = await open(fb, 'host:' + hostName);
@@ -65,9 +67,11 @@ S.game = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
   const p = await join(fb, code, 'Kaka');
-  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]');
-  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1, 10000, 'AI + think');
-  ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === 'A.6', 'table created stat', fb.get('stats/tables'));
+  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=set][data-f=ai][data-v="2"]');
+  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1 && state(fb, code).set.ai === 'hard', 10000, 'AI + think + Hard');
+  ok(/AI level Hard/.test(await p.textContent('#mid')), 'players see the AI level', await p.textContent('#mid'));
+  ok(await h.getAttribute('[data-a=set][data-f=ai][data-v="2"]', 'aria-pressed') === 'true', 'host sees Hard selected');
+  ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === VER, 'table created stat', fb.get('stats/tables'));
   await click(h, '[data-a=deal]');
   await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   const rs = state(fb, code).rs, r1 = () => fb.get('stats/rounds/' + rs.id) || {};
@@ -80,7 +84,7 @@ S.game = async () => {
   ok(d && d.n === 3 && d.humans === 2 && d.ai === 1 && d.ms > 10000 && d.aiWon === !!st.seats[st.winner].bot, 'round finished stat', d);
   const pl = fb.get('stats/players') || {}, day = new Date().toISOString().slice(0, 10), vis = fb.get('stats/visits/' + day) || {};
   const pids = st.seats.filter(x => !x.bot).map(x => x.k);
-  ok(pids.every(k => pl[k] && pl[k].v === 'A.6') && pids.every(k => typeof vis[k] === 'number'), 'players and visits recorded', { pl, vis, pids });
+  ok(pids.every(k => pl[k] && pl[k].v === VER) && pids.every(k => typeof vis[k] === 'number'), 'players and visits recorded', { pl, vis, pids });
   // abandoned round, then New game: round numbers restart but stats ids don't collide
   await until(async () => (await h.locator('[data-a=deal]').count()) > 0, 20000, 'deal again'); await click(h, '[data-a=deal]');
   await until(() => state(fb, code).phase === 'play' && state(fb, code).round === 2, 10000, 'round 2');
@@ -115,7 +119,7 @@ S.feedback = async () => {
   await click(h, '#fbsend');
   await until(() => fb.get('feedback'), 5000, 'feedback saved');
   const f = Object.values(fb.get('feedback'))[0];
-  ok(f.r === 4 && f.msg.startsWith('Lovely <b>') && f.name === 'Kaka' && f.code === code && f.v === 'A.6' && typeof f.at === 'number' && /^Mac · Chrome · \d+×\d+$/.test(f.dev), 'feedback fields', f);
+  ok(f.r === 4 && f.msg.startsWith('Lovely <b>') && f.name === 'Kaka' && f.code === code && f.v === VER && typeof f.at === 'number' && /^Mac · Chrome · \d+×\d+$/.test(f.dev), 'feedback fields', f);
   await until(async () => !(await h.isVisible('#fbpanel')), 3000, 'panel closes'); ok(/Thank you/.test(await h.textContent('#toast')), 'thank-you toast');
   // players cannot read or change feedback, or read stats
   const fid = Object.keys(fb.get('feedback'))[0];
@@ -200,14 +204,14 @@ S.mixed = async () => { // a host on the old page with a new player, then a new 
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
     await playOut(fb, code, [h, p]);
-    ok(!fb.get('stats/rounds') && !fb.get('stats/tables/' + code), 'old host writes no table or round stats (expected)');
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.6', 'old host (A.6) still records its round', R); }
     ok(!h.errors.length && !p.errors.length, 'old host + new player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt');
     await playOut(fb, code, [h, p]);
     const R = Object.values(fb.get('stats/rounds') || {});
-    ok(R.length === 1 && R[0].done && R[0].dealt.humans === 2, 'new host + old player: round recorded', R);
+    ok(R.length === 2 && R.every(r => r.done && r.dealt.humans === 2) && R.some(r => r.dealt.v === VER), 'new host + old player: round recorded', R);
     ok(!h.errors.length && !p.errors.length, 'new host + old player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   ok(statDenied(fb).length === 0, 'mixed: no refused writes', statDenied(fb).map(d => d.path));
 };
