@@ -207,7 +207,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-11-30: Phase A.7: AI level setting (Easy / Normal / Hard), Hard AI, `tests/ai-sim.js` tournament. The e2e tests now treat the A.6 page as the previous release.
+- 2026-11-30: Phase A.7 (14860dc): AI level setting (Easy / Normal / Hard), Hard AI, `tests/ai-sim.js` tournament. The e2e tests now treat the A.6 page as the previous release.
 - 2026-11-30: Phase A.7 (AI difficulty) planned; Expert AI added as a later item.
 - 2026-11-30: admin.html: the AI-win and round-time tiles say how many recorded rounds they are based on and since when (backfilled rounds have no winner or duration).
 - 2026-11-30: Rules published in the Firebase console and checked from outside: strangers can't read or change stats, feedback or admin data, junk writes are refused, tables still work.
