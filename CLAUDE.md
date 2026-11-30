@@ -66,7 +66,9 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 - Board with player chips around it on top, then the turn label and Pass, your hand, the points line, the Recent line and the invite box.
 - Automatic Sure/Not-sure notice with bell (one notice per player, newer replaces older) and chip badge, and a big PASS stamp across the board (small one for other players).
 - Sticky slim header with 🔊 (mutes every game sound on that phone). Slim emoji line fixed at the bottom: one tap sends a reaction; 💬 opens the text box and history at the top of the screen (unread count on it). Chat bubbles and messages show at the top.
-- Round results: scores table plus each player's leftover cards.
+- Round results: scores table (totals with this round's change) plus each player's leftover cards.
+- Game length (open / rounds / points limit), progress line, tie-breaks with sudden death, champion show, podium and final standings, Play again / Back to lobby (A.9).
+- Seat changes during a match: host prompts for leavers and newcomers, returning players get their seat and points back (A.9).
 - Leave table, Start my own table, New game (clear scores), Change players, AI players (Aaji, Kaka…).
 - Respects `prefers-reduced-motion`. Mobile-first (≈390 px wide).
 
@@ -189,7 +191,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 - The level shows on the AI tag in the lobby ("AI · Hard"); the non-host settings line no longer lists a level. Names stay plain.
 - `lvlOf(seat)`: an AI with no `lvl` (added before A.8, by an older host, or a person who left mid-round) plays the table level `set.ai`, as before. A host on an older page ignores `lvl` and plays `set.ai` for everyone.
 
-### Phase A.9 — match length and seat replacement (planned)
+### Phase A.9 — match length and seat replacement (done)
 
 **1. Game length (host table setting)**
 - Options: **Open-ended** (default), **Rounds** 3 / 5 / 7 / 10, **Points limit** 100 / 150 / 200 / 300. Saved as `set.len = {t:'open'|'rounds'|'pts', v}`; missing means open-ended.
@@ -225,7 +227,11 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
   The person sees "Waiting for the host…" until the host answers.
 - **End match and start a new game:** first the ended match's standings, marked "Match ended early" (no champion, no fanfare). Then the lobby with everyone at 0, including the newcomer.
 - **A returning original player** (same `pid`, either `was` on an AI seat or a seat removed in the lobby during this match) gets their seat and points back automatically, with no prompt. Mid-round they get the hand back. Seats removed in the lobby during a match are kept in `S.gone[pid] = {name, score, m}` until the match ends.
-- Outside a match (lobby before round 1, open-ended between rounds) joining works as today.
+- This applies to every match, open-ended included: any table past round 1 asks the host. Before round 1, and on the game-over screen, joining works as before.
+- Someone watching mid-round can type their name (the name box stays visible for people without a seat) and tap **Ask to take a seat**.
+- Ending a match (End match / End game, or "End match, new game" in a prompt) needs a second tap to confirm.
+
+**State** (all optional, defaulted): `fr` finished rounds this match; `sd` sids in sudden death and `sdr` the round that was one; `mo` game-over snapshot `{id, r, how, tb, fr, len, rows}`; `asks` host prompts `{id, t:'left'|'join', sid | k, name}`; `wait` people seated at the next deal; `gone[pid]` seats removed mid-match; per seat `sid` (stable id) and `m`.
 
 **7. Mixed versions**
 - An older host ignores `set.len`, so no match ever ends (open-ended). New pages under an older host show no progress line.
@@ -273,6 +279,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-11-30: Phase A.9 (b7f3448): game length setting, progress line, tie-breaks and sudden death, champion show, podium and final standings, Play again / Back to lobby, host prompts for seat changes, returning players get their seat and points back. People watching mid-round can type a name. e2e: new `match` and `seats` scenarios; `mixed` now uses the A.8 page (240c4e5).
 - 2026-11-30: Phase A.9 (match length and seat replacement) planned.
 
 - 2026-11-30: Phase A.8 (6cd2a2c): each AI player keeps the level chosen when it was added (`seat.lvl`), shown as "AI · Hard" in the lobby. The e2e mixed test now uses the A.7 page (af7720f) as the previous release.
@@ -303,7 +310,7 @@ Newest first. Add an entry after every change.
 - **Test locally before pushing.** The tests live in `tests/` (run `npm i` there once; needs Google Chrome):
   - `node tests/rules.test.js`: the rules, offline, with targaryen.
   - `node tests/ai-sim.js [rounds]`: AI tournament (Easy / Normal / Hard), about 6 s; exits 1 if the levels aren't clearly ordered or an AI move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small, and fewer rounds can't separate it from Normal.
-  - `node tests/e2e.js [game feedback admin mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
+  - `node tests/e2e.js [game feedback admin match seats mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
   - Firebase's own emulator needs Java, which isn't installed.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
 - **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.
