@@ -202,4 +202,5 @@ Newest first. Add an entry after every change.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
 - **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.
 - After pushing, check that the live page matches the repo, then ask everyone to reload, host first.
+- GitHub Pages lets browsers keep a page for up to 10 minutes (`max-age=600`), so a normal reload right after a push can still show the old page. Tell people to wait 10 minutes, press ⌘⇧R on a laptop, or add `?v=2` to the link.
 - After pushing, ask Nikhil to test a real game with family before starting the next phase.
