@@ -40,7 +40,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 
 ### State fields added since the baseline (older tables may lack them; always default)
 
-- `set`: table settings `{hints, hintOv, think, timer}`. Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
+- `set`: table settings `{hints, hintOv, think, timer, ai}` (`ai` = level for the next AI added, A.8). Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
 - `mv`: counts every play and pass. `hist` is capped at 8, so never use its length to detect a new move; use `moveKey()`.
 - `last.auto`: why the host moved for a human: `time` (timer ran out), `away` or `old` (old page).
 - `turnAt`: can be in the future while a move settles (A.3).
@@ -183,6 +183,12 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
    - History: the first, hand-set Hard won a little more than Classic but was left with as many points or more (more in rounds it didn't win), because it held blockers too long. Tuning for points fixed that. Hard vs Classic is about 1 point per round better at 3–4 players and even at 5–8.
    - **Lesson: the game leaves little room for skill beyond Normal, except at small tables.** Several other scoring designs and a Monte Carlo look-ahead (random deals of the unseen cards, played out with Normal) all landed within about ±4% of Normal overall. Expert should be judged mainly at 3–4 players, and against points as well as wins.
 
+### Phase A.8 — a level per AI player (done)
+
+- Each AI player keeps the level the AI level button showed when the host pressed "Add AI player" (`seat.lvl`). The host can pick Hard, add Aaji, pick Easy, add Kaka. The button is labeled "Level for the next AI player you add"; changing it doesn't change AI players already seated (remove and re-add to change one).
+- The level shows on the AI tag in the lobby ("AI · Hard"); the non-host settings line no longer lists a level. Names stay plain.
+- `lvlOf(seat)`: an AI with no `lvl` (added before A.8, by an older host, or a person who left mid-round) plays the table level `set.ai`, as before. A host on an older page ignores `lvl` and plays `set.ai` for everyone.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -208,6 +214,8 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 ## Changelog
 
 Newest first. Add an entry after every change.
+
+- 2026-11-30: Phase A.8: each AI player keeps the level chosen when it was added (`seat.lvl`), shown as "AI · Hard" in the lobby. The e2e mixed test now uses the A.7 page (af7720f) as the previous release.
 
 - 2026-11-30: Normal AI now slips on 35% of moves (04d1dff) (calibrated to sit halfway between Easy and Hard); the original AI is kept as "Classic" for standing in for away or timed-out people. `tests/ai-sim.js --calibrate` added.
 - 2026-11-30: Hard AI re-tuned for fewest points left (b39d95f); `tests/ai-sim.js` now reports points left per round, points when not winning, and a per-table-size breakdown, and checks Hard isn't left with more points than Normal.

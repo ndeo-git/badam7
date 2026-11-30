@@ -8,7 +8,7 @@ const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 046764b:index.html', { cwd: ROOT }).toString(); // Phase A.6, the previous release
+const OLD = execSync('git show af7720f:index.html', { cwd: ROOT }).toString(); // Phase A.7, the previous release
 const ORIGIN = 'http://game.test';
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -67,10 +67,13 @@ S.game = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
   const p = await join(fb, code, 'Kaka');
-  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=set][data-f=ai][data-v="2"]');
-  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1 && state(fb, code).set.ai === 'hard', 10000, 'AI + think + Hard');
-  ok(/AI level Hard/.test(await p.textContent('#mid')), 'players see the AI level', await p.textContent('#mid'));
-  ok(await h.getAttribute('[data-a=set][data-f=ai][data-v="2"]', 'aria-pressed') === 'true', 'host sees Hard selected');
+  await click(h, '[data-a=set][data-f=ai][data-v="2"]'); await until(() => (state(fb, code).set || {}).ai === 'hard', 10000, 'Hard selected');
+  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=set][data-f=ai][data-v="0"]');
+  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1 && state(fb, code).set.ai === 'easy', 10000, 'AI + think + Easy');
+  ok(state(fb, code).seats[2].lvl === 'hard', 'the AI keeps the level it was added at', state(fb, code).seats[2]);
+  ok(/AI · Hard/.test(await p.textContent('#mid')), 'players see the AI player\'s level', await p.textContent('#mid'));
+  ok(await h.getAttribute('[data-a=set][data-f=ai][data-v="0"]', 'aria-pressed') === 'true', 'host sees Easy selected for the next AI');
+  await h.screenshot({ path: path.join(OUT, 'lobby-ai-levels.png'), fullPage: true });
   ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === VER, 'table created stat', fb.get('stats/tables'));
   await click(h, '[data-a=deal]');
   await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
@@ -204,7 +207,7 @@ S.mixed = async () => { // a host on the old page with a new player, then a new 
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
     await playOut(fb, code, [h, p]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.6', 'old host (A.6) still records its round', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.7', 'old host (A.7) still records its round', R); }
     ok(!h.errors.length && !p.errors.length, 'old host + new player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
