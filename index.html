@@ -214,8 +214,8 @@ const AI=(()=>{
  const grow=(rows,c)=>{const r=R(c),s=U(c),w=rows[s];return{...rows,[s]:w?[Math.min(w[0],r),Math.max(w[1],r)]:[7,7]}};
  /* Sure = certain to go out without anyone else's help: every card fits now, or will once its own other cards are down */
  function sure(hand,rows){let h=hand.slice(),w=rows,k;while((k=h.findIndex(c=>fits(c,w,false)))>=0){w=grow(w,h[k]);h.splice(k,1)}return!h.length}
- /* Normal: the original AI, unchanged */
- function normal(h,L){let best=null,bs=-1e9;for(const c of L){const r=R(c),s=U(c),mine=h.filter(x=>U(x)===s&&x!==c).map(R);let sc=r/10;
+ /* Classic: the original AI. It plays for people who are away or out of time, so they are neither punished nor helped */
+ function classic(h,L){let best=null,bs=-1e9;for(const c of L){const r=R(c),s=U(c),mine=h.filter(x=>U(x)===s&&x!==c).map(R);let sc=r/10;
   if(r===7)sc+=mine.length*1.5-1;else sc+=(r<7?mine.filter(x=>x<r):mine.filter(x=>x>r)).length*2;if(sc>bs){bs=sc;best=c}}return best}
  /* Hard: blocking-aware, with tempo. W = weights, tuned with tests/ai-sim.js.
     "Reach" = the cards it can play on its own (the Sure test, partway); the rest are stuck behind someone else's gap. */
@@ -238,8 +238,10 @@ const AI=(()=>{
    sc+=W.pt*r+rnd()*W.noise;if(sc>bs){bs=sc;best=c}}
   return best}
  function pick(level,hand,v,rnd,W){rnd=rnd||Math.random;const L=hand.filter(c=>fits(c,v.rows,v.first));if(!L.length)return null;if(L.length===1)return L[0];
-  return level==='easy'?L[Math.floor(rnd()*L.length)]:level==='hard'?hard(hand,L,v,rnd,W):normal(hand,L)}
- return{pick,sure,fits,grow,HW}})();
+  if(level==='easy'||level==='normal'&&rnd()<OPT.slip)return L[Math.floor(rnd()*L.length)];/* Normal = Classic with human-like slips */
+  return level==='hard'?hard(hand,L,v,rnd,W):classic(hand,L)}
+ const OPT={slip:.35};/* share of Normal's moves that are a random legal card; calibrated with tests/ai-sim.js */
+ return{pick,sure,fits,grow,HW,OPT}})();
 /* ---- end AI ---- */
 /* what player i can see: piles, cards left per player, calls and recent moves */
 const aiView=i=>({me:i,rows:S.rows,first:!!S.first,counts:S.hands.map(h=>(h||[]).length),decl:S.decl||{},hist:(S.hist||[]).slice()});
@@ -325,7 +327,7 @@ setInterval(()=>{const t=now();if(t-tickAt>3000)hold=t+2500;tickAt=t;/* just wok
  else if(away){due=t-awayT[x.k]>30000?1400:8000;why='away'}
  else{if(o.timer){due=o.timer*1000+1000;why='time'}if(!can&&x.k!==myKey&&!((onV[x.k]||{}).v>=2)){due=1300;why='old'}}
  if(age<due)return;
- if(can){const c=AI.pick(x.bot?cfg().ai:'normal',S.hands[i],aiView(i));/* a person who is away or out of time always gets Normal */if(!c||!play(i,c))return;if(away)S.log+=' (AI stood in)'}else pass(i);
+ if(can){const c=AI.pick(x.bot?cfg().ai:'classic',S.hands[i],aiView(i));/* a person who is away or out of time always gets Classic, whatever the table level */if(!c||!play(i,c))return;if(away)S.log+=' (AI stood in)'}else pass(i);
  if(why&&S.last)S.last.auto=why;commit()},250);
 
 /* ---- player actions ---- */

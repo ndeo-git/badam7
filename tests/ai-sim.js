@@ -1,5 +1,6 @@
 // Simulated tournaments between AI levels, using the AI block from index.html itself.
 // Run: node tests/ai-sim.js [rounds per player count, default 4000]
+//      node tests/ai-sim.js --calibrate [rounds]   (Normal's slip rate: where Normal sits between Easy and Hard)
 //      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another; OBJ=pts to tune for points)
 // Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
 const fs = require('fs'), path = require('path');
@@ -77,6 +78,17 @@ if (process.argv[2] === '--tune') {
   process.exit(0);
 }
 
+if (process.argv[2] === '--calibrate') {
+  // Normal's slip rate: where do Normal's points sit between Easy (0) and Hard (1) at mixed tables? Aim for 0.5.
+  const rounds = +process.argv[3] || 3000;
+  console.log('  slip   overall: Easy / Normal / Hard points  position     4 players: Easy / Normal / Hard  position');
+  for (const slip of [0.25, 0.275, 0.3, 0.325, 0.35]) {
+    AI.OPT.slip = slip; const all = tourney(['easy', 'normal', 'hard'], NS, rounds, 11), four = tourney(['easy', 'normal', 'hard'], [4], rounds * 2, 12);
+    const pos = r => (r.easy.avg - r.normal.avg) / (r.easy.avg - r.hard.avg), t = r => `${r.easy.avg.toFixed(2)} / ${r.normal.avg.toFixed(2)} / ${r.hard.avg.toFixed(2)}`;
+    console.log(`  ${slip.toFixed(3)}   ${t(all).padStart(26)}   ${pos(all).toFixed(2).padStart(8)}     ${t(four).padStart(24)}   ${pos(four).toFixed(2).padStart(8)}`);
+  }
+  process.exit(0);
+}
 const N = +process.argv[2] || 4000, t0 = Date.now();
 const all = tourney(['easy', 'normal', 'hard'], NS, N, 7);
 show(`All three levels at the same tables, 3–8 players, ${N} rounds per table size`, all);
