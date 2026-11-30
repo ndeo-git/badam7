@@ -176,7 +176,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-11-30: Phase A.6: anonymous stats, ⭐ feedback, admin.html (Google sign-in, charts, active tables, inbox, backfill, cleanup), validated rules in `database.rules.json`, tests in `tests/`. The copy of this file outside the repo was removed.
+- 2026-11-30: Phase A.6 (046764b): anonymous stats, ⭐ feedback, admin.html (Google sign-in, charts, active tables, inbox, backfill, cleanup), validated rules in `database.rules.json`, tests in `tests/`. The copy of this file outside the repo was removed.
 - 2026-11-30: Phase A.6 (admin) planned. Changelog and the Host keys roadmap item added.
 - 2026-11-25: CLAUDE.md now lists the state fields, how each phone renders, test tips and the mixed-version rules.
 - 2026-11-25: Phase A.5 (787b253): automatic Sure / Not sure calls, out-of-turn "now SURE", one notice per player, soft sounds for others' moves.
