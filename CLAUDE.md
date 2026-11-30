@@ -209,7 +209,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-11-30: Normal AI now slips on 35% of moves (calibrated to sit halfway between Easy and Hard); the original AI is kept as "Classic" for standing in for away or timed-out people. `tests/ai-sim.js --calibrate` added.
+- 2026-11-30: Normal AI now slips on 35% of moves (04d1dff) (calibrated to sit halfway between Easy and Hard); the original AI is kept as "Classic" for standing in for away or timed-out people. `tests/ai-sim.js --calibrate` added.
 - 2026-11-30: Hard AI re-tuned for fewest points left (b39d95f); `tests/ai-sim.js` now reports points left per round, points when not winning, and a per-table-size breakdown, and checks Hard isn't left with more points than Normal.
 - 2026-11-30: Phase A.7 (14860dc): AI level setting (Easy / Normal / Hard), Hard AI, `tests/ai-sim.js` tournament. The e2e tests now treat the A.6 page as the previous release.
 - 2026-11-30: Phase A.7 (AI difficulty) planned; Expert AI added as a later item.
