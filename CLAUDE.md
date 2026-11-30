@@ -209,7 +209,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-11-30: Hard AI re-tuned for fewest points left; `tests/ai-sim.js` now reports points left per round, points when not winning, and a per-table-size breakdown, and checks Hard isn't left with more points than Normal.
+- 2026-11-30: Hard AI re-tuned for fewest points left (b39d95f); `tests/ai-sim.js` now reports points left per round, points when not winning, and a per-table-size breakdown, and checks Hard isn't left with more points than Normal.
 - 2026-11-30: Phase A.7 (14860dc): AI level setting (Easy / Normal / Hard), Hard AI, `tests/ai-sim.js` tournament. The e2e tests now treat the A.6 page as the previous release.
 - 2026-11-30: Phase A.7 (AI difficulty) planned; Expert AI added as a later item.
 - 2026-11-30: admin.html: the AI-win and round-time tiles say how many recorded rounds they are based on and since when (backfilled rounds have no winner or duration).
