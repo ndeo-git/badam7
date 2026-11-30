@@ -1,15 +1,15 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, mixed. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, mixed. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show af7720f:index.html', { cwd: ROOT }).toString(); // Phase A.7, the previous release
-const ORIGIN = 'http://game.test';
+const OLD = execSync('git show 240c4e5:index.html', { cwd: ROOT }).toString(); // Phase A.8, the previous release
+const ORIGIN = 'http://game.test', LENS_N = 9;
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0;
@@ -29,6 +29,7 @@ async function open(fb, name, opt = {}) {
     r.fulfill({ contentType: f.endsWith('.html') ? 'text/html' : 'text/plain', body: fs.readFileSync(p) });
   });
   if (opt.pid) await page.addInitScript(p => { try { localStorage.setItem('sl.pid', p) } catch (e) {} }, opt.pid);
+  if (opt.ls) await page.addInitScript(o => { try { for (const k in o) localStorage.setItem(k, o[k]) } catch (e) {} }, opt.ls);
   await fb.attach(page, { name, user: opt.user });
   page.ctxClose = () => ctx.close();
   return page;
@@ -107,6 +108,147 @@ S.game = async () => {
   ok(statDenied(fb).length === 0, 'no refused writes', statDenied(fb).map(d => d.path + ' ' + JSON.stringify(d.value)));
   ok(!h.errors.length && !p.errors.length, 'no page errors', [...h.errors, ...p.errors]);
   await p.ctxClose();
+};
+
+// ---- Phase A.9: match length, tie-breaks, game over, seat changes ----
+// A table prepared in the fake database: Aaji (AI), Asha (host) and Kaka; one card each, Asha to play her last card.
+const P = { A: 'paaaa01', K: 'pkkkk02' };
+function seedState(o) {
+  const m = (w, rp) => ({ w, rp });
+  return { phase: 'play', seats: [{ k: 'bot1', name: 'Aaji (AI)', bot: true, lvl: 'normal', sid: 'sid001', m: m(...o.m[0]) }, { k: P.A, name: 'Asha', sid: 'sid002', m: m(...o.m[1]) }, { k: P.K, name: 'Kaka', sid: 'sid003', m: m(...o.m[2]) }],
+    hands: o.hands, rows: o.rows || { S: [1, 12], H: [2, 13], C: [1, 12], D: [1, 13] }, turn: 1, turnAt: 0, first: false, last: null, log: '', scores: o.scores, lastPts: [], round: o.round,
+    lastBy: {}, hist: [], seq: {}, chat: [], rx: null, host: 'Asha', anns: [], decl: {}, mv: 40, fr: o.fr, upd: Date.now(), set: { hints: true, hintOv: false, think: 1, timer: 30, ai: 'normal', len: o.len } };
+}
+async function seeded(fb, code, o) {
+  fb.put(`t/${code}/state`, JSON.stringify(seedState(o)));
+  const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/?t=' + code);
+  await until(() => (fb.get(`t/${code}/host`) || {}).k === P.A, 15000, 'Asha hosts');
+  const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await k.locator('.chip').count()) === 3, 15000, 'Kaka sees the table'); await sleep(600);
+  return { h, k };
+}
+const txt = (p, sel) => p.textContent(sel).catch(() => '');
+S.match = async () => {
+  const fb = new FakeFB({});
+  // 1. last of 3 rounds: an AI is champion
+  { const code = 'mrounds';
+    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [15, 30, 20], m: [[1, [0, 15]], [0, [10, 20]], [1, [20, 0]]], hands: [['13S'], ['1H'], ['13C']] });
+    ok(/Round 3 of 3/.test(await txt(k, '#pts')), 'progress: Round 3 of 3', await txt(k, '#pts'));
+    ok(!(await h.locator('[data-a=set][data-f=len]').count()), 'game length is locked during a match');
+    await tap(h);
+    await until(() => (state(fb, code) || {}).mo, 10000, 'match over');
+    const mo = state(fb, code).mo;
+    ok(mo.how === 'won' && mo.rows[0].name === 'Aaji (AI)' && mo.rows[0].bot && mo.rows.map(x => x.total).join() === '28,30,33' && mo.fr === 3, 'AI wins the match on the lowest total', mo);
+    ok(mo.rows[0].w === 1 && Math.abs(mo.rows[0].avg - 28 / 3) < 1e-9 && mo.rows[0].worst === 15 && mo.rows[1].w === 1, 'rounds won, average, worst round', mo.rows);
+    await until(async () => /champion/.test(await txt(k, '#show')), 20000, 'champion show on Kaka’s phone');
+    ok(/Aaji \(AI\) is the champion/.test(await txt(k, '#show')) && (await k.locator('#show .pod .p1 .tag').count()) === 1, 'champion show names the AI, with its tag on the podium');
+    await k.screenshot({ path: path.join(OUT, 'match-champion.png') });
+    await click(k, '#show [data-a=showx]'); await until(async () => !(await k.isVisible('#show')), 5000, 'show closed');
+    ok(/Aaji \(AI\) wins the match/.test(await txt(k, '#mid')) && /Waiting for the host/.test(await txt(k, '#mid')) && (await k.locator('#mid table tbody tr').count()) === 3, 'final standings for players', await txt(k, '#mid'));
+    await until(async () => (await h.locator('[data-a=again]').count()) > 0, 25000, 'host buttons');
+    await h.screenshot({ path: path.join(OUT, 'match-standings.png'), fullPage: true });
+    await click(h, '[data-a=again]');
+    await until(() => { const s = state(fb, code); return s.phase === 'play' && s.round === 1 && !s.mo; }, 10000, 'play again deals');
+    const s1 = state(fb, code);
+    ok(s1.scores.join() === '0,0,0' && s1.fr === 0 && s1.set.len.v === 3 && s1.seats.every(x => x.m.rp.length === 0), 'play again: same players and settings, scores at 0', s1);
+    ok(!h.errors.length && !k.errors.length, 'no page errors (rounds)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
+  // 2. points limit, tie on points and rounds won: fewer points in the last round wins
+  { const code = 'mlimit';
+    const { h, k } = await seeded(fb, code, { len: { t: 'pts', v: 100 }, round: 4, fr: 4, scores: [50, 63, 90], m: [[1, [0, 20, 10, 20]], [0, [20, 13, 15, 15]], [1, [30, 0, 30, 30]]], hands: [['13S'], ['1H'], ['13C']] });
+    ok(/Limit 100 · highest: Kaka 90/.test(await txt(k, '#pts')), 'progress: points limit and highest', await txt(k, '#pts'));
+    await tap(h); await until(() => (state(fb, code) || {}).mo, 10000, 'match over');
+    const mo = state(fb, code).mo;
+    ok(mo.how === 'won' && mo.rows[0].name === 'Asha' && mo.tb === 'last' && mo.rows[1].name === 'Aaji (AI)' && mo.rows[2].total === 103, 'limit reached; tie broken by the last round', mo);
+    // Play again when someone is away: back to the lobby
+    await k.ctxClose(); await sleep(800);
+    await until(async () => (await h.locator('[data-a=again]').count()) > 0, 25000, 'host buttons');
+    await click(h, '[data-a=again]'); await until(() => { const s = state(fb, code); return !s.mo && s.round === 0; }, 10000, 'reset');
+    ok(state(fb, code).phase === 'lobby' && /Not everyone/.test(state(fb, code).log), 'play again with someone away goes to the lobby', state(fb, code).log);
+    ok((await h.locator('[data-a=set][data-f=len]').count()) === LENS_N, 'game length unlocked in the lobby');
+    ok(!h.errors.length, 'no page errors (limit)', h.errors); await h.ctxClose(); }
+  // 3. tie on everything: sudden death decides first place, totals don't change
+  { const code = 'msudden';
+    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [19, 40, 19], m: [[1, [0, 19]], [0, [20, 20]], [1, [19, 0]]], hands: [['1C'], ['1H'], ['1S']], rows: { S: [2, 12], H: [2, 13], C: [2, 12], D: [1, 13] } });
+    await tap(h); await until(() => (state(fb, code) || {}).sd, 10000, 'sudden death set');
+    const s = state(fb, code);
+    ok(!s.mo && s.sd.join() === 'sid001,sid003' && s.scores.join() === '20,40,20', 'tie on points, wins and last round: sudden death', s);
+    await until(async () => /Deal sudden-death round/.test(await txt(h, '#mid')), 20000, 'sudden-death deal button');
+    ok(/Sudden death: Aaji \(AI\) vs Kaka/.test(await txt(k, '#mid')), 'players see who is in the sudden death', await txt(k, '#mid'));
+    await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'sudden death dealt');
+    ok(/Sudden death/.test(await txt(k, '#pts')), 'progress shows sudden death', await txt(k, '#pts'));
+    await playOut(fb, code, [h, k]); await sleep(300);
+    const e = state(fb, code);
+    ok(e.scores.join() === '20,40,20' && e.fr === 3, 'sudden death leaves the totals alone', e.scores);
+    ok(e.mo ? e.mo.tb === 'sd' && ['Aaji (AI)', 'Kaka'].includes(e.mo.rows[0].name) : e.sd && e.sd.length === 2, 'sudden death decides first place (or goes again)', e.mo || e.sd);
+    ok(!h.errors.length && !k.errors.length, 'no page errors (sudden death)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
+  // 4. open-ended: End game crowns the leader
+  { const code = 'mopen';
+    const { h, k } = await seeded(fb, code, { len: { t: 'open', v: 0 }, round: 3, fr: 2, scores: [30, 12, 25], m: [[0, [15, 15]], [1, [0, 12]], [1, [25, 0]]], hands: [['13S', '12S'], ['1H', '2D'], ['13C', '12C']] });
+    ok((await h.locator('[data-a=endm]').count()) && /End game/.test(await txt(h, '[data-a=endm]')), 'End game button in an open-ended game');
+    await click(h, '[data-a=endm]'); await click(h, '[data-a=endm]');
+    await until(() => (state(fb, code) || {}).mo, 10000, 'game ended');
+    const s = state(fb, code);
+    ok(s.mo.how === 'won' && s.mo.rows[0].name === 'Asha' && s.mo.fr === 2 && s.phase === 'lobby', 'End game: leader is champion, unfinished round dropped', s.mo);
+    await until(async () => /You are the champion|Asha is the champion/.test(await txt(k, '#show')), 15000, 'champion show after End game');
+    ok(!h.errors.length && !k.errors.length, 'no page errors (open)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
+};
+
+S.seats = async () => {
+  const fb = new FakeFB({});
+  const { h, code } = await startTable(fb, '/', 'Asha');
+  const k = await open(fb, 'player:Kaka', { pid: P.K }); await k.goto(ORIGIN + '/?t=' + code); await k.fill('#nick', 'Kaka');
+  await until(async () => (await k.locator('[data-a=join]').count()) > 0, 15000, 'join button'); await click(k, '[data-a=join]');
+  await until(() => state(fb, code).seats.length === 2, 10000, 'Kaka seated');
+  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=len][data-v="2"]'); await click(h, '[data-a=set][data-f=think][data-v="1"]');
+  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.len.v === 5, 10000, '5 rounds');
+  await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
+  // Kaka leaves: the AI plays on with the seat's points; the host is told
+  const ks = state(fb, code).seats.find(x => x.k === P.K).sid;
+  await click(k, '[data-a=leave]'); await click(k, '[data-a=leave]'); await k.ctxClose();
+  await until(() => { const x = state(fb, code).seats.find(x => x.sid === ks); return x.bot && x.was && x.was.k === P.K; }, 10000, 'AI takes Kaka’s seat');
+  await until(async () => /Kaka<\/b> left/.test(await h.innerHTML('#ask')), 10000, 'host is asked');
+  await h.screenshot({ path: path.join(OUT, 'seats-left.png') });
+  await click(h, '#ask [data-c=ok]'); await until(() => !(state(fb, code).asks || []).length, 5000, 'left notice dismissed');
+  // Kaka comes back: seat and points back, mid-round
+  const k2 = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k2.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await k2.locator('[data-a=join]').count()) > 0, 15000, 'ask button'); await click(k2, '[data-a=join]');
+  await until(() => { const x = state(fb, code).seats.find(x => x.sid === ks); return !x.bot && x.k === P.K && x.name === 'Kaka'; }, 10000, 'Kaka gets the seat back');
+  // Ravi asks mid-round and takes over the AI seat
+  const ai = state(fb, code).seats.find(x => x.bot).sid;
+  const rv = await open(fb, 'player:Ravi'); await rv.goto(ORIGIN + '/?t=' + code); await rv.fill('#nick', 'Ravi');
+  await until(async () => /Ask to take a seat/.test(await txt(rv, '#hand')), 15000, 'Ask to take a seat'); await click(rv, '#hand [data-a=join]');
+  await until(async () => /Ravi<\/b> wants to join/.test(await h.innerHTML('#ask')), 10000, 'host prompt for Ravi');
+  ok(/Waiting for the host/.test(await txt(rv, '#hand')), 'Ravi sees he is waiting');
+  await h.screenshot({ path: path.join(OUT, 'seats-join.png') });
+  await click(h, `#ask [data-c="seat:${ai}"]`);
+  await until(() => { const x = state(fb, code).seats.find(x => x.sid === ai); return !x.bot && x.name === 'Ravi'; }, 10000, 'Ravi takes the AI seat');
+  ok((state(fb, code).hands[state(fb, code).seats.findIndex(x => x.sid === ai)] || []).length > 0, 'Ravi gets that hand mid-round');
+  // Mira gets a new seat at the highest total, from the next deal
+  const mi = await open(fb, 'player:Mira'); await mi.goto(ORIGIN + '/?t=' + code); await mi.fill('#nick', 'Mira');
+  await until(async () => /Ask to take a seat/.test(await txt(mi, '#hand')), 15000, 'Mira ask'); await click(mi, '#hand [data-a=join]');
+  await until(async () => /Mira<\/b> wants/.test(await h.innerHTML('#ask')), 10000, 'host prompt for Mira'); await click(h, '#ask [data-c=new]');
+  await until(() => (state(fb, code).wait || []).some(w => w.name === 'Mira'), 10000, 'Mira waits');
+  await until(async () => /seated when the next round/.test(await txt(mi, '#hand')), 10000, 'Mira told');
+  await playOut(fb, code, [h, k2, rv]);
+  const after = state(fb, code), hi = Math.max(...after.scores);
+  await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).round === 2, 10000, 'round 2');
+  const s2 = state(fb, code), mIx = s2.seats.findIndex(x => x.name === 'Mira');
+  ok(mIx === 3 && s2.scores[mIx] === hi && s2.hands[mIx].length === 13, 'Mira seated at the next deal with the highest total', { scores: s2.scores, hi });
+  // Tai asks; the host ends the match: standings marked ended early, then everyone at 0
+  const ta = await open(fb, 'player:Tai'); await ta.goto(ORIGIN + '/?t=' + code); await ta.fill('#nick', 'Tai');
+  await until(async () => /Ask to take a seat/.test(await txt(ta, '#hand')), 15000, 'Tai ask'); await click(ta, '#hand [data-a=join]');
+  await until(async () => /Tai<\/b> wants/.test(await h.innerHTML('#ask')), 10000, 'host prompt for Tai');
+  await click(h, '#ask [data-c=end]'); await click(h, '#ask [data-c=end]');
+  await until(() => (state(fb, code) || {}).mo, 10000, 'match ended');
+  const e = state(fb, code);
+  ok(e.mo.how === 'early' && e.mo.rows.length === 4 && !e.mo.rows.some(x => x.name === 'Tai') && e.seats.some(x => x.name === 'Tai') && e.phase === 'lobby', 'ended early; Tai seated for the new game', e.mo);
+  await sleep(1500);
+  ok(/Match ended early/.test(await txt(k2, '#mid')) && !(await k2.isVisible('#show')), 'players see "Match ended early", no champion show');
+  await click(h, '[data-a=tolobby]'); await until(() => !state(fb, code).mo, 10000, 'back to lobby');
+  const l = state(fb, code);
+  ok(l.round === 0 && l.scores.every(x => x === 0) && l.seats.length === 5, 'back to lobby: everyone at 0', l.scores);
+  const pg = [h, k2, rv, mi, ta]; ok(pg.every(p => !p.errors.length), 'no page errors (seats)', pg.map(p => p.errors));
+  for (const p of pg) await p.ctxClose();
 };
 
 S.feedback = async () => {
@@ -207,7 +349,7 @@ S.mixed = async () => { // a host on the old page with a new player, then a new 
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
     await playOut(fb, code, [h, p]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.7', 'old host (A.7) still records its round', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.8', 'old host (A.8) still records its round', R); }
     ok(!h.errors.length && !p.errors.length, 'old host + new player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');

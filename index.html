@@ -59,7 +59,7 @@ input{font:16px Mukta,sans-serif;padding:8px 10px;border-radius:10px;border:1px 
 .pl.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 .dot{width:8px;height:8px;border-radius:50%;background:#9994;flex:none}.dot.up{background:#2fa35a}
 .tag{font-size:11px;font-weight:800;background:var(--felt2);color:#fff;border-radius:6px;padding:1px 5px}
-.hb{flex:none;position:relative;min-height:40px;min-width:46px;padding:2px 10px;font-size:20px;line-height:1;background:var(--pan);color:var(--ink);border:1px solid var(--line)}.hb[hidden]{display:none}#fbb{margin-left:auto}.playing .name,.playing header .sub{display:none}
+.hb{flex:none;position:relative;min-height:40px;min-width:46px;padding:2px 10px;font-size:20px;line-height:1;background:var(--pan);color:var(--ink);border:1px solid var(--line)}.hb[hidden]{display:none}#fbb{margin-left:auto}.playing:not(.watch) .name,.playing header .sub{display:none}
 .two{background:var(--gold);color:#2a1a00;font-size:12px;font-weight:800;border-radius:6px;padding:1px 6px;white-space:nowrap}
 .lb{color:var(--mut);white-space:nowrap}.lb b,#log b{color:var(--ink)}.lb b.rd,#log b.rd{color:#c3142d}
 .lefth{margin-top:18px!important}.left{display:grid;gap:8px}.lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 0 6px 10px;border-bottom:1px solid var(--line)}.lrow b{min-width:6em}.lrow small{margin-left:auto;color:var(--mut);white-space:nowrap}.minis{display:flex;flex-wrap:wrap;gap:4px}.mini{background:var(--card);color:#1c1418;border:1px solid #0003;border-radius:5px;padding:2px 6px;font-weight:800;font-size:15px;white-space:nowrap;box-shadow:0 1px 2px #0003}.mini.rd{color:#c3142d}.minis em{color:var(--mut);font-size:14px}
@@ -99,6 +99,8 @@ input{font:16px Mukta,sans-serif;padding:8px 10px;border-radius:10px;border:1px 
 @media(prefers-reduced-motion:reduce){.shwin,#reveal li{animation:none}}
 .set{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.set h3{font:800 16px Mukta,sans-serif;margin:0 0 6px}.srow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}.srow>span{flex:1 0 100%;font-size:15px;color:var(--mut)}.srow button{min-height:40px;min-width:44px;padding:2px 10px;background:transparent;color:var(--ink);border:1px solid var(--line)}.srow button[aria-pressed=true]{background:var(--felt2);color:#fff;border-color:transparent}
 @keyframes bob{50%{transform:translateY(-9px)}}
+.pod{display:flex;justify-content:center;align-items:flex-end;gap:8px;margin:12px 0 14px;width:100%;max-width:460px}.pod>div{flex:1;min-width:0;display:grid;justify-items:center;gap:2px;text-align:center}.pod>div>span{font-size:30px;line-height:1}.pod b{font-size:15px;overflow-wrap:anywhere}.pod small{color:var(--mut)}#show .pod small{color:#ffffffc0}.pod i{display:block;width:100%;border-radius:8px 8px 0 0;background:var(--felt2);opacity:.75}.pod .p1 i{height:64px;background:var(--gold);opacity:1}.pod .p2 i{height:42px}.pod .p3 i{height:26px}
+.prog{color:var(--felt2);font-weight:800}:root[data-theme=dark] .prog{color:var(--gold)}.chg{color:var(--mut);font-weight:600}#ask p{margin:4px 0 8px}#ask .btns button{min-height:40px}
 .panel{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:12px 0}
 .panel h2{font:400 22px/1.1 "Yatra One",serif;margin:0 0 8px}
 .seats{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}
@@ -114,7 +116,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 4px;
 .social{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px}
 body{padding-bottom:calc(46px + env(safe-area-inset-bottom))}
 #unread{position:absolute;top:1px;right:calc(50% - 22px);background:#c3142d;color:#fff;font-size:11px;font-weight:800;border-radius:9px;padding:0 5px;line-height:18px}#unread:empty{display:none}
-#chatpanel,#fbpanel{position:fixed;left:max(3vw,8px);right:max(3vw,8px);top:48px;z-index:41;max-width:520px;margin:0 auto;background:var(--pan);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px -10px #0008;padding:10px 12px}
+#chatpanel,#fbpanel,#ask{position:fixed;left:max(3vw,8px);right:max(3vw,8px);top:48px;z-index:41;max-width:520px;margin:0 auto;background:var(--pan);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px -10px #0008;padding:10px 12px}
 #fbf{flex-direction:column;gap:8px}#fbf textarea{font:16px/1.4 Mukta,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--pan);color:var(--ink);resize:vertical;min-height:84px}#fbf>button{align-self:flex-start}#fbf .note{margin:0}
 .stars{display:flex;gap:4px}.stars button{min-width:48px;min-height:48px;padding:0;font-size:30px;line-height:1;background:transparent;color:var(--mut);border:0}.stars button.on{color:var(--gold)}
 .cph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
@@ -161,6 +163,7 @@ form{display:flex;gap:8px}form input{flex:1}
 <form id="fbf"><div id="fbs" class="stars" role="radiogroup" aria-label="Your rating, 1 to 5 stars"><button type="button" role="radio" data-a="fbr" data-v="1" aria-checked="false" aria-label="1 star">☆</button><button type="button" role="radio" data-a="fbr" data-v="2" aria-checked="false" aria-label="2 stars">☆</button><button type="button" role="radio" data-a="fbr" data-v="3" aria-checked="false" aria-label="3 stars">☆</button><button type="button" role="radio" data-a="fbr" data-v="4" aria-checked="false" aria-label="4 stars">☆</button><button type="button" role="radio" data-a="fbr" data-v="5" aria-checked="false" aria-label="5 stars">☆</button></div>
 <textarea id="fbm" maxlength="1000" rows="3" placeholder="What should we fix or add? (optional)"></textarea><input id="fbn" maxlength="40" placeholder="Your name (optional)" autocomplete="off">
 <p class="note">Only Nikhil can read this. The table code, your type of phone or computer and the game version are added.</p><button id="fbsend">Send feedback</button></form></div>
+<div id="ask" role="dialog" aria-label="Host decision" hidden></div>
 <div id="emo" role="toolbar" aria-label="Reactions and chat" hidden><button type="button" id="chatb" data-a="chatlog" aria-label="Write a message">💬<span id="unread"></span></button></div>
 <p class="note">House rules: 7♥ opens · build each suit up to K and down to A from its 7 · if you can't play you pass · first out wins, everyone else scores the cards left in hand (A=1, 2–10 face value, J=11, Q=12, K=13). Lowest total leads.</p>
 </div>
@@ -177,7 +180,7 @@ const clip=s=>String(s||'').trim().slice(0,18);
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 let pid=ls.get('sl.pid');if(!pid){pid='p'+Math.random().toString(36).slice(2,10);ls.set('sl.pid',pid)}
 let nick=ls.get('sl.nick')||'',myKey=pid,S=null,isHost=false,got=false,online=new Set(),pend=null,lastRx=0,myN=0,msg='';
-const DEF={hints:true,hintOv:false,think:2,timer:30,ai:'normal'};
+const DEF={hints:true,hintOv:false,think:2,timer:30,ai:'normal',len:{t:'open',v:0}};
 const fresh=()=>({phase:'lobby',seats:[],hands:[],rows:{S:null,H:null,D:null,C:null},turn:0,turnAt:0,first:true,last:null,log:'',scores:[],lastPts:[],round:0,lastBy:{},hist:[],seq:{},chat:[],rx:null,host:'',anns:[],mv:0,set:{...DEF}});
 const THINK=[1,2,3,4,5],TIMER=[0,15,20,30,45,60],cfg=()=>({...DEF,...(S&&S.set||{})});
 const hintsOn=()=>{const o=cfg().hintOv?ls.get('sl.hints'):null;return o==='1'?true:o==='0'?false:cfg().hints!==false};
@@ -197,14 +200,56 @@ function pass(i){S.last={i,pass:true};note(i,'pass');S.log=nameOf(i)+' passed';n
 /* the next turn (and its timer) starts only once the card has landed and the name tag has gone */
 const SETTLE={play:1600,pass:1200};
 function nextTurn(i,ms){S.turn=(i+1)%S.seats.length;S.turnAt=now()+ms}
-function endRound(w){{const r=S.rs,n=S.seats.length,hu=humans();if(r&&r.r===S.round)stat('rounds/'+r.id+'/done',{at:TS(),ms:Math.max(0,Math.min(6048e5,now()-r.at)),n,humans:hu,ai:n-hu,aiWon:!!S.seats[w].bot,v:VER})}S.phase='over';S.winner=w;S.lastPts=S.hands.map(h=>h.reduce((a,c)=>a+pts(c),0));S.lastPts.forEach((p,i)=>S.scores[i]=(S.scores[i]||0)+p);S.log=nameOf(w)+' finished first!'}
+function endRound(w){{const r=S.rs,n=S.seats.length,hu=humans();if(r&&r.r===S.round)stat('rounds/'+r.id+'/done',{at:TS(),ms:Math.max(0,Math.min(6048e5,now()-r.at)),n,humans:hu,ai:n-hu,aiWon:!!S.seats[w].bot,v:VER})}S.phase='over';S.winner=w;S.lastPts=S.hands.map(h=>h.reduce((a,c)=>a+pts(c),0));S.log=nameOf(w)+' finished first!';
+ if(S.sdr===S.round&&S.sd&&S.sd.length){/* sudden death: totals don't change, the round only decides first place */const ix=S.sd.map(sidIx).filter(i=>i>=0);if(!ix.length){matchOver('early',-1);return}
+  const mn=Math.min(...ix.map(i=>S.lastPts[i])),c=ix.filter(i=>S.lastPts[i]===mn);if(c.length===1)matchOver('won',c[0],'sd');else{S.sd=c.map(i=>S.seats[i].sid);S.log+=' Still tied — another sudden-death round: '+c.map(nameOf).join(' vs ')}return}
+ S.lastPts.forEach((p,i)=>S.scores[i]=(S.scores[i]||0)+p);S.fr=(S.fr||0)+1;S.seats.forEach((x,i)=>{const m=rec(x);m.rp=m.rp.concat([S.lastPts[i]||0]).slice(-200);if(i===w)m.w++});
+ const L=lenOf();if(L.t==='rounds'&&S.fr>=L.v||L.t==='pts'&&S.scores.some(p=>p>=L.v))decideEnd()}
+/* ---- match (Phase A.9): game length, end of the match, seat changes ---- */
+const LENS=[['open',0],['rounds',3],['rounds',5],['rounds',7],['rounds',10],['pts',100],['pts',150],['pts',200],['pts',300]];
+const lenOf=()=>{const l=cfg().len;return l&&LENS.some(([t,v])=>t===l.t&&v===l.v)?l:{t:'open',v:0}};
+const lenTxt=l=>l.t==='rounds'?l.v+' rounds':l.t==='pts'?'points limit '+l.v:'open-ended';
+const nsid=()=>Math.random().toString(36).slice(2,8).padEnd(6,'0');
+const newSeat=(k,name)=>({k,name,sid:nsid(),m:{w:0,rp:[]}});
+const rec=x=>{if(!x.m||!Array.isArray(x.m.rp))x.m={w:0,rp:[]};return x.m};/* per seat: rounds won, points per finished round */
+const sidIx=s=>S.seats.findIndex(x=>x.sid===s);
+const moOn=()=>!!S.mo&&S.mo.r===S.round;/* the game-over screen; r guards against a stale one left by an older host */
+const inMatch=()=>S.round>0&&!moOn();
+const lastRp=i=>{const r=rec(S.seats[i]).rp;return r.length?r[r.length-1]:0};
+/* lowest total first; ties: more rounds won, then fewer points in the last round */
+const standings=()=>S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)||rec(S.seats[b]).w-rec(S.seats[a]).w||lastRp(a)-lastRp(b)||a-b);
+const same=(a,b)=>(S.scores[a]||0)===(S.scores[b]||0)&&rec(S.seats[a]).w===rec(S.seats[b]).w&&lastRp(a)===lastRp(b);
+function matchOver(how,c,tb){const o=standings();if(c>=0){o.splice(o.indexOf(c),1);o.unshift(c)}
+ S.mo={id:nsid(),r:S.round,how,tb:tb||'',fr:S.fr||0,len:lenOf(),rows:o.map(i=>{const x=S.seats[i],m=rec(x),n=m.rp.length;return{k:x.k,name:x.name,bot:!!x.bot,total:S.scores[i]||0,w:m.w,avg:n?m.rp.reduce((a,b)=>a+b,0)/n:null,worst:n?Math.max(...m.rp):null}})};
+ S.sd=null;S.asks=(S.asks||[]).filter(a=>a.t==='join');S.log=how==='won'?nameOf(c)+' wins the match!':'Match ended early'}
+/* the match is over: a champion, or a tie for first that goes to sudden death */
+function decideEnd(){const o=standings(),t=o.filter(i=>same(i,o[0]));
+ if(t.length>1){S.sd=t.map(i=>S.seats[i].sid);S.log+=' Tie for first! Sudden death: '+t.map(nameOf).join(' vs ');return false}
+ const b=o[1],a=o[0];matchOver('won',a,b==null||(S.scores[b]||0)!==(S.scores[a]||0)?'':rec(S.seats[b]).w!==rec(S.seats[a]).w?'wins':'last');return true}
+/* the host ends the match: an open-ended game gets its champion, a fixed-length one is marked "ended early" */
+function endMatch(early){if(!inMatch())return;if(S.phase==='play'){emptyBoard();S.phase='lobby'}
+ if(!S.fr){reset();S.log='Match ended — no round was finished';return}
+ if(!early&&lenOf().t==='open'&&!(S.sd&&S.sd.length))decideEnd();else matchOver('early',-1)}
+function reset(){S.phase='lobby';emptyBoard();seatWaiting();const q=(S.asks||[]).filter(a=>a.t==='join'&&seatOf(a.k)<0);
+ for(const a of q)if(S.seats.length<8){S.seats.push(newSeat(a.k,a.name));S.scores.push(0)}
+ S.scores=S.seats.map(()=>0);S.seats.forEach(x=>{x.m={w:0,rp:[]};delete x.was});S.round=0;S.fr=0;S.mo=null;S.sd=null;S.sdr=0;S.gone={};S.asks=[];S.wait=[];S.log='New game — scores cleared'}
+/* people waiting for a new seat sit down at the next deal (a new seat changes the deal) */
+function seatWaiting(){for(const w of S.wait||[])if(seatOf(w.k)<0&&S.seats.length<8){const x=newSeat(w.k,w.name);if(w.sid)x.sid=w.sid;if(w.m)x.m=w.m;S.seats.push(x);S.scores.push(w.hi?Math.max(0,...S.scores):w.score||0)}S.wait=[]}
+/* a seat removed during a match is remembered, so that person gets their points back if they return */
+function forget(i){const x=S.seats[i];S.asks=(S.asks||[]).filter(a=>a.sid!==x.sid);if(!inMatch())return;const k=x.bot?x.was&&x.was.k:x.k;if(k){S.gone=S.gone||{};S.gone[k]={name:x.bot?x.was.name:x.name,score:S.scores[i]||0,m:rec(x),sid:x.sid}}}
+function resolve(id,c){const q=(S.asks||[]).find(a=>a.id===id);if(!q)return;S.asks=S.asks.filter(a=>a!==q);
+ if(c==='end'){endMatch(true);if(q.t==='join'&&seatOf(q.k)<0&&S.seats.length<8){S.seats.push(newSeat(q.k,q.name));S.scores.push(0)}return}
+ if(q.t==='left'){const i=sidIx(q.sid);if(c==='hi'&&i>=0&&inMatch()){S.scores[i]=Math.max(0,...S.scores);S.log=nameOf(i)+' now starts at the highest total, '+S.scores[i]}return}
+ if(seatOf(q.k)>=0||!inMatch()||(S.wait||[]).some(w=>w.k===q.k))return;
+ if(c.startsWith('seat:')){const i=sidIx(c.slice(5)),x=S.seats[i];if(!x||!x.bot)return;x.k=q.k;x.bot=false;x.name=q.name;delete x.was;delete x.lvl;S.asks=S.asks.filter(a=>a.sid!==x.sid);if(S.phase==='play'&&S.turn===i)S.turnAt=now();S.log=q.name+' takes over the seat with '+(S.scores[i]||0)+' points'}
+ else if(c==='new'){if(S.seats.length+(S.wait||[]).length>=8)return;if(S.phase==='play'){S.wait=(S.wait||[]).concat([{k:q.k,name:q.name,hi:true}]);S.log=q.name+' joins at the next deal'}else{const hi=Math.max(0,...S.scores);S.seats.push(newSeat(q.k,q.name));S.scores.push(hi);S.log=q.name+' joins with '+hi+' points'}}}
 function emptyBoard(){S.hands=[];S.rows={S:null,H:null,D:null,C:null};S.last=null;S.first=true;S.lastBy={};S.hist=[];S.decl={};S.ann=null;S.anns=[]}
-function deal(){const n=S.seats.length;if(n<3||n>8)return;const d=[];for(const s of SU)for(let r=1;r<=13;r++)d.push(r+s);
+function deal(){seatWaiting();const n=S.seats.length;if(n<3||n>8)return;const d=[];for(const s of SU)for(let r=1;r<=13;r++)d.push(r+s);
  for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
  emptyBoard();S.hands=S.seats.map(()=>[]);d.forEach((c,i)=>S.hands[i%n].push(c));while(S.scores.length<n)S.scores.push(0);
- S.phase='play';S.round++;S.turn=S.hands.findIndex(h=>h.includes('7H'));S.turnAt=now();
+S.phase='play';S.round++;S.sdr=S.sd&&S.sd.length?S.round:0;S.turn=S.hands.findIndex(h=>h.includes('7H'));S.turnAt=now();
  S.rs=null;if(db){const id=db.ref('stats/rounds').push().key,hu=humans();S.rs={id,r:S.round,at:now()};stat('rounds/'+id+'/dealt',{at:TS(),code,round:S.round,n,humans:hu,ai:n-hu,v:VER})}/* rs: this round's stats id, kept in state so a new host can finish it */
- S.log='Round '+S.round+' — '+nameOf(S.turn)+' opens with 7♥'}
+ S.log=(S.sdr?'Sudden death':'Round '+((S.fr||0)+1))+' — '+nameOf(S.turn)+' opens with 7♥'}
 /* ---- AI (Phase A.7). It sees only what a player at the table could see: its own hand and aiView() — never other hands.
    Self-contained on purpose: tests/ai-sim.js runs this same block outside the page. ---- */
 const AIL=['easy','normal','hard'];
@@ -246,7 +291,14 @@ const AI=(()=>{
 /* what player i can see: piles, cards left per player, calls and recent moves */
 const aiView=i=>({me:i,rows:S.rows,first:!!S.first,counts:S.hands.map(h=>(h||[]).length),decl:S.decl||{},hist:(S.hist||[]).slice()});
 function apply(k,t,d){const i=seatOf(k),who=i>=0?nameOf(i):clip(d.nick)||'Guest';
- if(t==='join'){if(S.phase!=='lobby'||i>=0||S.seats.length>=8)return;S.seats.push({k,name:clip(d.nick)||'Player'});S.scores.push(0)}
+ if(t==='join'){if(i>=0)return;const nm=clip(d.nick)||'Player';S.asks=Array.isArray(S.asks)?S.asks:[];S.wait=Array.isArray(S.wait)?S.wait:[];
+  const b=S.seats.findIndex(x=>x.bot&&x.was&&x.was.k===k);/* the original player is back: seat and points */
+  if(b>=0){const x=S.seats[b];x.k=k;x.bot=false;x.name=clip(d.nick)||x.was.name;delete x.was;S.asks=S.asks.filter(a=>a.sid!==x.sid&&a.k!==k);if(S.phase==='play'&&S.turn===b)S.turnAt=now();S.log=x.name+' is back';return}
+  const g=S.gone&&S.gone[k];
+  if(g&&inMatch()){if(S.seats.length+S.wait.length>=8)return;delete S.gone[k];S.asks=S.asks.filter(a=>a.k!==k);if(S.phase==='play')S.wait.push({...g,k,name:nm});else{const x=newSeat(k,nm);x.sid=g.sid||x.sid;x.m=g.m||x.m;S.seats.push(x);S.scores.push(g.score||0)}S.log=nm+' is back';return}
+  if(S.wait.some(w=>w.k===k))return;
+  if(inMatch()){if(!S.asks.some(a=>a.k===k))S.asks=S.asks.concat([{id:nsid(),t:'join',k,name:nm}]).slice(-6);return}/* the host decides */
+  if(S.phase==='play'||S.phase==='over'&&!moOn()||S.seats.length>=8)return;S.seats.push(newSeat(k,nm));S.scores.push(0)}
  else if(t==='mv'||t==='pass'){if(S.phase!=='play'||i<0||i!==S.turn||(d.n!=null&&d.n!==(S.mv||0)))return;/* n = move number the player saw, so a late tap can't count for a later turn */
   if(t==='mv')play(i,String(d.c));else if(!moves(i).length)pass(i)}
  else if(t==='ch'){const tx=String(d.text||'').trim().slice(0,200);if(!tx)return;S.chat.push({w:who,t:tx,at:now()});if(S.chat.length>40)S.chat.splice(0,S.chat.length-40)}
@@ -258,19 +310,22 @@ const isSure=i=>AI.sure((S.hands[i]||[]).filter(c=>OKC.test(c)),S.rows);
 function autoCalls(){S.decl=S.decl||{};S.anns=Array.isArray(S.anns)?S.anns:[];S.seats.forEach((x,i)=>{const n=(S.hands[i]||[]).length;if(n<1||n>2)return;const s=isSure(i)?'sure':'unsure',d=S.decl[i],count=!d||d.n!==n;if(!count&&d.s===s)return;S.decl[i]={s,n};if(!count&&s!=='sure')return;
  const a={id:[S.round,S.mv||0,i,n,s].join('-'),i,s,n,now:!count,at:now()};S.ann=a;/* ann alone is kept for older pages */S.anns=S.anns.concat([a]).slice(-8)})}
 function hostDo(a,v){if(!isHost||!S)return;
- if(a==='bot'){if(S.seats.length>=8||S.phase!=='lobby')return;const used=new Set(S.seats.map(x=>x.name));S.seats.push({k:'bot'+Date.now(),name:(BOTN.find(n=>!used.has(n+' (AI)'))||'Bot')+' (AI)',bot:true,lvl:cfg().ai});/* each AI keeps the level the button showed when it was added */S.scores.push(0)}
- else if(a==='rm'){if(S.phase!=='lobby')return;S.seats.splice(v,1);S.scores.splice(v,1)}
- else if(a==='deal')deal();
- else if(a==='set'){const{f,v:x}=v;if(f==='hints'||f==='hintOv')S.set={...cfg(),[f]:x===1};else if(S.phase==='play')return;/* pace settings only between rounds */else if(f==='think'&&THINK.includes(x))S.set={...cfg(),think:x};else if(f==='timer'&&TIMER.includes(x))S.set={...cfg(),timer:x};else if(f==='ai'&&AIL[x])S.set={...cfg(),ai:AIL[x]};else return}
- else if(a==='lobby'){S.phase='lobby';emptyBoard();S.log='Back to the lobby'}
- else if(a==='reset'){S.phase='lobby';emptyBoard();S.scores=S.seats.map(()=>0);S.round=0;S.log='New game — scores cleared'}
+ if(a==='bot'){if(S.seats.length>=8||S.phase!=='lobby')return;const used=new Set(S.seats.map(x=>x.name));S.seats.push({k:'bot'+Date.now(),name:(BOTN.find(n=>!used.has(n+' (AI)'))||'Bot')+' (AI)',bot:true,lvl:cfg().ai,sid:nsid(),m:{w:0,rp:[]}});/* each AI keeps the level the button showed when it was added */S.scores.push(0)}
+ else if(a==='rm'){if(S.phase!=='lobby'||!S.seats[v])return;forget(v);S.seats.splice(v,1);S.scores.splice(v,1)}
+ else if(a==='deal'){if(moOn())return;deal()}
+ else if(a==='set'){const{f,v:x}=v;if(f==='hints'||f==='hintOv')S.set={...cfg(),[f]:x===1};else if(S.phase==='play')return;/* pace settings only between rounds */else if(f==='think'&&THINK.includes(x))S.set={...cfg(),think:x};else if(f==='timer'&&TIMER.includes(x))S.set={...cfg(),timer:x};else if(f==='ai'&&AIL[x])S.set={...cfg(),ai:AIL[x]};else if(f==='len'&&LENS[x]&&!S.round)S.set={...cfg(),len:{t:LENS[x][0],v:LENS[x][1]}};/* locked once round 1 is dealt */else return}
+ else if(a==='lobby'){if(moOn())return;S.phase='lobby';emptyBoard();seatWaiting();S.log='Back to the lobby'}
+ else if(a==='reset'||a==='tolobby')reset();
+ else if(a==='again'){reset();if(S.seats.length>=3&&S.seats.every(x=>x.bot||online.has(x.k)||x.k===myKey))deal();else{S.log='Not everyone is here — back in the lobby';toast(S.log)}}/* deal at once only if every seated person is here */
+ else if(a==='endm')endMatch(false);
+ else if(a==='ask')resolve(String(v.id),String(v.c));
  else return;commit()}
 /* ---- networking: Firebase Realtime Database. One device is host (runs the rules); if it goes quiet, another player takes over. ---- */
 /* Paste your Firebase web config here (Firebase console → Project settings → Your apps → Web app). */
 const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
 let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
 let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2,VER='A.8';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+const PV=2,VER='A.9';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
 const now=()=>Date.now()+offset;
 const netStatus=t=>{$('net').textContent=t};
 /* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
@@ -281,14 +336,15 @@ function visit(){if(!/^p[a-z0-9]{1,12}$/.test(pid))return;const day=new Date().t
   if(ls.get('sl.st.d')!==day)db.ref('stats/visits/'+day+'/'+pid).set(TS()).then(ok('sl.st.d',day),()=>{})}catch(e){}}
 const humans=()=>S.seats.filter(x=>!x.bot).length;
 function commit(){render();if(!isHost||!base)return;if(now()-hostOk>15000){hostTick();return}S.upd=now();base.child('state').set(JSON.stringify(S)).catch(()=>toast('Could not save — check your connection'))}
-function leaveSeat(k){const i=seatOf(k);if(i<0)return;if(S.phase==='lobby'){S.seats.splice(i,1);S.scores.splice(i,1)}else{const x=S.seats[i];x.bot=true;x.k='bot'+Date.now()+i;if(!/\(AI\)$/.test(x.name))x.name+=' (AI)';S.log=x.name.replace(' (AI)','')+' left — AI takes over'}}
+function leaveSeat(k){const i=seatOf(k);if(i<0)return;if(S.phase==='lobby'){forget(i);S.seats.splice(i,1);S.scores.splice(i,1)}else{const x=S.seats[i];if(!x.bot)x.was={k:x.k,name:x.name};/* so the same person gets the seat back */x.bot=true;x.k='bot'+Date.now()+i;if(!/\(AI\)$/.test(x.name))x.name+=' (AI)';S.log=x.name.replace(' (AI)','')+' left — AI takes over';
+ if(inMatch()&&x.was)S.asks=(S.asks||[]).filter(a=>a.sid!==x.sid).concat([{id:nsid(),t:'left',sid:x.sid,name:x.was.name}]).slice(-6)}}
 function wantHost(){if(!online.has(pid))return false;if(ls.get('sl.host.'+code)==='1')return true;const i=seatOf(pid);return i>=0&&!S.seats[i].bot}
 function hostTick(){if(!hostRef||!loaded)return;hostRef.transaction(cur=>{const t=now();if(cur&&cur.k===pid)return{k:pid,at:t};if((!cur||t-(cur.at||0)>20000)&&wantHost())return{k:pid,at:t};return},(err,ok,snap)=>{if(err)return;const v=snap&&snap.val(),am=!!v&&v.k===pid;if(am)hostOk=now();if(am&&!isHost)becomeHost();else if(!am&&isHost)stepDown()},false)}
 function onQueued(snap){const a=snap.val()||{};snap.ref.remove();if(!isHost)return;const k=clip(a.k);if(!k)return;const d=a.d&&typeof a.d==='object'?a.d:{},nk=clip(a.nick);
  if(a.t==='nick'){const i=seatOf(k);if(i>=0&&nk&&!S.seats[i].bot)S.seats[i].name=nk}
  else if(a.t==='leave')leaveSeat(k);
  else if(['join','mv','pass','ch','rx'].includes(a.t))apply(k,a.t,{...d,nick:nk});else return;commit()}
-function becomeHost(){isHost=true;got=true;netStatus('');S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):fresh();if(!remoteS)stat('tables/'+code,{at:TS(),v:VER});S.chat=S.chat||[];S.set=cfg();S.anns=Array.isArray(S.anns)?S.anns:[];if(S.phase==='play'){S.turnAt=now();autoCalls()}S.host=nick||'Host';
+function becomeHost(){isHost=true;got=true;netStatus('');S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):fresh();if(!remoteS)stat('tables/'+code,{at:TS(),v:VER});S.chat=S.chat||[];S.set=cfg();S.anns=Array.isArray(S.anns)?S.anns:[];S.seats.forEach(x=>{if(!x.sid)x.sid=nsid()});if(S.fr==null)S.fr=S.round;if(S.mo&&!moOn())S.mo=null;if(S.phase==='play'){S.turnAt=now();autoCalls()}S.host=nick||'Host';
  hostRef.onDisconnect().remove();actsRef.on('child_added',onQueued);
  if(ls.get('sl.autoseat.'+code)==='1'){ls.set('sl.autoseat.'+code,'');if(seatOf(pid)<0)apply(pid,'join',{nick})}
  keepAwake();commit()}
@@ -424,13 +480,51 @@ function confetti(){if(rm.matches)return;for(let n=0;n<70;n++){const d=document.
 let hsOpen=false;const AIN={easy:'Easy',normal:'Normal',hard:'Hard'};
 const lvlOf=x=>AIL.includes(x.lvl)?x.lvl:cfg().ai;/* AI players added before A.8 (or by an older host) have no lvl: table level */
 const aiTag=x=>x.bot?`<span class="tag">AI${x.lvl||S.set&&S.set.ai?' · '+AIN[lvlOf(x)]:''}</span>`:'';
-function setPanel(hintsOnly){const o=cfg(),tm=v=>v?v+' s':'Off';if(!isHost)return`<p class="note">Table settings: hints ${o.hints?'on':'off'}${o.hintOv?' (you can change yours)':''} · AI thinks ${o.think} s · turn timer ${o.timer?o.timer+' s':'off'}</p>`;
+/* progress of the match: "Round 3 of 5", "Limit 150 · highest: Kaka 118", or the sudden death */
+function progTxt(){if(!S.round||S.fr==null||moOn())return'';if(S.sd&&S.sd.length)return'Sudden death: '+S.sd.map(sidIx).filter(i=>i>=0).map(i=>esc(nameOf(i))).join(' vs ');
+ const L=lenOf();if(L.t==='rounds')return S.phase==='play'&&S.sdr!==S.round?`Round ${Math.min(S.fr+1,L.v)} of ${L.v}`:`${S.fr} of ${L.v} rounds played`;
+ if(L.t==='pts'){const i=S.scores.reduce((b,p,j)=>(p||0)>(S.scores[b]||0)?j:b,0);return`Limit ${L.v} · highest: ${esc(nameOf(i))} ${S.scores[i]||0}`}return''}
+const endBtn=()=>isHost&&inMatch()?`<button class="x" data-a="endm">${lenOf().t==='open'&&!(S.sd&&S.sd.length)?'End game':'End match'}</button>`:'';
+/* "Take a seat"; during a match it asks the host, who decides which seat and how many points */
+function seatAsk(){if(seatOf(myKey)>=0)return'';if((S.wait||[]).some(w=>w.k===myKey))return'<p class="note">You’ll be seated when the next round is dealt.</p>';
+ if((S.asks||[]).some(a=>a.t==='join'&&a.k===myKey))return'<p class="note">Waiting for the host to seat you…</p>';
+ const im=inMatch();return`<button data-a="join" ${!im&&S.seats.length>=8?'disabled':''}>${im?'Ask to take a seat':'Take a seat'}</button>`}
+const nmS=x=>esc(String(x.name).replace(/ \(AI\)$/,''))+(x.bot?' <span class="tag">AI</span>':'')+(x.k===myKey?' (you)':'');
+const podium=r=>`<div class="pod">${[1,0,2].filter(j=>r[j]).map(j=>`<div class="p${j+1}"><span>${['🥇','🥈','🥉'][j]}</span><b>${nmS(r[j])}</b><small>${r[j].total} pts</small><i></i></div>`).join('')}</div>`;
+const TBT={wins:'tied on points, more rounds won',last:'tied on points and rounds won, fewer points in the last round',sd:'decided by sudden death'};
+function moPanel(){const mo=S.mo,won=mo.how==='won',r=mo.rows,mine=seatOf(myKey),f1=v=>v==null?'—':String(Math.round(v*10)/10),rs=n=>n+' round'+(n===1?'':'s');
+ return`<div class="panel"><h2>${won?'🏆 '+(r[0].k===myKey?'You win':esc(r[0].name)+' wins')+' the match!':'Match ended early'}</h2><p class="note">${won?`${mo.len.t==='pts'?'Points limit '+mo.len.v+' · ':mo.len.t==='open'?'Open-ended · ':''}${rs(mo.fr)}${TBT[mo.tb]?' · '+TBT[mo.tb]:''}`:`Standings after ${rs(mo.fr)}. No champion.`}</p>${won?podium(r):''}
+ <table><thead><tr><th>#</th><th>Player</th><th class="n">Total</th><th class="n">Won</th><th class="n">Avg</th><th class="n">Worst</th></tr></thead><tbody>${r.map((x,j)=>`<tr><td>${j+1}</td><td>${nmS(x)}</td><td class="n"><b>${x.total}</b></td><td class="n">${x.w}</td><td class="n">${f1(x.avg)}</td><td class="n">${x.worst==null?'—':x.worst}</td></tr>`).join('')}</tbody></table>
+ <p class="note">Won = rounds won · Avg = average points per round · Worst = most points in one round</p>
+ ${isHost?'<div class="btns"><button data-a="again">Play again</button><button class="alt" data-a="tolobby">Back to lobby</button></div><p class="note">Both start a new game with everyone at 0. Play again keeps the players and settings and deals at once if everyone is here.</p>':'<p class="note">Waiting for the host to start the next game.</p>'}
+ <div class="btns">${mine<0?seatAsk():''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div></div>`}
+/* champion show: on each phone that sees the match end, after the round show */
+let champSeen;
+function champCheck(){if(!got)return;const mo=moOn()?S.mo:null,id=mo?mo.id:'';if(champSeen===undefined){champSeen=id;return}if(!mo||id===champSeen||show)return;champSeen=id;if(mo.how==='won')startChamp()}
+function startChamp(){const mo=S.mo,r=mo.rows,c=r[0],me=show={champ:true,id:mo.id,round:S.round,k:0,ord:[],open:true,tm:[]};
+ $('show').innerHTML=`<div class="shwin"><span>🏆</span><h2>${c.k===myKey?'You are':esc(c.name)+' is'} the champion!</h2><p>${c.total} points after ${mo.fr} round${mo.fr===1?'':'s'}${TBT[mo.tb]?' · '+TBT[mo.tb]:''}</p></div>${podium(r)}<button type="button" class="shbtn" data-a="showx">See final standings</button>`;
+ $('show').hidden=false;$('show').scrollTop=0;
+ tones([[523,0,.22],[523,.22,.12],[523,.36,.12],[659,.5,.5],[523,1,.22],[659,1.22,.22],[784,1.45,1.3],[1047,1.45,1.3],[1319,1.45,1.3]],'triangle',.22);confetti();
+ me.tm.push(setTimeout(()=>{if(show===me)confetti()},1700));me.tm.push(setTimeout(()=>{if(show===me)closeShow()},14000))}
+/* the host's decisions about seats during a match: one at a time, at the top */
+const askSeen=new Set();let askReady=false;
+function askBox(){const el=$('ask'),l=isHost&&S?S.asks||[]:[],q=l[0];for(const a of l)if(!askSeen.has(a.id)){askSeen.add(a.id);if(askReady){ding();toast(a.t==='join'?a.name+' wants to join':a.name+' left the table')}}askReady=true;
+ if(!q){if(!el.hidden){el.hidden=true;el.innerHTML=''}return}
+ const hi=Math.max(0,...S.scores),b=(c,t,cls='')=>`<button type="button" class="${cls}" data-a="ask" data-id="${esc(q.id)}" data-c="${esc(c)}">${t}</button>`;let h;
+ if(q.t==='left'){const i=sidIx(q.sid);h=`<p><b>${esc(q.name)}</b> left. The AI plays on and keeps their ${i>=0?S.scores[i]||0:0} points.</p><div class="btns">${b('ok','OK')}${b('hi','Start at the highest total ('+hi+')','alt')}${b('end','End match, new game','x')}</div>`}
+ else{const ai=S.seats.map((x,i)=>i).filter(i=>S.seats[i].bot),full=S.seats.length+(S.wait||[]).length>=8;
+  h=`<p><b>${esc(q.name)}</b> wants to join the match.</p><div class="btns">${ai.map((i,n)=>b('seat:'+S.seats[i].sid,`Take ${esc(nameOf(i).replace(/ \(AI\)$/,''))}’s seat (${S.scores[i]||0} pts)`,n?'alt':'')).join('')}${full?'':b('new',`New seat at the highest total (${hi})${S.phase==='play'?', from the next round':''}`,ai.length?'alt':'')}${b('end','End match, new game','x')}${b('no','Not now','x')}</div>`}
+ const sg=JSON.stringify([q,hi,S.scores,S.phase,S.seats.map(x=>x.bot)]);if(el.dataset.sg===sg&&!el.hidden)return;el.dataset.sg=sg;
+ el.innerHTML=`<div class="cph"><b>${q.t==='left'?'A player left':'Someone wants to join'}</b>${l.length>1?`<small class="note">+${l.length-1} more</small>`:''}</div>${h}`;el.hidden=false}
+function setPanel(hintsOnly){const o=cfg(),tm=v=>v?v+' s':'Off';if(!isHost)return`<p class="note">Table settings: hints ${o.hints?'on':'off'}${o.hintOv?' (you can change yours)':''} · AI thinks ${o.think} s · turn timer ${o.timer?o.timer+' s':'off'} · game length ${lenTxt(lenOf())}</p>`;
  const row=(l,f,vs,cur,nm)=>`<div class="srow" role="group" aria-label="${l}"><span>${l}</span>${vs.map(v=>`<button type="button" data-a="set" data-f="${f}" data-v="${v}" aria-pressed="${v===cur}">${nm(v)}</button>`).join('')}</div>`;
  const yn=v=>v?'Yes':'No',hr=row('Hints','hints',[1,0],o.hints?1:0,v=>v?'On':'Off')+row('Players can change hints','hintOv',[0,1],o.hintOv?1:0,yn);
  if(hintsOnly)return`<div class="panel">${hr}</div>`;
- return`<div class="set"><h3>Table settings</h3>${hr}${row('Level for the next AI player you add','ai',[0,1,2],Math.max(0,AIL.indexOf(o.ai)),v=>AIN[AIL[v]])}${row('AI think time','think',THINK,o.think,v=>v+' s')}${row('Turn timer (countdown shows for the last 15 s)','timer',TIMER,o.timer,tm)}</div>`}
+ const L=lenOf(),li=LENS.findIndex(([t,v])=>t===L.t&&v===L.v),lnm=v=>{const[t,k]=LENS[v];return t==='open'?'Open-ended':t==='rounds'?k+' rounds':k+' pts'};
+ const lr=S.round?`<div class="srow"><span>Game length: <b>${lenTxt(L)}</b> — locked until this match ends</span></div>`:row('Game length (rounds, or a points limit: lowest total wins)','len',LENS.map((x,i)=>i),li,lnm);
+ return`<div class="set"><h3>Table settings</h3>${lr}${hr}${row('Level for the next AI player you add','ai',[0,1,2],Math.max(0,AIL.indexOf(o.ai)),v=>AIN[AIL[v]])}${row('AI think time','think',THINK,o.think,v=>v+' s')}${row('Turn timer (countdown shows for the last 15 s)','timer',TIMER,o.timer,tm)}</div>`}
 function render(){if(!S)return;
- if(got){const ph=S.phase;if(ph==='over'&&render.ph==='play')startShow();else if(show&&(ph!=='over'||show.round!==S.round))stopShow();render.ph=ph}
+ if(got){const ph=S.phase;if(ph==='over'&&render.ph==='play')startShow();else if(show&&!show.champ&&(ph!=='over'||show.round!==S.round))stopShow();else if(show&&show.champ&&(!moOn()||S.mo.id!==show.id))stopShow();render.ph=ph}
  const mine=seatOf(myKey),n=S.seats.length,last=S.last&&S.last.c;
  const bsig=JSON.stringify([S.rows,S.last,S.round]);
  if(bsig!==boardSig){boardSig=bsig;$('board').innerHTML=SU.map(s=>{const row=S.rows[s];let h=`<span class="ph" style="--i:6">7${SYM[s]}</span>`;
@@ -439,10 +533,10 @@ function render(){if(!S)return;
  const ak=moveKey();if(ak!==animKey){const prev=animKey;animKey=ak;const hl=(S.hist||[]).slice(-1)[0];if(prev!==null&&got&&hl&&S.phase!=='lobby'&&!rm.matches)requestAnimationFrame(()=>fly(hl.i,hl.c,mine))}
  $('players').innerHTML=S.phase!=='lobby'?'':S.seats.map((x,i)=>{const up=x.bot||online.has(x.k)||x.k===myKey;
   return`<div class="pl" data-p="${i}" style="border-left:5px solid ${pcol(i)}"><span class="dot ${up?'up':''}"></span><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiTag(x)}${S.round>0?`<small>${S.scores[i]||0} pts</small>`:''}</div>`}).join('');
- $('pts').innerHTML=S.phase==='play'&&S.round>0?'Points: '+S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)||a-b).map(i=>`${i===mine?'You':esc(nameOf(i))} <b>${S.scores[i]||0}</b>`).join(' · '):'';
+ {const pg=S.phase==='play'?progTxt():'';$('pts').innerHTML=(pg?`<span class="prog">${pg}</span><br>`:'')}if(S.phase==='play'&&S.round>0)$('pts').innerHTML+='Points: '+S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)||a-b).map(i=>`${i===mine?'You':esc(nameOf(i))} <b>${S.scores[i]||0}</b>`).join(' · ');
  let st='',hint='';
  if(S.phase==='lobby')st=n<3?'Waiting for players — need at least 3':n+' at the table — ready to deal';
- else if(S.phase==='over')st=esc(nameOf(S.winner))+' wins round '+S.round+'!';
+ if(moOn())st=S.mo.how==='won'?'🏆 '+esc(S.mo.rows[0].name)+' wins the match!':'Match ended early';else if(S.phase==='over')st=esc(nameOf(S.winner))+' wins round '+S.round+'!';
  if(show)st='';$('status').innerHTML=st;$('status').hidden=!st;flashMove();
  {const my=S.phase==='play'&&mine>=0,tn=my&&S.turn===mine&&live(),o=ls.get('sl.hints');$('bar').innerHTML=S.phase!=='play'&&!fin()?'':`<span class="tl">${turnLine()}</span>`+(my?`<button type="button" id="passb" data-a="pass" class="${tn&&!pend&&hintsOn()&&!moves(mine).length?'need':''}" ${tn&&!pend?'':'disabled'}>Pass</button>${cfg().hintOv?`<button type="button" class="alt hintb" data-a="hints">💡 ${o==='1'?'On':o==='0'?'Off':'Table'}</button>`:''}`:'')}
  tickUI();
@@ -450,30 +544,31 @@ function render(){if(!S)return;
  {const hk=moveKey(),hl=(S.hist||[]).slice(-1)[0];if(hk!==lastHist){const was=lastHist;lastHist=hk;if(was&&got&&hl&&hl.c==='pass'&&S.phase==='play'){const me=hl.i===mine,pz=$('passed');pz.className=me?'':'small';const au=S.last&&S.last.i===hl.i&&S.last.auto;pz.innerHTML=`<div class="stamp"><b>PASS</b><small>${me?(au==='time'?'Time’s up — no card fits':au?'Your turn was passed — no card fits':'You passed'):esc(nameOf(hl.i))+(au==='time'?' ran out of time':' had no card')}</small></div>`;clearTimeout(pz.t);pz.t=setTimeout(()=>pz.classList.remove('show'),me?3400:1800);void pz.offsetWidth;pz.classList.add('show');if(me&&navigator.vibrate)try{navigator.vibrate([80,60,120])}catch(e){}}}}
  callCheck();
  {const ch=S.chat||[],mx=ch.reduce((a,c)=>Math.max(a,c.at||0),0);if(lastChat===null){if(got)lastChat=mx}else if(mx>lastChat){for(const c of ch.filter(c=>c.at>lastChat).slice(-3)){bubble(`<b>${esc(c.w)}</b>: ${esc(c.t)}`);if($('chatpanel').hidden)unread++}lastChat=mx;$('unread').textContent=unread?String(unread):''}}
- document.body.classList.toggle('playing',S.phase==='play'||fin());document.querySelector('.felt').classList.toggle('final',fin());
+ document.body.classList.toggle('playing',S.phase==='play'||fin());document.body.classList.toggle('watch',mine<0);/* someone watching can still type a name and ask for a seat */document.querySelector('.felt').classList.toggle('final',fin());
  const hd=$('hand');hd.className='hand';{const mt=S.phase==='play'&&mine>=0&&S.turn===mine&&live();$('me').classList.toggle('mine',mt);document.querySelector('.felt').classList.toggle('mine',mt)}
  {const pk=S.phase==='play'?S.round:0;if(pk&&pk!==render.pk&&got){const go=()=>setTimeout(()=>{try{document.querySelector('.felt').scrollIntoView({block:'start',behavior:rm.matches?'auto':'smooth'})}catch(e){}},100);/* late fonts change the header height */Promise.race([document.fonts?document.fonts.ready:0,new Promise(r=>setTimeout(r,1500))]).then(go,go)}render.pk=pk}
  {const tk=S.phase==='play'&&mine>=0&&S.turn===mine&&live()?moveKey():'';if(tk&&tk!==render.tk&&got){chime();setTimeout(()=>{try{$('me').scrollIntoView({block:'nearest',behavior:rm.matches?'auto':'smooth'})}catch(e){}},900)}render.tk=tk}
  if((S.phase==='play'||fin())&&mine>=0){const my=(S.hands[mine]||[]).filter(c=>OKC.test(c)).slice().sort((a,b)=>SU.indexOf(pc(a).s)-SU.indexOf(pc(b).s)||pc(a).r-pc(b).r);
   const turn=S.phase==='play'&&S.turn===mine&&live(),hint=hintsOn();hd.classList.add('mine');if(turn)hd.classList.add('turn');if(hint)hd.classList.add('hint');let ps=null;
   hd.innerHTML=my.map(c=>{const s=pc(c).s,g=ps&&ps!==s?'<span class="gap"></span>':'';ps=s;const cls=c===pend?'pend':hint&&turn&&!pend&&legal(c)?'ok':'';return g+(turn&&!pend?card(c,cls).replace('<span','<span role="button" tabindex="0" data-a="play"'):card(c,cls))}).join('')}
- else if(S.phase==='play')hd.innerHTML='<p class="note">You’re watching this round. Seats open between rounds.</p>';else hd.innerHTML='';
+ else if(S.phase==='play')hd.innerHTML=inMatch()?'<p class="note">You’re watching this round.</p><div class="btns">'+seatAsk()+'</div>':'<p class="note">You’re watching this round. Seats open between rounds.</p>';else hd.innerHTML='';
  $('board').style.setProperty('--x',(S.phase==='play'||fin())&&hd.offsetHeight<90?'56px':'0px');
  let m='';
- if(S.phase==='lobby'){m=`<div class="panel"><h2>The table</h2><ol class="seats">${S.seats.map((x,i)=>`<li><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiTag(x)}${isHost?`<button class="x" data-a="rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('')||'<li class="note">Nobody seated yet.</li>'}</ol>
-  <div class="btns">${mine<0?`<button data-a="join" ${n>=8?'disabled':''}>Take a seat</button>`:''}${isHost?`<button class="alt" data-a="bot" ${n>=8?'disabled':''}>Add AI player</button><button data-a="deal" ${n<3?'disabled':''}>Deal cards</button>${S.round>0?'<button class="alt" data-a="reset">New game (clear scores)</button>':''}`:''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>
+ if(moOn())m=show?'':moPanel();
+ else if(S.phase==='lobby'){const pg=progTxt();m=`<div class="panel"><h2>The table</h2>${pg?`<p class="prog">${pg}</p>`:''}<ol class="seats">${S.seats.map((x,i)=>`<li><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiTag(x)}${isHost?`<button class="x" data-a="rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('')||'<li class="note">Nobody seated yet.</li>'}</ol>
+  <div class="btns">${seatAsk()}${isHost?`<button class="alt" data-a="bot" ${n>=8?'disabled':''}>Add AI player</button><button data-a="deal" ${n<3?'disabled':''}>${S.sd&&S.sd.length?'Deal sudden-death round':'Deal cards'}</button>${S.round>0?'<button class="alt" data-a="reset">New game (clear scores)</button>':''}${endBtn()}`:''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>
   <p class="note">${isHost?'You’re hosting. If you step away, another player takes over automatically. 3–8 players.':'Waiting for '+(esc(S.host)||'the host')+' to deal. Type your name at the top first.'}</p>${setPanel()}</div>`}
  else if(S.phase==='over'&&show)m='';
- else if(S.phase==='over'){const ord=S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0));
-  m=`<div class="panel"><h2>Round ${S.round} scores</h2><table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">This round</th><th class="n">Total</th></tr></thead><tbody>${ord.map(i=>`<tr><td>${esc(nameOf(i))}${i===S.winner?' 🏆':''}</td><td class="n">${(S.hands[i]||[]).length}</td><td class="n">${S.lastPts[i]||0}</td><td class="n"><b>${S.scores[i]||0}</b></td></tr>`).join('')}</tbody></table>
+ else if(S.phase==='over'){const ord=S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)),sdr=S.sdr===S.round,sd=S.sd&&S.sd.length,pg=progTxt();
+  m=`<div class="panel"><h2>${sdr?'Sudden-death round':'Round '+(S.fr||S.round)+' scores'}</h2>${pg?`<p class="prog">${pg}</p>`:''}${sd?`<p class="note">${sdr?'Still tied for first.':'Tie for first!'} The next round is sudden death. Totals don’t change; it only decides first place.</p>`:''}<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${sdr?'This round':'Total'}</th>${sdr?'<th class="n">Total</th>':''}</tr></thead><tbody>${ord.map(i=>`<tr><td>${esc(nameOf(i))}${i===S.winner?' 🏆':''}</td><td class="n">${(S.hands[i]||[]).length}</td>${sdr?`<td class="n">${S.lastPts[i]||0}</td>`:''}<td class="n"><b>${S.scores[i]||0}</b>${sdr?'':` <small class="chg">(+${S.lastPts[i]||0})</small>`}</td></tr>`).join('')}</tbody></table>
   <h2 class="lefth">Cards left in hand</h2><div class="left">${ord.map(i=>{const h=sortH(S.hands[i]);return`<div class="lrow" style="border-left:5px solid ${pcol(i)}"><b>${esc(nameOf(i))}</b><span class="minis">${h.length?minis(h):'<em>Went out first 🏆</em>'}</span><small>${S.lastPts[i]||0} pts</small></div>`}).join('')}</div>
-  ${isHost?'<div class="btns"><button data-a="deal">Deal next round</button><button class="alt" data-a="lobby">Change players</button><button class="alt" data-a="reset">New game</button></div>':'<p class="note">Waiting for the host to deal the next round.</p>'}${setPanel()}<div class="btns"><button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div></div>`}
- else m=`<div class="btns">${isHost?'<button class="x" data-a="lobby">Stop round</button><button class="x" data-a="hs" aria-expanded="'+hsOpen+'">💡 Hint settings</button>':''}${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>${isHost&&hsOpen?setPanel(true):''}`;
+  ${isHost?`<div class="btns"><button data-a="deal">${sd?'Deal sudden-death round':'Deal next round'}</button><button class="alt" data-a="lobby">Change players</button><button class="alt" data-a="reset">New game</button>${endBtn()}</div>`:'<p class="note">Waiting for the host to deal the next round.</p>'}${setPanel()}<div class="btns">${mine<0?seatAsk():''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div></div>`}
+ else m=`<div class="btns">${isHost?endBtn()+'<button class="x" data-a="lobby">Stop round</button><button class="x" data-a="hs" aria-expanded="'+hsOpen+'">💡 Hint settings</button>':''}${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>${isHost&&hsOpen?setPanel(true):''}`;
  if(S.phase!=='play')hsOpen=false;
  $('mid').innerHTML=m;
  const cl=$('chatlog'),atEnd=cl.scrollHeight-cl.scrollTop-cl.clientHeight<30;
  cl.innerHTML=(S.chat||[]).map(c=>`<p><b>${esc(c.w)}:</b> ${esc(c.t)}</p>`).join('')||'<p class="note">Chat with the table here.</p>';if(atEnd)cl.scrollTop=cl.scrollHeight;
- reactCheck()}
+ reactCheck();champCheck();askBox()}
 /* ---- reactions: fly from the sender's chip with a trail. New ones are told apart by id, never by clock, so phones with wrong clocks see them too ---- */
 const rxSeen=new Set(),rxBadge={};let rxReady=false,rxMine=0;
 function reactCheck(){const l=(Array.isArray(S.rxs)?S.rxs:[]).filter(r=>r&&EMO.includes(r.e)),o=S.rx;
@@ -516,8 +611,10 @@ function fbOpen(o){$('fbpanel').hidden=!o;$('fbb').setAttribute('aria-expanded',
 function onAct(b){const a=b.dataset.a;if(a==='play'||a==='pass'){if(pend||!S||S.phase!=='play'||S.turn!==seatOf(myKey)||!live())return;const c=b.dataset.c,m=moves(S.turn);
   if(a==='play'&&!OKC.test(c))return;if(a==='play'&&!legal(c)){bad(b);return}if(a==='pass'&&m.length){bad(b,'You must play if you can');return}
   if(!isHost){const p=pend=a==='pass'?'pass':c;clearTimeout(act.p);act.p=setTimeout(()=>{if(pend===p){pend=null;render()}},6000)}if(a==='pass')act('pass',{n:S.mv||0});else act('mv',{c,n:S.mv||0});render()}
- else if(a==='showtap'){if(show&&show.open&&show.k<show.ord.length)revealAll()}
+ else if(a==='showtap'){if(show&&show.champ)closeShow();else if(show&&show.open&&show.k<show.ord.length)revealAll()}
  else if(a==='showx')closeShow();
+ else if(a==='ask'){if(b.dataset.c==='end'&&Date.now()-(onAct.end||0)>5000){onAct.end=Date.now();toast('Tap again to end the match — everyone starts a new game at 0');return}onAct.end=0;hostDo('ask',{id:b.dataset.id,c:b.dataset.c})}
+ else if(a==='endm'){if(Date.now()-(onAct.end||0)>5000){onAct.end=Date.now();toast(lenOf().t==='open'?'Tap again to end the game and crown the champion':'Tap again to end the match early');return}onAct.end=0;hostDo('endm')}
  else if(a==='hs'){hsOpen=!hsOpen;render()}
  else if(a==='hints'){if(!cfg().hintOv)return;const o=ls.get('sl.hints');ls.set('sl.hints',o==='1'?'0':o==='0'?'':'1');render()}
  else if(a==='set')hostDo('set',{f:b.dataset.f,v:+b.dataset.v})

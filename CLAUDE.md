@@ -40,7 +40,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 
 ### State fields added since the baseline (older tables may lack them; always default)
 
-- `set`: table settings `{hints, hintOv, think, timer, ai}` (`ai` = level for the next AI added, A.8). Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
+- `set`: table settings `{hints, hintOv, think, timer, ai, len}` (`ai` = level for the next AI added, A.8; `len` = game length, A.9). Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
 - `mv`: counts every play and pass. `hist` is capped at 8, so never use its length to detect a new move; use `moveKey()`.
 - `last.auto`: why the host moved for a human: `time` (timer ran out), `away` or `old` (old page).
 - `turnAt`: can be in the future while a move settles (A.3).
@@ -189,6 +189,62 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 - The level shows on the AI tag in the lobby ("AI · Hard"); the non-host settings line no longer lists a level. Names stay plain.
 - `lvlOf(seat)`: an AI with no `lvl` (added before A.8, by an older host, or a person who left mid-round) plays the table level `set.ai`, as before. A host on an older page ignores `lvl` and plays `set.ai` for everyone.
 
+### Phase A.9 — match length and seat replacement (planned)
+
+**1. Game length (host table setting)**
+- Options: **Open-ended** (default), **Rounds** 3 / 5 / 7 / 10, **Points limit** 100 / 150 / 200 / 300. Saved as `set.len = {t:'open'|'rounds'|'pts', v}`; missing means open-ended.
+- A match starts when round 1 is dealt. From then on, Game length is locked (greyed out, with a note) until the match ends or the host starts a new game. Other settings work as today.
+- Only finished rounds count. A round the host stops ("Stop round") doesn't count towards the length or the totals.
+- Progress shows in the points line during play and on the end-of-round screen: "Round 3 of 5", or "Limit 150 · highest: Kaka 118". Open-ended shows nothing new.
+
+**2. When a match ends**
+- Rounds: after the last round. Points limit: after the round in which anyone reaches the limit. Lowest total wins in both.
+- Tie for first: most rounds won, then fewer points in the last round. If still tied, one **sudden-death round**: everyone plays, the board says "Sudden death: Kaka vs Aaji", and the tied player with fewer points in that round wins. Repeat if still tied. Sudden-death points **don't change anyone's totals**; the round only decides first place.
+- The host can end any match early ("End match", with a confirm). Fixed-length matches then show the standings marked **"Match ended early"**, with no champion and no fanfare. In open-ended games the same button is called **"End game"** and gives the normal champion finish, because that is the natural way an open game ends.
+- An AI can win. It shows as the champion with its AI tag.
+
+**3. End-of-round screen**
+- Totals show this round's change: "87 (+23)", and "(+0 🏆)" for the round winner. Plus the progress line from 1.
+
+**4. Game-over screen** (after the usual round show)
+- A champion show: its own fanfare, confetti, and the champion's name large.
+- A podium for 1st–3rd (🥇🥈🥉, AI tagged), then final standings for everyone: total, rounds won, average points per round and worst round (most points left in one round).
+- Host buttons: **"Play again"** (same players, same settings, scores reset to 0; deals round 1 right away if every seated human is online, otherwise goes to the lobby) and **"Back to lobby"** (scores reset to 0; the host can change players and Game length). Others see "Waiting for the host".
+- State: `S.fin = {at, how:'won'|'early', champ, order, tb}` while the game-over screen shows. It keeps `phase:'over'`, so older pages just see a normal round-end screen.
+
+**5. Per-seat match record**
+- Each seat carries `m = {w: rounds won, rp: [points per finished round]}`. It is used for the tie-break, average and worst round, and "returning player gets their points back". It is reset with the scores.
+
+**6. Seat replacement during a match** (round 1 dealt, match not ended)
+- **A player leaves** (Leave table): the AI takes over at once, as today, so the round goes on. The seat remembers who it was (`was = {k, name}`). The host gets a notice: "Aaji left — AI keeps her 87 points", with buttons to change that: **Keep points** (default, nothing to do), **Start at the highest total (118)**, or **End match and start a new game**.
+- **A new person takes a seat:** "Take a seat" works during a match too. It sends a join request instead of seating them, and the host gets a prompt:
+  - **Take over an AI seat** (one button per AI seat, e.g. "Take Aaji's seat (87 pts)", which inherits the points; default when there is one). Mid-round they get that seat's hand straight away.
+  - **New seat at the highest total (118).** Only between rounds, because a new seat changes the deal. Mid-round it is queued and seated at the next deal.
+  - **End match and start a new game.**
+  - **Not now.**
+  The person sees "Waiting for the host…" until the host answers.
+- **End match and start a new game:** first the ended match's standings, marked "Match ended early" (no champion, no fanfare). Then the lobby with everyone at 0, including the newcomer.
+- **A returning original player** (same `pid`, either `was` on an AI seat or a seat removed in the lobby during this match) gets their seat and points back automatically, with no prompt. Mid-round they get the hand back. Seats removed in the lobby during a match are kept in `S.gone[pid] = {name, score, m}` until the match ends.
+- Outside a match (lobby before round 1, open-ended between rounds) joining works as today.
+
+**7. Mixed versions**
+- An older host ignores `set.len`, so no match ever ends (open-ended). New pages under an older host show no progress line.
+- New pages also don't claim the host role away from a working older host; this is unchanged.
+- Older pages under a new host see normal round-end screens and can't send seat requests mid-match. They can still join in the lobby.
+- The old fields (`scores`, `round`, `lastPts`, `winner`) keep their meaning.
+
+**8. Tests**
+- A pure `matchEnd(S)` / tie-break function, checked in node on hand-made totals: rounds, limit, every tie-break step, and an AI champion.
+- e2e:
+  - a 3-round match played to the game-over screen;
+  - a points-limit match with a forced endgame;
+  - the length lock;
+  - End match early;
+  - leave → AI inherits, then the original player returns;
+  - newcomer prompt with all three choices;
+  - Play again and Back to lobby;
+  - the mixed test against the A.8 page.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -204,6 +260,8 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 ### Later (not now)
 
+- **Match stats** (matches played, length chosen, ended early, champion human/AI): added together with the Reach / Concurrency admin work, so the Firebase rules change only once.
+
 9. **Host keys:** control who can start tables, and a master pause switch.
 10. **Expert AI level** (after Hard is validated): opponent modelling from public information only, never other players' hands.
    - A pass is certain evidence that the player holds none of the playable cards at that moment.
@@ -214,6 +272,8 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 ## Changelog
 
 Newest first. Add an entry after every change.
+
+- 2026-11-30: Phase A.9 (match length and seat replacement) planned.
 
 - 2026-11-30: Phase A.8 (6cd2a2c): each AI player keeps the level chosen when it was added (`seat.lvl`), shown as "AI · Hard" in the lobby. The e2e mixed test now uses the A.7 page (af7720f) as the previous release.
 
