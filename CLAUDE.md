@@ -17,24 +17,52 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 
 ## Architecture
 
-- Libraries from CDN only: Firebase 10.14.1 compat (`firebase-app-compat.js`, `firebase-database-compat.js` from gstatic). Google Fonts: Yatra One + Mukta.
-- Firebase Realtime Database, project `badam7-90b56`. The config in `index.html` is public by design. Rules allow read/write under `t/$code` only.
+- Libraries from CDN only: Firebase 10.14.1 compat (`firebase-app-compat.js`, `firebase-database-compat.js` from gstatic; `admin.html` also loads `firebase-auth-compat.js`). Google Fonts: Yatra One + Mukta.
+- Firebase Realtime Database, project `badam7-90b56`. The config in `index.html` is public by design.
+- **Rules** live in the Firebase console (Realtime Database → Rules). The repo copy is `database.rules.json`, with `ADMIN_EMAIL` in place of Nikhil's address; never commit the real address. Change the repo copy first, run `tests/rules.test.js`, then paste it into the console with the real email.
+  - `t/$code`: anyone can read and write, as before. The whole of `t` is readable only by the admin, who can also delete tables.
+  - `stats/…` and `feedback/<id>`: anyone may add an entry once, only with known fields, sane sizes and the server time (`== now`); nobody but the admin can read, change or delete.
+  - `admin/…` (excluded devices, read marks): admin only. The admin is the Google account whose verified email matches the rules.
+- **Hosting domains:** Google sign-in only works on domains listed in Firebase → Authentication → Settings → Authorized domains. Today that's `ndeo-git.github.io` and `localhost`. **Any new hosting domain must be added there**, or admin.html can't sign in.
 - Data per table at `t/<code>/`:
   - `state`: the whole game state as a **JSON string** (stored as a string on purpose, so Firebase doesn't mangle arrays or nulls).
-  - `acts`: a push queue of player actions `{k: pid, t, d, nick}`. Only the host consumes and deletes them.
-  - `online/<pid>`: presence, with `onDisconnect().remove()`.
+  - `acts`: a push queue of player actions `{k: pid, t, d, nick}`, `t` = join, mv, pass, ch, rx, nick or leave. Only the host consumes and deletes them. Firebase rejects `undefined` values in a push.
+    - `mv` and `pass` carry `n`, the move number (`S.mv`) the player saw, so a late tap can't count for a later turn. The host ignores a pass from someone who can play.
+  - `online/<pid>`: presence `{nick, v, at}`, with `onDisconnect().remove()`. `v` is the page version (`PV`, now 2); the host passes for players on pages older than 2, which have no Pass button.
   - `host`: `{k: pid, at}`, the host lease.
 - **Host-authoritative.** One browser is the host. It runs the engine (`apply`, `play`, `pass`, `deal`, bots/AI) and writes `state`. Everyone else only renders `state` and pushes actions.
 - **Host election:** every client runs a transaction on `host` every 5 s. You keep the lease by refreshing `at`, and you may claim it if it is empty or older than 20 s and you are a seated, online human (or the table creator). `hostOk` guards against a stale host writing after it wakes up from the background.
 - Player identity is `pid` in localStorage. Names are free text (`nick`).
+- A new host restarts the current turn's clock. A host that just woke up waits 2.5 s before enforcing any timeout, so queued taps arrive first.
 - Disconnected human: the AI plays for them after 8 s, and after 1.4 s once they've been gone more than 30 s.
 - Tables: `?t=<code>`. "Start a new table" or "Start my own table" makes a new code (new link). Tables untouched for 12 h count as closed.
 - Hands are hidden only in the UI (honor system). Known trade-off.
+
+### State fields added since the baseline (older tables may lack them; always default)
+
+- `set`: table settings `{hints, hintOv, think, timer}`. Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
+- `mv`: counts every play and pass. `hist` is capped at 8, so never use its length to detect a new move; use `moveKey()`.
+- `last.auto`: why the host moved for a human: `time` (timer ran out), `away` or `old` (old page).
+- `turnAt`: can be in the future while a move settles (A.3).
+- `rxs`, `decl`, `anns`: reactions and calls (A.4, A.5). The older `rx` and `ann` are still written for older pages.
+
+### How each phone renders
+
+- `now()` is server time. Compare host timestamps only with `now()`, or better, use ids.
+- `flashMove()` starts the local effects of a move. `live()` is false until they have settled, and everything about the next turn waits for it. `tickUI()` runs every 100 ms (chips, countdown).
+- Sounds: every one goes through `tones()`, which respects 🔊 and drops sounds that are late because the browser had audio locked. Saved per phone: `sl.bell` (sound) and `sl.hints` (own hint choice).
+- End-of-round show: `startShow`, `reveal`, `closeShow`, `stopShow`. It runs separately on each phone, only if that phone saw the round end. Tap to skip; the scores panel waits for it.
+- Layers (z-index): show 38, confetti and `#fx` 39, header and emoji line 40, chat panel 41, messages `#tops` 42.
+- The page scrolls the board into view after a deal, but only once the fonts have loaded (max 1.5 s).
 
 ## Current features (keep working)
 
 - Solitaire-style piles: 4 suit columns, A at the top down to K, each card showing its top strip, the highest card fully visible, and the 7s aligned.
 - Fly-in animation from the player's chip. The last-played card is outlined in the player's color with a name tag. Per-seat colors.
+- Table settings, changeable by the host in the lobby and on the end-of-round screen without losing scores: hints, players can change hints, AI think time, turn timer.
+- Manual Pass, ✗ and error tone for an invalid card or pass, turn timer with the countdown in the last 15 s, and a clear "your turn" signal (glow, label, chime, vibration).
+- Each move settles before the next turn starts. The final card gets a slow finale, then the winner show with confetti and players revealed in ascending points.
+- Flying emoji reactions with trail, name and chip badge.
 - Board with player chips around it on top, then the turn label and Pass, your hand, the points line, the Recent line and the invite box.
 - Automatic Sure/Not-sure notice with bell (one notice per player, newer replaces older) and chip badge, and a big PASS stamp across the board (small one for other players).
 - Sticky slim header with 🔊 (mutes every game sound on that phone). Slim emoji line fixed at the bottom: one tap sends a reaction; 💬 opens the text box and history at the top of the screen (unread count on it). Chat bubbles and messages show at the top.
@@ -47,7 +75,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 ### Phase A — game feel (done, live; adjusted by Phase A.1 below)
 
 1. **Pace and hints**
-   - Host sets the table defaults in the lobby: **Hints on/off**, **AI think time** (1–5 s, default 2 s) and **Turn timer** (off/15/20/30/45/60 s, default 20 s).
+   - Host sets the table defaults in the lobby: **Hints on/off**, **AI think time** (1–5 s, default 2 s) and **Turn timer** (off/15/20/30/45/60 s, default ~~20 s~~ 30 s since A.2).
    - Each player can override the hints setting for themselves (stored locally).
    - Hints off: no glow on playable cards. Tapping an invalid card flashes a red ✗ on it and plays an error tone. The card is not played.
    - **Manual Pass button.** No more auto-pass for humans. Pressing Pass while holding a playable card gives a red ✗ and error tone ("must play if you can").
@@ -72,10 +100,10 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 ### Phase A.2 — second round of family feedback (done)
 
 1. Bigger pile cards: strip height and rank labels grow with the free screen height, and the highest card shows its rank and suit large.
-2. Chat dock removed; chat opens from 💬 in the header.
+2. Chat dock removed. ~~Chat opens from 💬 in the header~~ (since A.3, from 💬 in the emoji line).
 3. The name tag on the last-played card fades after 1.5 s (the colored outline stays).
 4. Turn timer default is 30 s. The countdown and ring only show for the last 15 s.
-5. Gentle tone when you play a card, "wrong answer" tone when you pass, heard only on your own phone.
+5. Gentle tone when you play a card, "wrong answer" tone when you pass, heard only on your own phone (others get their own soft sounds, A.5).
 6. One 🔊/🔇 button replaces the Bell button and silences all game sounds (vibration is not affected).
 7. ~~Nothing may ever cover the Sure / Not sure buttons.~~ The buttons are gone (A.5); messages still go to the top of the screen.
 
@@ -97,6 +125,35 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 1. The host makes all Sure / Not sure calls (`isSure`, `autoCalls`) after every play; manual buttons are gone and `decl` actions from older pages are ignored. State: `decl` (current call per seat) and `anns`, the last 8 announcements `{id, i, s, n, now}` (`ann` is still written for older pages). Sure never turns back into Not sure.
 2. One notice per player, shown once the card has landed, replacing that player's previous notice. No separate "only 2 cards left" message.
 3. Others hear a very soft chime on a play and a quick low sound on a pass. The player keeps the gentle tone and the "wrong answer" tone.
+4. `isSure` plays the hand out on a copy of the piles using only that player's cards. A call is made on reaching 2 cards and 1 card (`decl[i].n` tells them apart), and out of turn only from Not sure to Sure. A new host re-runs `autoCalls`, which corrects wrong manual calls left over from older pages.
+5. Notices are `bubble(html, 'call'+seat)`; a newer one with the same key replaces the older. Sure and Not sure have different bells. `bellCheck` (the old "only 2 cards left" message) runs only under a host on an older page.
+6. The larger center cards (A.3) also apply at 1–2 cards and stay through the finale, so the board does not resize.
+7. Status: live (787b253), waiting for family feedback before Phase B. Not yet tried on real phones; check how the new sounds feel.
+
+### Phase A.6 — admin (done; live once Nikhil publishes the rules)
+
+Nothing here may slow down or break a game. Every stats and feedback write is fire-and-forget, errors ignored, and dates use server time (`ServerValue.TIMESTAMP`).
+
+1. **Anonymous stats** at `stats/`. Players can add entries but never read, change or delete them. No names are stored, only the random `pid`.
+   - `stats/tables/<code>`: `{at, v}` when a table is created.
+   - `stats/rounds/<rid>/dealt`: `{at, code, round, n, humans, ai}`. `stats/rounds/<rid>/done`: `{at, ms, n, humans, ai, aiWon}`. `rid` is a push id the host makes at the deal and keeps in state (`S.rs = {id, r: round, at}`), so a host change mid-round or "New game" (round numbers restart) can't mix rounds up. A round dealt but never finished was abandoned.
+   - `stats/players/<pid>`: `{at}` on the first visit. `stats/visits/<UTC day>/<pid>`: time of the first visit that day, used for returning players. Each phone writes each of these once (remembered in localStorage).
+   - Rounds hosted by an older page aren't recorded. Table-created is written by the first host of a table with no state.
+   - **Backfill** (button in admin.html, run once) into `stats/bf/`, kept apart from live stats: one entry per existing `t/<code>`, with its date (earliest chat or call time, otherwise the last update), round count and seated humans and AI. Seated humans' pids count as players. Older rounds have no dates or durations of their own, so they are dated by the table's last update.
+2. **admin.html** in the repo root, one file. It uses Firebase Auth compat 10.14.1 and Google sign-in, and only Nikhil's account can read (enforced by the database rules, not the page).
+   - Tables and rounds per day (last 30 days) and per week (last 12 weeks).
+   - Unique players per day or week, split into new and returning (seen on an earlier day).
+   - Average players per table (humans and AI), average round length, abandoned rounds.
+   - Busiest hours of the day, in the admin's local time.
+   - Active tables right now: someone online and a fresh host lease. Shows code, players, round and idle time.
+   - Simple CSS bars, no chart library. "Exclude this device" stores the device's pid under `admin/me`; it leaves Nikhil out of player counts only (tables and rounds still count).
+   - Loads everything once; Refresh, or coming back to the tab after a minute, loads again. Sign-in uses a popup, with a redirect fallback where popups are blocked.
+3. **Feedback** button ⭐ in the header. A panel at the top has stars 1–5 (required), a message (up to 1000 characters) and an optional name.
+   - Attached automatically: table code, a short device summary (e.g. "iPhone · Safari · 390×844", not the full user agent), page version (`VER`) and date.
+   - Saved at `feedback/<push id>`. Players can create entries but cannot read, change or delete them.
+   - admin.html has an inbox: newest first, unread count, mark as read (`admin/read/<id>`), delete.
+4. **Cleanup:** tables with no `state.upd` for 30+ days and nobody online. A button in admin.html lists them, runs the backfill first so their stats are kept, then deletes after a confirm. The free Firebase plan has no scheduled server jobs.
+5. **Rules** validate every stats and feedback write (see Architecture). Checked offline by `tests/rules.test.js` (84 cases).
 
 ### Phase B — cards and players
 
@@ -111,9 +168,36 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 
 8. Optional background music, off by default, with a mute toggle. Only royalty-free audio (e.g. a Pixabay track Nikhil adds to the repo) or synthesized via Web Audio. Never copyrighted songs.
 
+### Later (not now)
+
+9. **Host keys:** control who can start tables, and a master pause switch.
+
+## Changelog
+
+Newest first. Add an entry after every change.
+
+- 2026-11-30: Phase A.6: anonymous stats, ⭐ feedback, admin.html (Google sign-in, charts, active tables, inbox, backfill, cleanup), validated rules in `database.rules.json`, tests in `tests/`. The copy of this file outside the repo was removed.
+- 2026-11-30: Phase A.6 (admin) planned. Changelog and the Host keys roadmap item added.
+- 2026-11-25: CLAUDE.md now lists the state fields, how each phone renders, test tips and the mixed-version rules.
+- 2026-11-25: Phase A.5 (787b253): automatic Sure / Not sure calls, out-of-turn "now SURE", one notice per player, soft sounds for others' moves.
+- 2026-11-25: Phase A.4 (d1ac520): reactions fly from the sender's chip with a trail and name. Fixes reactions that didn't show.
+- 2026-11-25: Phase A.3 (cf9daf1): moves settle before the next turn, slow finale, one-tap emoji line.
+- 2026-11-25: Phase A.2 (cde9116): bigger pile cards, chat in the header, mute button, 30 s timer, play and pass tones.
+- 2026-11-25: Phase A.1 (cdcb1a8–69564e5): player chips around the felt replace the turn banner, unmistakable "your turn", "Players can change hints" setting, AI goes out after 1 s.
+- 2026-11-24: Phase A (1327573–80d4bca): table settings, hints, manual Pass, turn timer, PASS stamp, turn banner, end-of-round show.
+- 2026-11-24: Baseline (9bec456). Earlier versions: 4e65aa5–8020e41.
+
 ## Working rules
+
+- After every change, add an entry to the Changelog (date, what changed, commit).
 
 - Escape all player-supplied text (names, chat) before putting it into HTML.
 - Keep the old state readable: add new state fields with defaults, because tables in progress may hold the older shape.
-- **Test locally before pushing:** run `python3 -m http.server` and open several browser tabs. For multi-player tests without real Firebase, a small fake `firebase` shim backed by localStorage + `storage` events works well, with sessionStorage per tab for `pid`.
+- **Test locally before pushing.** The tests live in `tests/` (run `npm i` there once; needs Google Chrome):
+  - `node tests/rules.test.js`: the rules, offline, with targaryen.
+  - `node tests/e2e.js [game feedback admin mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
+  - Firebase's own emulator needs Java, which isn't installed.
+- Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
+- **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.
+- After pushing, check that the live page matches the repo, then ask everyone to reload, host first.
 - After pushing, ask Nikhil to test a real game with family before starting the next phase.

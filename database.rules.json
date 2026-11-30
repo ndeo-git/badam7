@@ -1,0 +1,97 @@
+{
+  "rules": {
+    "t": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "$code": {
+        ".read": true,
+        ".write": true
+      }
+    },
+    "stats": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "tables": {
+        "$code": {
+          ".write": "!data.exists()",
+          ".validate": "$code.matches(/^[a-z0-9]{1,12}$/) && newData.hasChildren(['at', 'v'])",
+          "at": { ".validate": "newData.val() == now" },
+          "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "$other": { ".validate": false }
+        }
+      },
+      "rounds": {
+        "$rid": {
+          ".validate": "$rid.matches(/^[-_A-Za-z0-9]{20}$/)",
+          "dealt": {
+            ".write": "!data.exists()",
+            ".validate": "newData.hasChildren(['at', 'code', 'round', 'n', 'humans', 'ai', 'v'])",
+            "at": { ".validate": "newData.val() == now" },
+            "code": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{1,12}$/)" },
+            "round": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000 && newData.val() % 1 == 0" },
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 3 && newData.val() <= 8 && newData.val() == newData.parent().child('humans').val() + newData.parent().child('ai').val()" },
+            "humans": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
+            "ai": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
+            "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "$other": { ".validate": false }
+          },
+          "done": {
+            ".write": "!data.exists()",
+            ".validate": "newData.hasChildren(['at', 'ms', 'n', 'humans', 'ai', 'aiWon', 'v'])",
+            "at": { ".validate": "newData.val() == now" },
+            "ms": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 604800000" },
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 3 && newData.val() <= 8 && newData.val() == newData.parent().child('humans').val() + newData.parent().child('ai').val()" },
+            "humans": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
+            "ai": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
+            "aiWon": { ".validate": "newData.isBoolean()" },
+            "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "$other": { ".validate": false }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "players": {
+        "$pid": {
+          ".write": "!data.exists()",
+          ".validate": "$pid.matches(/^p[a-z0-9]{1,12}$/) && newData.hasChildren(['at', 'v'])",
+          "at": { ".validate": "newData.val() == now" },
+          "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "$other": { ".validate": false }
+        }
+      },
+      "visits": {
+        "$day": {
+          ".validate": "$day.matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/)",
+          "$pid": {
+            ".write": "!data.exists()",
+            ".validate": "$pid.matches(/^p[a-z0-9]{1,12}$/) && newData.val() == now"
+          }
+        }
+      },
+      "bf": {
+        ".validate": true
+      },
+      "$other": { ".validate": false }
+    },
+    "feedback": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "$id": {
+        ".write": "!data.exists()",
+        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['r', 'msg', 'at', 'v'])",
+        "r": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 == 0" },
+        "msg": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "code": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{0,12}$/)" },
+        "dev": { ".validate": "newData.isString() && newData.val().length <= 120" },
+        "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+        "at": { ".validate": "newData.val() == now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "admin": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
+    }
+  }
+}

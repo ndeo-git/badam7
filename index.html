@@ -59,7 +59,7 @@ input{font:16px Mukta,sans-serif;padding:8px 10px;border-radius:10px;border:1px 
 .pl.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 .dot{width:8px;height:8px;border-radius:50%;background:#9994;flex:none}.dot.up{background:#2fa35a}
 .tag{font-size:11px;font-weight:800;background:var(--felt2);color:#fff;border-radius:6px;padding:1px 5px}
-.hb{flex:none;position:relative;min-height:40px;min-width:46px;padding:2px 10px;font-size:20px;line-height:1;background:var(--pan);color:var(--ink);border:1px solid var(--line)}.hb[hidden]{display:none}#bell{margin-left:auto}.playing .name,.playing header .sub{display:none}
+.hb{flex:none;position:relative;min-height:40px;min-width:46px;padding:2px 10px;font-size:20px;line-height:1;background:var(--pan);color:var(--ink);border:1px solid var(--line)}.hb[hidden]{display:none}#fbb{margin-left:auto}.playing .name,.playing header .sub{display:none}
 .two{background:var(--gold);color:#2a1a00;font-size:12px;font-weight:800;border-radius:6px;padding:1px 6px;white-space:nowrap}
 .lb{color:var(--mut);white-space:nowrap}.lb b,#log b{color:var(--ink)}.lb b.rd,#log b.rd{color:#c3142d}
 .lefth{margin-top:18px!important}.left{display:grid;gap:8px}.lrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 0 6px 10px;border-bottom:1px solid var(--line)}.lrow b{min-width:6em}.lrow small{margin-left:auto;color:var(--mut);white-space:nowrap}.minis{display:flex;flex-wrap:wrap;gap:4px}.mini{background:var(--card);color:#1c1418;border:1px solid #0003;border-radius:5px;padding:2px 6px;font-weight:800;font-size:15px;white-space:nowrap;box-shadow:0 1px 2px #0003}.mini.rd{color:#c3142d}.minis em{color:var(--mut);font-size:14px}
@@ -114,7 +114,9 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 4px;
 .social{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:14px}
 body{padding-bottom:calc(46px + env(safe-area-inset-bottom))}
 #unread{position:absolute;top:1px;right:calc(50% - 22px);background:#c3142d;color:#fff;font-size:11px;font-weight:800;border-radius:9px;padding:0 5px;line-height:18px}#unread:empty{display:none}
-#chatpanel{position:fixed;left:max(3vw,8px);right:max(3vw,8px);top:48px;z-index:41;max-width:520px;margin:0 auto;background:var(--pan);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px -10px #0008;padding:10px 12px}
+#chatpanel,#fbpanel{position:fixed;left:max(3vw,8px);right:max(3vw,8px);top:48px;z-index:41;max-width:520px;margin:0 auto;background:var(--pan);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px -10px #0008;padding:10px 12px}
+#fbf{flex-direction:column;gap:8px}#fbf textarea{font:16px/1.4 Mukta,sans-serif;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--pan);color:var(--ink);resize:vertical;min-height:84px}#fbf>button{align-self:flex-start}#fbf .note{margin:0}
+.stars{display:flex;gap:4px}.stars button{min-width:48px;min-height:48px;padding:0;font-size:30px;line-height:1;background:transparent;color:var(--mut);border:0}.stars button.on{color:var(--gold)}
 .cph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 #tops{position:fixed;left:0;right:0;top:5px;z-index:42;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;padding:0 10px}#bubbles{display:flex;flex-direction:column;align-items:center;gap:5px}
 .bub{max-width:min(92vw,520px);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:16px;font-size:15px;box-shadow:0 4px 12px #0005;animation:bub 5s ease forwards}.bub b{color:var(--gold)}.bub .cs,.bub .cn{font-weight:800;border-radius:7px;padding:1px 8px;color:#fff;background:#23803a;white-space:nowrap}.bub .cn{background:#6b747c}
@@ -138,7 +140,7 @@ form{display:flex;gap:8px}form input{flex:1}
 </style></head><body>
 <div class="wrap">
 <header><h1>सत्ती लावणी</h1><span class="sub">Satti Lavani · Badam 7</span>
-<button type="button" id="bell" class="hb"></button></header>
+<button type="button" id="fbb" class="hb" data-a="fb" aria-label="Send feedback" title="Send feedback" aria-expanded="false">⭐</button><button type="button" id="bell" class="hb"></button></header>
 <label class="name">Your name <input id="nick" maxlength="18" placeholder="e.g. Nikhil" autocomplete="nickname"></label>
 <span id="turnt" class="sr" aria-live="polite"></span>
 <div class="felt"><div id="chT" class="chips"></div><div id="board"></div><div id="chB" class="chips"></div><span id="rx" class="sr" aria-live="polite"></span><div id="passed" aria-live="assertive"></div></div>
@@ -155,6 +157,10 @@ form{display:flex;gap:8px}form input{flex:1}
 <div id="fx" aria-hidden="true"></div>
 <div id="tops"><div id="toast" role="status"></div><div id="bubbles" aria-live="polite"></div></div>
 <div id="chatpanel" hidden><div class="cph"><b>Table chat</b><button type="button" class="x" data-a="chatx">Close</button></div><div id="chatlog"></div><form id="chat"><input id="msg" maxlength="200" placeholder="Say something…" autocomplete="off" enterkeyhint="send"><button>Send</button></form></div>
+<div id="fbpanel" role="dialog" aria-label="Send feedback" hidden><div class="cph"><b>How do you like the game?</b><button type="button" class="x" data-a="fbx">Close</button></div>
+<form id="fbf"><div id="fbs" class="stars" role="radiogroup" aria-label="Your rating, 1 to 5 stars"><button type="button" role="radio" data-a="fbr" data-v="1" aria-checked="false" aria-label="1 star">☆</button><button type="button" role="radio" data-a="fbr" data-v="2" aria-checked="false" aria-label="2 stars">☆</button><button type="button" role="radio" data-a="fbr" data-v="3" aria-checked="false" aria-label="3 stars">☆</button><button type="button" role="radio" data-a="fbr" data-v="4" aria-checked="false" aria-label="4 stars">☆</button><button type="button" role="radio" data-a="fbr" data-v="5" aria-checked="false" aria-label="5 stars">☆</button></div>
+<textarea id="fbm" maxlength="1000" rows="3" placeholder="What should we fix or add? (optional)"></textarea><input id="fbn" maxlength="40" placeholder="Your name (optional)" autocomplete="off">
+<p class="note">Only Nikhil can read this. The table code, your type of phone or computer and the game version are added.</p><button id="fbsend">Send feedback</button></form></div>
 <div id="emo" role="toolbar" aria-label="Reactions and chat" hidden><button type="button" id="chatb" data-a="chatlog" aria-label="Write a message">💬<span id="unread"></span></button></div>
 <p class="note">House rules: 7♥ opens · build each suit up to K and down to A from its 7 · if you can't play you pass · first out wins, everyone else scores the cards left in hand (A=1, 2–10 face value, J=11, Q=12, K=13). Lowest total leads.</p>
 </div>
@@ -191,12 +197,14 @@ function pass(i){S.last={i,pass:true};note(i,'pass');S.log=nameOf(i)+' passed';n
 /* the next turn (and its timer) starts only once the card has landed and the name tag has gone */
 const SETTLE={play:1600,pass:1200};
 function nextTurn(i,ms){S.turn=(i+1)%S.seats.length;S.turnAt=now()+ms}
-function endRound(w){S.phase='over';S.winner=w;S.lastPts=S.hands.map(h=>h.reduce((a,c)=>a+pts(c),0));S.lastPts.forEach((p,i)=>S.scores[i]=(S.scores[i]||0)+p);S.log=nameOf(w)+' finished first!'}
+function endRound(w){{const r=S.rs,n=S.seats.length,hu=humans();if(r&&r.r===S.round)stat('rounds/'+r.id+'/done',{at:TS(),ms:Math.max(0,Math.min(6048e5,now()-r.at)),n,humans:hu,ai:n-hu,aiWon:!!S.seats[w].bot,v:VER})}S.phase='over';S.winner=w;S.lastPts=S.hands.map(h=>h.reduce((a,c)=>a+pts(c),0));S.lastPts.forEach((p,i)=>S.scores[i]=(S.scores[i]||0)+p);S.log=nameOf(w)+' finished first!'}
 function emptyBoard(){S.hands=[];S.rows={S:null,H:null,D:null,C:null};S.last=null;S.first=true;S.lastBy={};S.hist=[];S.decl={};S.ann=null;S.anns=[]}
 function deal(){const n=S.seats.length;if(n<3||n>8)return;const d=[];for(const s of SU)for(let r=1;r<=13;r++)d.push(r+s);
  for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
  emptyBoard();S.hands=S.seats.map(()=>[]);d.forEach((c,i)=>S.hands[i%n].push(c));while(S.scores.length<n)S.scores.push(0);
- S.phase='play';S.round++;S.turn=S.hands.findIndex(h=>h.includes('7H'));S.turnAt=now();S.log='Round '+S.round+' — '+nameOf(S.turn)+' opens with 7♥'}
+ S.phase='play';S.round++;S.turn=S.hands.findIndex(h=>h.includes('7H'));S.turnAt=now();
+ S.rs=null;if(db){const id=db.ref('stats/rounds').push().key,hu=humans();S.rs={id,r:S.round,at:now()};stat('rounds/'+id+'/dealt',{at:TS(),code,round:S.round,n,humans:hu,ai:n-hu,v:VER})}/* rs: this round's stats id, kept in state so a new host can finish it */
+ S.log='Round '+S.round+' — '+nameOf(S.turn)+' opens with 7♥'}
 function botPick(h){let best=null,bs=-1e9;for(const c of h.filter(legal)){const{r,s}=pc(c),mine=h.filter(x=>pc(x).s===s&&x!==c).map(x=>pc(x).r);let sc=pts(c)/10;
  if(r===7)sc+=mine.length*1.5-1;else sc+=(r<7?mine.filter(x=>x<r):mine.filter(x=>x>r)).length*2;if(sc>bs){bs=sc;best=c}}return best}
 function apply(k,t,d){const i=seatOf(k),who=i>=0?nameOf(i):clip(d.nick)||'Guest';
@@ -224,9 +232,16 @@ function hostDo(a,v){if(!isHost||!S)return;
 const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
 let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
 let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2;let onV={};/* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+const PV=2,VER='A.6';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
 const now=()=>Date.now()+offset;
 const netStatus=t=>{$('net').textContent=t};
+/* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
+const TS=()=>firebase.database.ServerValue.TIMESTAMP;
+function stat(p,v){try{if(db)db.ref('stats/'+p).set(v).catch(()=>{})}catch(e){}}
+function visit(){if(!/^p[a-z0-9]{1,12}$/.test(pid))return;const day=new Date().toISOString().slice(0,10),ok=(k,v)=>()=>ls.set(k,v);
+ try{if(ls.get('sl.st.p')!=='1')db.ref('stats/players/'+pid).set({at:TS(),v:VER}).then(ok('sl.st.p','1'),()=>{});
+  if(ls.get('sl.st.d')!==day)db.ref('stats/visits/'+day+'/'+pid).set(TS()).then(ok('sl.st.d',day),()=>{})}catch(e){}}
+const humans=()=>S.seats.filter(x=>!x.bot).length;
 function commit(){render();if(!isHost||!base)return;if(now()-hostOk>15000){hostTick();return}S.upd=now();base.child('state').set(JSON.stringify(S)).catch(()=>toast('Could not save — check your connection'))}
 function leaveSeat(k){const i=seatOf(k);if(i<0)return;if(S.phase==='lobby'){S.seats.splice(i,1);S.scores.splice(i,1)}else{const x=S.seats[i];x.bot=true;x.k='bot'+Date.now()+i;if(!/\(AI\)$/.test(x.name))x.name+=' (AI)';S.log=x.name.replace(' (AI)','')+' left — AI takes over'}}
 function wantHost(){if(!online.has(pid))return false;if(ls.get('sl.host.'+code)==='1')return true;const i=seatOf(pid);return i>=0&&!S.seats[i].bot}
@@ -235,7 +250,7 @@ function onQueued(snap){const a=snap.val()||{};snap.ref.remove();if(!isHost)retu
  if(a.t==='nick'){const i=seatOf(k);if(i>=0&&nk&&!S.seats[i].bot)S.seats[i].name=nk}
  else if(a.t==='leave')leaveSeat(k);
  else if(['join','mv','pass','ch','rx'].includes(a.t))apply(k,a.t,{...d,nick:nk});else return;commit()}
-function becomeHost(){isHost=true;got=true;netStatus('');S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):fresh();S.chat=S.chat||[];S.set=cfg();S.anns=Array.isArray(S.anns)?S.anns:[];if(S.phase==='play'){S.turnAt=now();autoCalls()}S.host=nick||'Host';
+function becomeHost(){isHost=true;got=true;netStatus('');S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):fresh();if(!remoteS)stat('tables/'+code,{at:TS(),v:VER});S.chat=S.chat||[];S.set=cfg();S.anns=Array.isArray(S.anns)?S.anns:[];if(S.phase==='play'){S.turnAt=now();autoCalls()}S.host=nick||'Host';
  hostRef.onDisconnect().remove();actsRef.on('child_added',onQueued);
  if(ls.get('sl.autoseat.'+code)==='1'){ls.set('sl.autoseat.'+code,'');if(seatOf(pid)<0)apply(pid,'join',{nick})}
  keepAwake();commit()}
@@ -450,6 +465,14 @@ const bb=$('bell'),bset=()=>{bb.textContent=bellOn?'🔊':'🔇';bb.title=bellOn
 bb.addEventListener('click',()=>{bellOn=!bellOn;ls.set('sl.bell',bellOn?'1':'0');bset();if(bellOn)ding();else if(actx)actx.suspend();toast(bellOn?'Game sounds on':'All game sounds muted on this phone')});
 document.addEventListener('pointerdown',()=>{if(bellOn&&(!actx||actx.state==='suspended'))try{audio()}catch(e){}});
 $('nick').addEventListener('input',e=>{nick=clip(e.target.value);ls.set('sl.nick',nick);clearTimeout(act.n);act.n=setTimeout(()=>{if(base){base.child('online/'+pid).update({nick,v:PV});if(!isHost&&seatOf(pid)>=0)actsRef.push({k:pid,t:'nick',d:{},nick})}},600);if(isHost&&S){const i=seatOf(myKey);if(i>=0&&nick){S.seats[i].name=nick;}S.host=nick;clearTimeout(act.t);act.t=setTimeout(commit,800)}});
+let fbR=0;
+function fbStars(){document.querySelectorAll('#fbs button').forEach(b=>{const v=+b.dataset.v;b.textContent=v<=fbR?'★':'☆';b.classList.toggle('on',v<=fbR);b.setAttribute('aria-checked',v===fbR)})}
+/* a short device summary, never the full user agent */
+function device(){const u=navigator.userAgent,ipad=/iPad/.test(u)||/Macintosh/.test(u)&&navigator.maxTouchPoints>1;
+ const os=/iPhone/.test(u)?'iPhone':ipad?'iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/CrOS/.test(u)?'ChromeOS':/Mac OS X/.test(u)?'Mac':/Linux/.test(u)?'Linux':'Other';
+ const br=/; wv\)|FBAN|FBAV|Instagram|WhatsApp/.test(u)?'in-app':/EdgA?\/|EdgiOS/.test(u)?'Edge':/SamsungBrowser/.test(u)?'Samsung':/OPR\/|OPiOS/.test(u)?'Opera':/CriOS|Chrome\//.test(u)?'Chrome':/FxiOS|Firefox\//.test(u)?'Firefox':/Safari\//.test(u)?'Safari':'Other';
+ return`${os} · ${br} · ${screen.width}×${screen.height}`}
+function fbOpen(o){$('fbpanel').hidden=!o;$('fbb').setAttribute('aria-expanded',o);if(o)$('chatpanel').hidden=true}
 function onAct(b){const a=b.dataset.a;if(a==='play'||a==='pass'){if(pend||!S||S.phase!=='play'||S.turn!==seatOf(myKey)||!live())return;const c=b.dataset.c,m=moves(S.turn);
   if(a==='play'&&!OKC.test(c))return;if(a==='play'&&!legal(c)){bad(b);return}if(a==='pass'&&m.length){bad(b,'You must play if you can');return}
   if(!isHost){const p=pend=a==='pass'?'pass':c;clearTimeout(act.p);act.p=setTimeout(()=>{if(pend===p){pend=null;render()}},6000)}if(a==='pass')act('pass',{n:S.mv||0});else act('mv',{c,n:S.mv||0});render()}
@@ -467,11 +490,15 @@ function onAct(b){const a=b.dataset.a;if(a==='play'||a==='pass'){if(pend||!S||S.
  else if(a==='rx'){if(!S||Date.now()-rxMine<250)return;rxMine=Date.now();const id=Math.random().toString(36).slice(2,10).padEnd(6,'0'),e=b.dataset.e;rxSeen.add(id);react({id,k:pid,w:nick,e});act('rx',{e,id})}
 
  else if(a==='chatlog'){const p=$('chatpanel');p.hidden=!p.hidden;if(!p.hidden){$('msg').focus({preventScroll:true});unread=0;$('unread').textContent='';const cl=$('chatlog');cl.scrollTop=cl.scrollHeight}}
- else if(a==='chatx'){$('chatpanel').hidden=true}else hostDo(a,+b.dataset.i)}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!e.target.closest('#chatpanel,#chatb'))$('chatpanel').hidden=true;if(b)onAct(b)});
+ else if(a==='chatx'){$('chatpanel').hidden=true}
+ else if(a==='fb')fbOpen($('fbpanel').hidden);else if(a==='fbx')fbOpen(false);else if(a==='fbr'){fbR=+b.dataset.v;fbStars()}else hostDo(a,+b.dataset.i)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!e.target.closest('#chatpanel,#chatb'))$('chatpanel').hidden=true;if(!e.target.closest('#fbpanel,#fbb')&&!$('fbpanel').hidden)fbOpen(false);if(b)onAct(b)});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.a==='play'){e.preventDefault();onAct(e.target)}});
+$('fbf').addEventListener('submit',e=>{e.preventDefault();if(!fbR){toast('Tap a star first — 1 to 5');return}if(!db){toast('Not connected — try again in a moment');return}
+ const b=$('fbsend'),d={r:fbR,msg:$('fbm').value.trim().slice(0,1000),code:(code||'').slice(0,12),dev:device().slice(0,120),v:VER,at:TS()},nm=$('fbn').value.trim().slice(0,40);if(nm)d.name=nm;b.disabled=true;
+ db.ref('feedback').push(d).then(()=>{toast('Thank you! Nikhil will read it 🙏');$('fbm').value='';fbR=0;fbStars();fbOpen(false)},()=>toast('Couldn’t send — check your connection and try again')).finally(()=>{b.disabled=false})});
 $('chat').addEventListener('submit',e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;act('ch',{text:t});$('msg').value='';$('msg').blur();$('chatpanel').hidden=true});
 if(!window.firebase||!FIREBASE_CONFIG){S=null;$('status').textContent=FIREBASE_CONFIG?'Couldn’t load the game’s connection code — check your internet and reload.':'Setup needed: paste your Firebase config into index.html.'}
-else{firebase.initializeApp(FIREBASE_CONFIG);db=firebase.database();db.ref('.info/serverTimeOffset').on('value',s=>{offset=s.val()||0});if(!code)landing();else startTable()}
+else{firebase.initializeApp(FIREBASE_CONFIG);db=firebase.database();visit();db.ref('.info/serverTimeOffset').on('value',s=>{offset=s.val()||0});if(!code)landing();else startTable()}
 }</script>
 </body></html>

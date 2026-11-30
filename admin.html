@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Satti Lavani — admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Yatra+One&family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<style>
+/* Admin for the family game: same plum and marigold as the game, plain and quick to scan */
+:root{color-scheme:light dark;--bg:light-dark(#f3ebe6,#150a0f);--ink:light-dark(#24131a,#f4e7ec);--mut:light-dark(#6e5860,#b7a0a9);--felt:light-dark(#5c1530,#3b0d1e);--felt2:light-dark(#76203f,#561629);--gold:#f2a900;--line:light-dark(#e0d1c9,#3b2530);--pan:light-dark(#fff,#1f1118);--c1:light-dark(#76203f,#e0899f);--c1b:light-dark(#76203f55,#e0899f55);--c2:#e09a00;--c3:light-dark(#2b7a4b,#5cc98a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Mukta,system-ui,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,12px) 40px}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:6px 0;background:var(--bg);border-bottom:1px solid var(--line)}
+h1{font:400 clamp(22px,5vw,30px)/1.15 "Yatra One",serif;margin:0;color:var(--felt2);margin-right:auto}
+@media(prefers-color-scheme:dark){h1{color:var(--gold)}}
+h2{font:800 19px/1.2 Mukta,sans-serif;margin:0 0 8px}
+#who{color:var(--mut);font-size:14px}
+button{font:600 15px Mukta,sans-serif;min-height:40px;padding:6px 14px;border-radius:10px;border:0;background:var(--felt2);color:#fff;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}button.sm{min-height:32px;padding:2px 10px;font-size:14px}
+button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{background:var(--felt2);color:#fff;border-color:transparent}
+.panel{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0}
+.note{color:var(--mut);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:8px 12px}.tile b{display:block;font-size:28px;line-height:1.15;font-variant-numeric:tabular-nums}.tile span{color:var(--mut);font-size:14px;line-height:1.25;display:block}
+.hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.hd h2{margin:0 auto 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin:-2px 0 6px}.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.chart{display:flex;align-items:flex-end;gap:2px;height:130px;border-bottom:1px solid var(--line);margin-top:14px}
+.chart>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;position:relative}
+.chart>div>i{display:block;min-height:0}.chart>div>i:first-of-type{border-radius:3px 3px 0 0}
+.chart>div>em{position:absolute;left:-10px;right:-10px;text-align:center;font:600 11px/1 Mukta,sans-serif;font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
+.xl{display:flex;gap:2px;margin-top:3px}.xl span{flex:1;text-align:center;font-size:11px;color:var(--mut);white-space:nowrap;overflow:visible}
+.ctitle{font-weight:700;font-size:15px;margin:14px 0 0}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600;font-size:13px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.fb{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}.fb.new{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.fb .top{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.fb .st{color:var(--gold);font-size:20px;letter-spacing:1px}.fb .meta{color:var(--mut);font-size:13px}.fb p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}.fb .acts{display:flex;gap:6px;margin-left:auto}
+.badge{background:#c3142d;color:#fff;border-radius:9px;padding:0 7px;font-size:13px;font-weight:800}
+.empty{color:var(--mut);font-size:15px;padding:6px 0}
+.msg{font-weight:600}
+a{color:var(--c1)}
+.bfp{background:repeating-linear-gradient(135deg,var(--c1b) 0 3px,transparent 3px 6px);border:1px solid var(--c1b)}
+.scroll{overflow-x:auto}
+</style></head><body>
+<div class="wrap">
+<header><h1>Satti Lavani admin</h1><span id="who"></span><button type="button" class="alt sm" id="refresh" data-a="refresh" hidden>Refresh</button><button type="button" class="alt sm" id="out" data-a="out" hidden>Sign out</button></header>
+<main id="main"><p class="note">Loading…</p></main>
+</div>
+<script>{
+const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
+const DAY=864e5,IDLE=30*DAY,PIDRE=/^p[a-z0-9]{1,12}$/;
+let auth,db,offset=0,D=null,view='day',busy=false;
+const now=()=>Date.now()+offset;
+const main=h=>{$('main').innerHTML=h};
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const weekStart=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()};/* Monday */
+const fmtDate=t=>new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const fmtTime=t=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const ago=ms=>ms<6e4?'just now':ms<36e5?Math.round(ms/6e4)+' min ago':ms<DAY?Math.round(ms/36e5)+' h ago':Math.round(ms/DAY)+' days ago';
+const dur=ms=>!isFinite(ms)?'—':ms<6e4?Math.round(ms/1e3)+' s':Math.floor(ms/6e4)+' min '+pad(Math.round(ms%6e4/1e3))+' s';
+const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+const parseState=v=>{try{const s=typeof v==='string'?JSON.parse(v):null;return s&&Array.isArray(s.seats)?s:null}catch(e){return null}};
+const myPid=(()=>{try{return localStorage.getItem('sl.pid')}catch(e){return null}})();
+
+/* ---- sign in ---- */
+function signInView(err){$('who').textContent='';$('out').hidden=$('refresh').hidden=true;
+ main(`<div class="panel"><h2>Sign in</h2><p>This page shows the game's stats and feedback. Only the game's owner can read them.</p><button type="button" data-a="in">Sign in with Google</button>${err?`<p class="msg">${esc(err)}</p>`:''}</div>`)}
+function signIn(){const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+ auth.signInWithPopup(p).catch(e=>{if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')auth.signInWithRedirect(p);else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')signInView(e.code==='auth/unauthorized-domain'?'This web address is not in Firebase → Authentication → Settings → Authorized domains yet.':'Sign-in failed: '+(e.message||e.code))})}
+function deniedView(u){main(`<div class="panel"><h2>Not allowed</h2><p>You're signed in as <b>${esc(u.email||'(no email)')}</b>, but the database rules don't let this account read the stats.</p><p class="note">If this is the owner's account, check that the rules in the Firebase console have this exact email in place of ADMIN_EMAIL, and that they were published.</p><button type="button" data-a="out">Sign out</button></div>`)}
+
+/* ---- load everything once; Refresh (or coming back to the tab) loads again ---- */
+async function load(){if(busy)return;busy=true;$('refresh').disabled=true;
+ try{const get=p=>db.ref(p).once('value').then(s=>s.val());
+  const [stats,feedback,admin,t]=await Promise.all([get('stats'),get('feedback'),get('admin'),get('t')]);
+  D={stats:stats||{},feedback:feedback||{},admin:admin||{},t:t||{},at:now()};draw()}
+ catch(e){if(/permission/i.test(e&&(e.code||e.message)||''))deniedView(auth.currentUser||{});else main(`<div class="panel"><p class="msg">Couldn't load: ${esc(e.message||e)}</p><button type="button" data-a="refresh">Try again</button></div>`)}
+ finally{busy=false;$('refresh').disabled=false}}
+
+/* ---- the numbers ---- */
+function model(){const S=D.stats,ex=(D.admin&&D.admin.me)||{},T=now();
+ const tables=[],rounds=[],ev=[];/* ev: {pid,t} every time a player was seen */
+ const live=S.tables||{},bf=(S.bf&&S.bf.tables)||{};
+ for(const[c,v]of Object.entries(live))if(v&&num(v.at))tables.push({code:c,at:v.at,bf:false});
+ for(const[c,v]of Object.entries(bf))if(v&&num(v.at)&&!live[c])tables.push({code:c,at:v.at,last:num(v.last)||v.at,bf:true,rounds:num(v.rounds)||0,n:(num(v.humans)||0)+(num(v.ai)||0),humans:num(v.humans)||0,ai:num(v.ai)||0});
+ for(const[id,r]of Object.entries(S.rounds||{})){const d=r&&r.dealt,f=r&&r.done;if(!d||!num(d.at))continue;rounds.push({id,at:d.at,code:d.code,n:d.n,humans:d.humans,ai:d.ai,done:f&&num(f.at)?f:null})}
+ for(const[p,v]of Object.entries(S.players||{}))if(v&&num(v.at)&&!ex[p])ev.push({pid:p,t:v.at});
+ for(const day of Object.values(S.visits||{}))for(const[p,t]of Object.entries(day||{}))if(num(t)&&!ex[p])ev.push({pid:p,t});
+ for(const v of Object.values(bf))for(const p of Object.values((v&&typeof v.pids==='object'&&v.pids)||{}))/* Firebase may return the list as an object */if(!ex[p]&&PIDRE.test(p)){ev.push({pid:p,t:v.at});if(num(v.last))ev.push({pid:p,t:v.last})}
+ const first={},days={};for(const e of ev){first[e.pid]=Math.min(first[e.pid]??Infinity,e.t);(days[e.pid]=days[e.pid]||new Set()).add(dayKey(e.t))}
+ const per={};/* players per table: the most seen in any round there */
+ for(const r of rounds)if(r.code)per[r.code]=Math.max(per[r.code]||0,r.n||0);
+ for(const t of tables)if(t.bf&&t.n)per[t.code]=Math.max(per[t.code]||0,t.n);
+ const perV=Object.values(per).filter(Boolean),hum={},ai={};for(const r of rounds)if(r.code&&r.n===per[r.code]){hum[r.code]=r.humans;ai[r.code]=r.ai}for(const t of tables)if(t.bf&&t.n===per[t.code]&&hum[t.code]==null){hum[t.code]=t.humans;ai[t.code]=t.ai}
+ const done=rounds.filter(r=>r.done),ms=done.map(r=>r.done.ms).filter(v=>num(v)!=null).sort((a,b)=>a-b);
+ const abandoned=rounds.filter(r=>!r.done&&T-r.at>6*36e5).length;
+ const bfRounds=tables.filter(t=>t.bf).reduce((a,t)=>a+t.rounds,0);
+ return{tables,rounds,ev,first,days,perV,hum:Object.values(hum),ai:Object.values(ai),done,ms,abandoned,bfRounds,ex}}
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+const one=v=>isFinite(v)?(Math.round(v*10)/10).toString():'—';
+
+/* buckets for the day or week view, oldest first */
+function buckets(){const T=now(),out=[];if(view==='day'){const d=new Date(T);d.setHours(0,0,0,0);for(let i=29;i>=0;i--){const s=new Date(d);s.setDate(d.getDate()-i);const e=new Date(s);e.setDate(s.getDate()+1);out.push({s:s.getTime(),e:e.getTime(),l:i%7===0?fmtDate(s):''})}}
+ else{const w=weekStart(T);for(let i=11;i>=0;i--){const s=new Date(w);s.setDate(s.getDate()-7*i);const e=new Date(s);e.setDate(s.getDate()+7);out.push({s:s.getTime(),e:e.getTime(),l:i%2?'':fmtDate(s)})}}return out}
+const inB=(b,t)=>t>=b.s&&t<b.e;
+/* stacked bars: series [{name,cls|color,vals}] */
+function chart(title,labels,series,tips){const tot=labels.map((_,i)=>series.reduce((a,s)=>a+s.vals[i],0)),mx=Math.max(1,...tot);
+ const leg=series.length>1?`<div class="legend">${series.map(s=>`<span><i class="${s.cls||''}" style="${s.color?'background:'+s.color:''}"></i>${esc(s.name)}</span>`).join('')}</div>`:'';
+ const cols=labels.map((l,i)=>`<div title="${esc(tips[i]+': '+series.map(s=>s.name+' '+s.vals[i]).join(', '))}">${tot[i]?`<em style="bottom:calc(${tot[i]/mx*100}% + 3px)">${tot[i]}</em>`:''}${series.slice().reverse().map(s=>s.vals[i]?`<i class="${s.cls||''}" style="height:${s.vals[i]/mx*100}%;${s.color?'background:'+s.color:''}"></i>`:'').join('')}</div>`).join('');
+ const sum=series.map(s=>s.name+': '+s.vals.reduce((a,b)=>a+b,0)).join(', ');
+ return`<p class="ctitle">${esc(title)}</p>${leg}<div class="chart" role="img" aria-label="${esc(title+' — total '+sum)}">${cols}</div><div class="xl" aria-hidden="true">${labels.map(l=>`<span>${esc(l)}</span>`).join('')}</div>`}
+
+function activity(m){const B=buckets(),lab=B.map(b=>b.l),tips=B.map(b=>view==='day'?fmtDate(b.s):'Week of '+fmtDate(b.s));
+ const tl=B.map(b=>m.tables.filter(t=>!t.bf&&inB(b,t.at)).length),tb=B.map(b=>m.tables.filter(t=>t.bf&&inB(b,t.at)).length);
+ const rl=B.map(b=>m.rounds.filter(r=>inB(b,r.at)).length),rb=B.map(b=>m.tables.filter(t=>t.bf&&inB(b,t.last)).reduce((a,t)=>a+t.rounds,0));
+ const pn=[],pr=[];for(const b of B){const seen=new Set(m.ev.filter(e=>inB(b,e.t)).map(e=>e.pid));let n=0;for(const p of seen)if(m.first[p]>=b.s)n++;pn.push(n);pr.push(seen.size-n)}
+ const bfHas=tb.some(Boolean)||rb.some(Boolean);
+ return`<section class="panel"><div class="hd"><h2>Activity</h2><div role="group" aria-label="Period"><button type="button" class="alt sm" data-a="view" data-v="day" aria-pressed="${view==='day'}">Last 30 days</button> <button type="button" class="alt sm" data-a="view" data-v="week" aria-pressed="${view==='week'}">Last 12 weeks</button></div></div>
+ ${chart('Tables created',lab,[{name:'Recorded',color:'var(--c1)',vals:tl},...(bfHas?[{name:'From backfill (estimated date)',cls:'bfp',vals:tb}]:[])],tips)}
+ ${chart('Rounds dealt',lab,[{name:'Recorded',color:'var(--c1)',vals:rl},...(bfHas?[{name:'From backfill (dated by the table’s last activity)',cls:'bfp',vals:rb}]:[])],tips)}
+ ${chart('Players',lab,[{name:'New',color:'var(--c2)',vals:pn},{name:'Returning',color:'var(--c3)',vals:pr}],tips)}
+ <p class="note">Times are in this device's time zone. Hover or long-press a bar for the exact numbers.</p></section>`}
+
+function hours(m){const h=Array(24).fill(0);for(const r of m.rounds)h[new Date(r.at).getHours()]++;
+ const lab=h.map((_,i)=>i%3?'':(i%12||12)+(i<12?'a':'p'));
+ return`<section class="panel"><h2>Busiest hours</h2>${m.rounds.length?chart('Rounds started, by hour of the day',lab,[{name:'Rounds',color:'var(--c2)',vals:h}],h.map((_,i)=>`${(i%12||12)}${i<12?' am':' pm'}`)):'<p class="empty">No recorded rounds yet. Backfilled rounds have no time of day.</p>'}</section>`}
+
+function activeTables(){const T=now(),rows=[];
+ for(const[c,v]of Object.entries(D.t)){const on=Object.keys((v&&v.online)||{}).length;if(!on)continue;const st=parseState(v.state),h=v&&v.host,hostUp=h&&num(h.at)&&T-h.at<3e4;
+  rows.push({c,on,st,hostUp,last:st&&num(st.upd)?st.upd:null})}
+ rows.sort((a,b)=>(b.last||0)-(a.last||0));
+ const base=location.href.replace(/admin\.html.*$/,'');
+ return`<section class="panel"><h2>Active tables right now <span class="note">(${rows.length})</span></h2>${rows.length?`<div class="scroll"><table><thead><tr><th>Table</th><th class="n">Online</th><th>Seated</th><th>Now</th><th>Last move</th></tr></thead><tbody>${rows.map(r=>{const s=r.st,hu=s?s.seats.filter(x=>!x.bot).length:0,ai=s?s.seats.length-hu:0;
+  return`<tr><td><a href="${esc(base+'?t='+encodeURIComponent(r.c))}" target="_blank" rel="noopener">${esc(r.c)}</a></td><td class="n">${r.on}</td><td>${s?`${hu} people${ai?` + ${ai} AI`:''}`:'—'}</td><td>${s?(s.phase==='play'?'Playing round '+s.round:s.phase==='over'?'Round '+s.round+' finished':'In the lobby'):'—'}${r.hostUp?'':' <span class="note">(no host)</span>'}</td><td>${r.last?ago(T-r.last):'—'}</td></tr>`}).join('')}</tbody></table></div><p class="note">Opening a table link joins it as a watcher, and everyone there sees you online.</p>`:'<p class="empty">Nobody is playing right now.</p>'}</section>`}
+
+function inbox(){const rd=(D.admin&&D.admin.read)||{},l=Object.entries(D.feedback).filter(([,f])=>f&&typeof f==='object').sort((a,b)=>(b[1].at||0)-(a[1].at||0)),un=l.filter(([id])=>!rd[id]).length;
+ return`<section class="panel" id="inbox"><h2>Feedback ${un?`<span class="badge">${un} new</span>`:''}</h2>${l.length?l.map(([id,f])=>{const r=Math.max(0,Math.min(5,Math.round(num(f.r)||0)));
+  return`<div class="fb ${rd[id]?'':'new'}"><div class="top"><span class="st" aria-label="${r} out of 5 stars">${'★'.repeat(r)}${'☆'.repeat(5-r)}</span><b>${esc(f.name||'(no name)')}</b><span class="meta">${num(f.at)?esc(fmtTime(f.at)):''}</span><span class="acts"><button type="button" class="alt sm" data-a="read" data-id="${esc(id)}">${rd[id]?'Mark unread':'Mark read'}</button><button type="button" class="alt sm" data-a="del" data-id="${esc(id)}">Delete</button></span></div>${f.msg?`<p>${esc(f.msg)}</p>`:'<p class="note">(no message)</p>'}<div class="meta">${[f.code?'Table '+esc(f.code):'Not at a table',esc(f.dev||''),f.v?'version '+esc(f.v):''].filter(Boolean).join(' · ')}</div></div>`}).join(''):'<p class="empty">No feedback yet.</p>'}</section>`}
+
+/* tables with no activity for 30+ days and nobody online, plus tables that never got a game state */
+function idleTables(){const T=now(),out=[];for(const[c,v]of Object.entries(D.t)){if(!v||typeof v!=='object'){out.push({c,last:null});continue}if(Object.keys(v.online||{}).length)continue;
+ const st=parseState(v.state),ts=[st&&st.upd,v.host&&v.host.at].map(num).filter(x=>x!=null),last=ts.length?Math.max(...ts):null;
+ if(last!=null?T-last>IDLE:!st&&!(v.host&&num(v.host.at)))out.push({c,last})}return out}
+
+function upkeep(m){const S=D.stats,bfAt=S.bf&&num(S.bf.at),todo=backfillList().length,idle=idleTables(),me=myPid&&PIDRE.test(myPid)?myPid:null,mine=me&&m.ex[me];
+ return`<section class="panel"><h2>Upkeep</h2>
+ <p><b>Backfill</b> — stats for tables from before stats were recorded. ${bfAt?`Last run ${esc(fmtTime(bfAt))}. `:''}${todo?`${todo} table${todo>1?'s':''} to add.`:'Nothing left to add.'} <button type="button" class="sm" data-a="bf" ${todo?'':'disabled'}>Backfill</button></p>
+ <p><b>Clean up</b> — ${idle.length?`${idle.length} table${idle.length>1?'s':''} idle for 30+ days (or never started), nobody online.`:'no tables idle for 30+ days.'} <button type="button" class="sm" data-a="clean" ${idle.length?'':'disabled'}>Review and delete…</button></p>
+ <p><b>This device</b> — ${me?(mine?'excluded from player counts.':'counted as a player when it opens the game.'):'hasn’t opened the game yet.'} ${me?`<button type="button" class="alt sm" data-a="me">${mine?'Count this device again':'Exclude this device'}</button>`:''}<br><span class="note">Exclude each phone and computer you play on. It only affects player counts; tables and rounds you play still count. ${Object.keys(m.ex).length} device${Object.keys(m.ex).length===1?'':'s'} excluded.</span></p></section>`}
+
+function draw(){const m=model(),T=now();
+ const ret=Object.values(m.days).filter(s=>s.size>=2).length,players=Object.keys(m.first).length,active=Object.values(D.t).filter(v=>v&&Object.keys(v.online||{}).length).length;
+ const rd=(D.admin&&D.admin.read)||{},un=Object.keys(D.feedback).filter(id=>!rd[id]).length,aiWon=m.done.filter(r=>r.done.aiWon).length;
+ const tile=(v,l)=>`<div class="tile"><b>${v}</b><span>${l}</span></div>`;
+ main(`<div class="tiles">${tile(m.tables.length,'tables')}${tile(m.rounds.length+m.bfRounds,'rounds dealt'+(m.bfRounds?` (${m.bfRounds} backfilled)`:''))}${tile(m.done.length,'rounds finished'+(m.abandoned?` · ${m.abandoned} abandoned`:''))}
+ ${tile(players,'players')}${tile(ret,'returning (seen on 2+ days)')}${tile(one(avg(m.perV)),`players per table (${one(avg(m.hum))} people, ${one(avg(m.ai))} AI)`)}
+ ${tile(dur(m.ms.length?avg(m.ms):NaN),'average round'+(m.ms.length?` · median ${dur(m.ms[m.ms.length>>1])}`:''))}${tile(m.done.length?Math.round(aiWon/m.done.length*100)+'%':'—','of finished rounds won by AI')}
+ ${tile(active,'tables active now')}${tile(un,'new feedback')}</div>
+ ${activity(m)}${hours(m)}${activeTables()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(fmtTime(D.at))}.</p>`)}
+
+/* ---- backfill: one entry per old table, from what its saved state still shows ---- */
+function backfillList(){const S=D.stats,live=S.tables||{},bf=(S.bf&&S.bf.tables)||{},out=[];
+ for(const[c,v]of Object.entries(D.t)){if(live[c]||bf[c]||!/^[a-z0-9]{1,12}$/.test(c))continue;const st=parseState(v&&v.state);if(st)out.push([c,st])}return out}
+function bfEntry(c,st){const ts=[st.upd,...(st.chat||[]).map(x=>x&&x.at),...(Array.isArray(st.anns)?st.anns:[]).map(x=>x&&x.at),st.ann&&st.ann.at,st.rx&&st.rx.at].map(num).filter(x=>x&&x>1.6e12);
+ const hu=st.seats.filter(x=>!x.bot),liveRounds=Object.values(D.stats.rounds||{}).filter(r=>r&&r.dealt&&r.dealt.code===c).length;
+ return{at:ts.length?Math.min(...ts):now(),last:num(st.upd)||(ts.length?Math.max(...ts):now()),rounds:Math.max(0,(num(st.round)||0)-liveRounds),humans:hu.length,ai:st.seats.length-hu.length,pids:hu.map(x=>String(x.k||'')).filter(p=>PIDRE.test(p))}}
+async function backfill(list,quiet){const up={};for(const[c,st]of list)up['tables/'+c]=bfEntry(c,st);up.at=firebase.database.ServerValue.TIMESTAMP;
+ await db.ref('stats/bf').update(up);if(!quiet)alert(`Added ${list.length} table${list.length===1?'':'s'} from before stats were recorded.`)}
+
+async function clean(){const idle=idleTables();if(!idle.length)return;
+ const lines=idle.slice(0,25).map(x=>`${x.c} — ${x.last?'last active '+fmtDate(x.last):'never started'}`).join('\n');
+ if(!confirm(`Delete ${idle.length} table${idle.length>1?'s':''}? Their links stop working. Stats are kept.\n\n${lines}${idle.length>25?'\n…':''}`))return;
+ const codes=new Set(idle.map(x=>x.c)),pre=backfillList().filter(([c])=>codes.has(c));if(pre.length)await backfill(pre,true);
+ const up={};for(const c of codes)up[c]=null;await db.ref('t').update(up);alert(`Deleted ${codes.size} table${codes.size>1?'s':''}.`)}
+
+async function onAct(b){const a=b.dataset.a;
+ try{if(a==='in')signIn();else if(a==='out')auth.signOut();else if(a==='refresh')load();
+  else if(a==='view'){view=b.dataset.v;draw()}
+  else if(a==='read'){const id=b.dataset.id,on=!(D.admin.read||{})[id];await db.ref('admin/read/'+id).set(on||null);(D.admin.read=D.admin.read||{})[id]=on||undefined;if(!on)delete D.admin.read[id];draw()}
+  else if(a==='del'){const id=b.dataset.id;if(!confirm('Delete this feedback for good?'))return;await db.ref('feedback/'+id).remove();await db.ref('admin/read/'+id).remove();delete D.feedback[id];draw()}
+  else if(a==='bf'){b.disabled=true;await backfill(backfillList());await load()}
+  else if(a==='clean'){b.disabled=true;await clean();await load()}
+  else if(a==='me'){const on=!((D.admin.me||{})[myPid]);await db.ref('admin/me/'+myPid).set(on||null);await load()}}
+ catch(e){alert('That didn’t work: '+(e.message||e))}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)onAct(b)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D&&auth.currentUser&&now()-D.at>6e4)load()});
+
+if(!window.firebase||!firebase.auth)main('<div class="panel"><p class="msg">Couldn’t load Firebase — check the internet connection and reload.</p></div>');
+else{firebase.initializeApp(FIREBASE_CONFIG);auth=firebase.auth();db=firebase.database();
+ if(window.__adminTest)window.__adminTest(firebase);/* test hook: lets the local tests point at a fake database */
+ db.ref('.info/serverTimeOffset').on('value',s=>{offset=s.val()||0});
+ auth.getRedirectResult().catch(e=>signInView('Sign-in failed: '+(e.message||e.code)));
+ auth.onAuthStateChanged(u=>{if(!u){D=null;signInView();return}$('who').textContent=u.email||'';$('out').hidden=$('refresh').hidden=false;main('<p class="note">Loading…</p>');load()})}
+}</script>
+</body></html>
