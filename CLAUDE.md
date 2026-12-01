@@ -342,7 +342,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-12-01: Phase A.11 (COMMIT): level picked per AI player when adding it, changeable by tapping its tag in the lobby and on the end-of-round screen; AI level removed from the table settings; summary shows "AI: Easy, Hard"; a leaver's seat plays Normal; 💥 limit-bust tease in points-limit matches. `mixed` now uses the A.10 page (64fa9a8).
+- 2026-12-01: Phase A.11 (10d012b): level picked per AI player when adding it, changeable by tapping its tag in the lobby and on the end-of-round screen; AI level removed from the table settings; summary shows "AI: Easy, Hard"; a leaver's seat plays Normal; 💥 limit-bust tease in points-limit matches. `mixed` now uses the A.10 page (64fa9a8).
 - 2026-11-30: Phase A.10 (64fa9a8): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
 - 2026-11-30: Phase A.10 (custom length, remembered settings, settings screen, update banner) planned.
 
