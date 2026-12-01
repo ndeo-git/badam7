@@ -63,7 +63,7 @@ async function join(fb, code, name, file = '/') {
   await until(() => (state(fb, code) || { seats: [] }).seats.some(x => x.name === name), 15000, name + ' seated');
   return p;
 }
-const addAI = async (h, l) => { if (!(await h.locator('[data-a=bot]').count())) await click(h, '[data-a=botpick]'); await click(h, l ? `[data-a=bot][data-l=${l}]` : '[data-a=bot][aria-pressed=true]'); }; // Add AI player → level
+const addAI = async (h, l) => { if (l) await click(h, `[data-a=ailvl][data-l=${l}]`); await click(h, '[data-a=bot]'); }; // pick the level (radio), then Add AI player
 const statDenied = fb => fb.denied.filter(d => !/^stats\/(players|visits)\//.test(d.path)); // repeat first-visit writes are refused on purpose
 const endgame = (s, turn) => ({ ...s, rows: { S: [1, 12], H: [2, 13], C: [1, 12], D: [1, 13] }, hands: [['13S'], ['1H'], ['13C']], first: false, turn, turnAt: 0, decl: {}, anns: [] });
 
@@ -72,13 +72,13 @@ S.game = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
   const p = await join(fb, code, 'Kaka');
-  await click(h, '[data-a=botpick]'); ok((await h.locator('#mid [data-a=bot]').count()) === 3 && await h.getAttribute('[data-a=bot][data-l=normal]', 'aria-pressed') === 'true', 'Add AI player offers Easy / Normal / Hard, Normal first time');
+  ok((await h.locator('#mid [data-a=ailvl][role=radio]').count()) === 3 && await h.getAttribute('[data-a=ailvl][data-l=normal]', 'aria-checked') === 'true', 'Easy / Normal / Hard radios next to Add AI player, Normal first time');
   await addAI(h, 'hard'); await click(h, '#gear'); ok(!(await h.locator('#setpanel [data-f=ai]').count()), 'no AI level in the table settings'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1, 10000, 'AI + think');
   ok(state(fb, code).seats[2].lvl === 'hard' && state(fb, code).set.ai === 'hard', 'the AI gets the level picked; it is remembered for next time', [state(fb, code).seats[2], state(fb, code).set]);
   await until(async () => /AI · Hard/.test(await p.textContent('#mid')) && /AI: Hard/.test(await txt(p, '#mid .sum')), 5000, 'players see the level');
-  ok(!(await p.locator('[data-a=lvlpick]').count()), 'only the host can change a level');
-  await click(h, '#mid [data-a=lvlpick]'); await h.screenshot({ path: path.join(OUT, 'lobby-ai-levels.png'), fullPage: true }); await click(h, '#mid [data-a=lvl][data-l=easy]');
+  ok(!(await p.locator('[data-a=lvl]').count()) && !(await p.locator('[data-a=ailvl]').count()), 'only the host can change a level');
+  ok(await h.getAttribute('#mid [data-a=lvl][data-l=hard]', 'aria-checked') === 'true', 'the AI row shows its level as radios'); await h.screenshot({ path: path.join(OUT, 'lobby-ai-levels.png'), fullPage: true }); await click(h, '#mid [data-a=lvl][data-l=easy]');
   await until(() => state(fb, code).seats[2].lvl === 'easy', 5000, 'level changed in the lobby');
   await until(async () => /AI: Easy/.test(await txt(p, '#mid .sum')), 5000, 'summary follows');
   ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === VER, 'table created stat', fb.get('stats/tables'));
@@ -86,7 +86,7 @@ S.game = async () => {
   await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   const rs = state(fb, code).rs, r1 = () => fb.get('stats/rounds/' + rs.id) || {};
   ok(rs && rs.r === 1, 'state keeps the round stats id', rs);
-  ok(!(await h.locator('[data-a=lvlpick]').count()), 'no level changes during play');
+  ok(!(await h.locator('[data-a=lvl]').count()), 'no level changes during play');
   ok(r1().dealt && r1().dealt.code === code && r1().dealt.n === 3 && r1().dealt.humans === 2 && r1().dealt.ai === 1 && r1().dealt.round === 1, 'round dealt stat', r1());
   await h.screenshot({ path: path.join(OUT, 'game-playing.png') });
   await playOut(fb, code, [h, p]);
@@ -99,7 +99,7 @@ S.game = async () => {
   // abandoned round, then New game: round numbers restart but stats ids don't collide
   await until(async () => (await h.locator('[data-a=deal]').count()) > 0, 20000, 'deal again');
   ok(!state(fb, code).bust && !(await h.locator('.bustl').count()), 'no limit tease in an open-ended game');
-  await click(h, '#mid [data-a=lvlpick]'); await click(h, '#mid [data-a=lvl][data-l=normal]'); await until(() => state(fb, code).seats[2].lvl === 'normal', 5000, 'level changed on the end-of-round screen');
+  await click(h, '#mid [data-a=lvl][data-l=normal]'); await until(() => state(fb, code).seats[2].lvl === 'normal', 5000, 'level changed on the end-of-round screen');
   await click(h, '[data-a=deal]');
   await until(() => state(fb, code).phase === 'play' && state(fb, code).round === 2, 10000, 'round 2');
   await click(h, '[data-a=lobby]'); await until(() => state(fb, code).phase === 'lobby', 10000, 'stopped');
@@ -172,7 +172,8 @@ S.match = async () => {
     ok(mo.how === 'won' && mo.rows[0].name === 'Asha' && mo.tb === 'last' && mo.rows[1].name === 'Aaji (AI)' && mo.rows[2].total === 103, 'limit reached; tie broken by the last round', mo);
     const bu = state(fb, code).bust; ok(bu && bu.l.length === 1 && bu.l[0].name === 'Kaka' && bu.l[0].t === 103, 'Kaka busted the limit', bu);
     await until(async () => /💥 You busted the limit — 103 points! 😜/.test(await txt(k, '#show .bustb')), 20000, 'tease in Kaka’s round show');
-    ok((await k.locator('#reveal .bustm').count()) === 1, '💥 on the buster’s row in the show'); await sleep(1300); await k.screenshot({ path: path.join(OUT, 'match-bust.png') });
+    ok((await k.locator('#reveal .bustm').count()) === 1, '💥 on the buster’s row in the show');
+    ok(/\+13 pts · 63 total/.test(await txt(k, '#reveal')) && /\+13 pts · 103 total/.test(await txt(k, '#reveal')) && (await k.locator('#reveal .over').count()) === 1 && /0 points · 63 total · Limit 100/.test(await txt(k, '.shwin')), 'show has totals, the limit, and the total over it stands out', await txt(k, '#show')); await sleep(1300); await k.screenshot({ path: path.join(OUT, 'match-bust.png') });
     await click(k, '#show [data-a=showx]'); await until(async () => /champion/.test(await txt(k, '#show')), 10000, 'champion show after the tease'); await click(k, '#show [data-a=showx]');
     await until(async () => /You busted the limit/.test(await txt(k, '#mid .bustl')), 10000, 'tease in the final standings');
     await until(async () => /Kaka busted the limit — 103 points/.test(await txt(h, '#mid .bustl')), 30000, 'host sees the tease');
@@ -340,8 +341,7 @@ S.settings = async () => {
   const old = await join(fb, c2, 'Tai', '/old.html');
   await until(async () => /Tai is on an older page/.test(await txt(h, '#updb')), 10000, 'old page named');
   await h.screenshot({ path: path.join(OUT, 'settings-banner.png') });
-  if (!(await h.locator('[data-a=bot]').count())) await click(h, '[data-a=botpick]');
-  ok(await h.getAttribute('[data-a=bot][data-l=hard]', 'aria-pressed') === 'true', 'last level picked is pre-selected on the new table');
+  ok(await h.getAttribute('[data-a=ailvl][data-l=hard]', 'aria-checked') === 'true', 'last level picked is pre-selected on the new table');
   await addAI(h); await click(h, '[data-a=deal]'); await until(() => state(fb, c2).phase === 'play', 5000, 'dealt');
   await sleep(400); ok(!(await h.isVisible('#updb')), 'no banner mid-round');
   await click(h, '[data-a=lobby]'); await until(async () => await h.isVisible('#updb'), 5000, 'banner back between rounds');

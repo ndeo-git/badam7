@@ -298,8 +298,8 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 `VER='A.11'`: live A.10 pages only recognise versions written as `A.<number>` in the update check, so a follow-up still needs the next number.
 
 **1. AI level per AI player**
-- **Add AI player** opens a row: **Easy · Normal · Hard** (with a one-line explanation). One tap seats the AI at that level (`seat.lvl`). The row stays open for adding more; the last level picked is pre-selected and remembered on the phone (`set.ai`, `sl.set`).
-- The host taps an AI's tag ("AI · Hard ▾") in the lobby, or in the scores table on the end-of-round screen, to change its level. Never during play. Others see the tag without the button.
+- Next to **Add AI player**, always visible: radio buttons **Easy · Normal · Hard** (one is always on), with a one-line explanation. Pick a level, then Add AI player seats an AI at that level (`seat.lvl`). The level stays picked for the next AI and is remembered on the phone (`set.ai`, `sl.set`).
+- Each AI row has its own always-visible Easy / Normal / Hard radio buttons for the host, in the lobby and in the scores table on the end-of-round screen. Never during play. Others see the "AI · Hard" tag. (An earlier tap-to-open picker was replaced: it was easy to lose.)
 - AI level is gone from the setup screen and the ⚙ table settings. AI think time stays.
 - Summary line: "AI: Easy, Hard" (levels in Easy → Hard order); left out without AI players.
 - The AI that takes over a leaver's seat plays **Normal** (changeable between rounds). Away or timed-out people still get Classic.
@@ -309,6 +309,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 - A player busts when their total crosses the limit in this round (below before, at or above after). The host stores it at the round end (`S.bust`). Sudden-death rounds never set it (totals don't change).
 - Text: "💥 Kaka busted the limit — 152 points! 😜"; several: "💥 Kaka and Tai busted the limit — 152 and 160 points! 😜"; on the buster's own phone "You" / "you".
 - Round show: 💥 on the buster's row; after the last reveal a big banner with a bounce and a comic "boing" (synthesized, respects 🔊; no bounce with reduced motion), then the champion show as usual. The show stays open 11 s instead of 9.
+- **Totals in the round show** (every match type): each revealed row reads "+13 pts · 103 total", the winner's line "First one out — 0 points · 63 total"; in a points-limit match the winner's line adds "Limit 100" and totals at or over the limit are red. Sudden-death rounds show no totals (they don't change).
 - End-of-round screen (a tie leading to sudden death) and the final standings: the tease as a caption, and 💥 next to the buster's name.
 - An older host doesn't write `bust`, so there's no tease under it.
 
@@ -342,6 +343,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-12-01: A.11 follow-up (COMMIT): totals (and the limit) in the round show; AI levels as always-visible radio buttons next to Add AI player and on each AI row.
 - 2026-12-01: Phase A.11 (10d012b): level picked per AI player when adding it, changeable by tapping its tag in the lobby and on the end-of-round screen; AI level removed from the table settings; summary shows "AI: Easy, Hard"; a leaver's seat plays Normal; 💥 limit-bust tease in points-limit matches. `mixed` now uses the A.10 page (64fa9a8).
 - 2026-11-30: Phase A.10 (64fa9a8): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
 - 2026-11-30: Phase A.10 (custom length, remembered settings, settings screen, update banner) planned.
