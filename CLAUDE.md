@@ -40,11 +40,12 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 
 ### State fields added since the baseline (older tables may lack them; always default)
 
-- `set`: table settings `{hints, hintOv, think, timer, ai, len}` (`ai` = level for the next AI added, A.8; `len` = game length, A.9). Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
+- `set`: table settings `{hints, hintOv, think, timer, ai, len}` (`ai` = the last AI level the host picked, pre-selected next time and played by older hosts, A.11; `len` = game length, A.9). Read through `cfg()`, which fills in `DEF` (hints on, players can't change them, AI 2 s, timer 30 s).
 - `mv`: counts every play and pass. `hist` is capped at 8, so never use its length to detect a new move; use `moveKey()`.
 - `last.auto`: why the host moved for a human: `time` (timer ran out), `away` or `old` (old page).
 - `turnAt`: can be in the future while a move settles (A.3).
 - `rxs`, `decl`, `anns`: reactions and calls (A.4, A.5). The older `rx` and `ann` are still written for older pages.
+- `bust`: `{r, v, l:[{sid, k, name, t}]}`, who crossed the points limit in round `r` (A.11). Shown only while `r === round` and the phase is `over`.
 
 ### How each phone renders
 
@@ -69,7 +70,8 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 - Round results: scores table (totals with this round's change) plus each player's leftover cards.
 - Game length (open / rounds / points limit), progress line, tie-breaks with sudden death, champion show, podium and final standings, Play again / Back to lobby (A.9).
 - Seat changes during a match: host prompts for leavers and newcomers, returning players get their seat and points back (A.9).
-- Leave table, Start my own table, New game (clear scores), Change players, AI players (Aaji, Kaka…).
+- Leave table, Start my own table, New game (clear scores), Change players, AI players (Aaji, Kaka…), each with its own level (A.11).
+- In points-limit matches, a 💥 tease for whoever busted the limit (A.11).
 - Respects `prefers-reduced-motion`. Mobile-first (≈390 px wide).
 
 ## Roadmap
@@ -291,6 +293,27 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 - e2e: setup screen → lobby; custom rounds and points with −/+ and typing (clamped); the estimate shows and changes with player count; settings remembered for the next table; ⚙ panel with locked rows mid-round; summary line for players; the update banner when the served page has a newer `VER`, not shown mid-round; the mixed test against the A.9 page.
 - `tests/ai-sim.js --estimate` prints the table that goes into `index.html`.
 
+### Phase A.11 — A.10 follow-ups: a level per AI player, limit-bust tease (done)
+
+`VER='A.11'`: live A.10 pages only recognise versions written as `A.<number>` in the update check, so a follow-up still needs the next number.
+
+**1. AI level per AI player**
+- **Add AI player** opens a row: **Easy · Normal · Hard** (with a one-line explanation). One tap seats the AI at that level (`seat.lvl`). The row stays open for adding more; the last level picked is pre-selected and remembered on the phone (`set.ai`, `sl.set`).
+- The host taps an AI's tag ("AI · Hard ▾") in the lobby, or in the scores table on the end-of-round screen, to change its level. Never during play. Others see the tag without the button.
+- AI level is gone from the setup screen and the ⚙ table settings. AI think time stays.
+- Summary line: "AI: Easy, Hard" (levels in Easy → Hard order); left out without AI players.
+- The AI that takes over a leaver's seat plays **Normal** (changeable between rounds). Away or timed-out people still get Classic.
+- `set.ai` is still written, as the last level picked, so an older host plays something sensible. A.8–A.10 hosts honour `seat.lvl`.
+
+**2. Limit-bust tease** (points-limit matches only)
+- A player busts when their total crosses the limit in this round (below before, at or above after). The host stores it at the round end (`S.bust`). Sudden-death rounds never set it (totals don't change).
+- Text: "💥 Kaka busted the limit — 152 points! 😜"; several: "💥 Kaka and Tai busted the limit — 152 and 160 points! 😜"; on the buster's own phone "You" / "you".
+- Round show: 💥 on the buster's row; after the last reveal a big banner with a bounce and a comic "boing" (synthesized, respects 🔊; no bounce with reduced motion), then the champion show as usual. The show stays open 11 s instead of 9.
+- End-of-round screen (a tie leading to sudden death) and the final standings: the tease as a caption, and 💥 next to the buster's name.
+- An older host doesn't write `bust`, so there's no tease under it.
+
+**Tests:** e2e `game` (picker, levels, change in the lobby and on the end-of-round screen, none during play, no tease in open-ended), `seats` (leaver's seat plays Normal), `settings` (no AI level in setup, "AI: Easy, Hard", last level pre-selected on the next table), `match` (one buster with show, banner, caption and 💥; two busters; none in a rounds match), `mixed` against the A.10 page (64fa9a8).
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -319,6 +342,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-12-01: Phase A.11 (COMMIT): level picked per AI player when adding it, changeable by tapping its tag in the lobby and on the end-of-round screen; AI level removed from the table settings; summary shows "AI: Easy, Hard"; a leaver's seat plays Normal; 💥 limit-bust tease in points-limit matches. `mixed` now uses the A.10 page (64fa9a8).
 - 2026-11-30: Phase A.10 (64fa9a8): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
 - 2026-11-30: Phase A.10 (custom length, remembered settings, settings screen, update banner) planned.
 
