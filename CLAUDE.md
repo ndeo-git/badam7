@@ -319,7 +319,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
-- 2026-11-30: Phase A.10 (COMMIT): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
+- 2026-11-30: Phase A.10 (64fa9a8): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
 - 2026-11-30: Phase A.10 (custom length, remembered settings, settings screen, update banner) planned.
 
 - 2026-11-30: Phase A.9 (b7f3448): game length setting, progress line, tie-breaks and sudden death, champion show, podium and final standings, Play again / Back to lobby, host prompts for seat changes, returning players get their seat and points back. People watching mid-round can type a name. e2e: new `match` and `seats` scenarios; `mixed` now uses the A.8 page (240c4e5).
