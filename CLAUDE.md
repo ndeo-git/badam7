@@ -299,7 +299,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 **1. AI level per AI player**
 - Next to **Add AI player**, always visible: radio buttons **Easy · Normal · Hard** (one is always on), with a one-line explanation. Pick a level, then Add AI player seats an AI at that level (`seat.lvl`). The level stays picked for the next AI and is remembered on the phone (`set.ai`, `sl.set`).
-- Each AI row has its own always-visible Easy / Normal / Hard radio buttons for the host, in the lobby and in the scores table on the end-of-round screen. Never during play. Others see the "AI · Hard" tag. (An earlier tap-to-open picker was replaced: it was easy to lose.)
+- ~~Each AI row has its own level buttons~~ Removed in A.12: an AI's level is fixed once added. Everyone sees the "AI · Hard" tag.
 - AI level is gone from the setup screen and the ⚙ table settings. AI think time stays.
 - Summary line: "AI: Easy, Hard" (levels in Easy → Hard order); left out without AI players.
 - The AI that takes over a leaver's seat plays **Normal** (changeable between rounds). Away or timed-out people still get Classic.
@@ -314,6 +314,20 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 - An older host doesn't write `bust`, so there's no tease under it.
 
 **Tests:** e2e `game` (picker, levels, change in the lobby and on the end-of-round screen, none during play, no tease in open-ended), `seats` (leaver's seat plays Normal), `settings` (no AI level in setup, "AI: Easy, Hard", last level pre-selected on the next table), `match` (one buster with show, banner, caption and 💥; two busters; none in a rounds match), `mixed` against the A.10 page (64fa9a8).
+
+### Phase A.12 — AI seat changes during a match (done)
+
+An AI's level can't change mid-match. Removing or adding an AI during a match (round 1 dealt, match not over; in the lobby via "Change players") works like a person leaving or joining (A.9). Before round 1 and after the match ends, Add and Remove are immediate, as before.
+
+1. **Remove on an AI** asks the host (a prompt in the `#ask` box, kept on the host's phone only, `hq`): "Aaji has 40 points (1st)". Choices:
+   - **New AI · Easy / Normal / Hard**: a new AI (new name, chosen level) takes the seat and keeps its points and record (same `sid`, so sudden death and a leaver's `was` still work);
+   - **Remove only**: the match goes on without it; its points leave with it and it isn't in the final standings. With fewer than 3 left the prompt says "Only 2 players left — add someone to keep playing" (Deal stays off, as before);
+   - **End match, new game** (second tap to confirm): standings marked "Match ended early" including the AI, then the AI is gone and everyone starts at 0;
+   - **Cancel**.
+2. **Add AI player** asks: **Add at the highest total (118)** (level from the radio buttons), **End match, new game** (the new AI is seated for the new game), or **Cancel**.
+3. A removed player in a pending sudden death drops out of it; if one tied player is left, they win first place (`tb:'sd'`).
+4. The per-row level buttons from A.11 are gone; levels are picked only next to Add AI player or in the Replace prompt.
+5. `VER='A.12'`. Tests: e2e `aiseats` (every choice, the too-few note, Cancel, sudden-death removal, immediate add/remove outside a match); `mixed` against the A.11 page (36a65bb).
 
 ### Phase B — cards and players
 
@@ -343,6 +357,7 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 
 Newest first. Add an entry after every change.
 
+- 2026-12-01: Phase A.12 (COMMIT): AI seat changes mid-match ask the host (replace keeping the points / remove only / end match; add at the highest total / end match); no level changes on existing AIs; `aiseats` e2e scenario.
 - 2026-12-01: A.11 follow-up (349ddf2): totals (and the limit) in the round show; AI levels as always-visible radio buttons next to Add AI player and on each AI row.
 - 2026-12-01: Phase A.11 (10d012b): level picked per AI player when adding it, changeable by tapping its tag in the lobby and on the end-of-round screen; AI level removed from the table settings; summary shows "AI: Easy, Hard"; a leaver's seat plays Normal; 💥 limit-bust tease in points-limit matches. `mixed` now uses the A.10 page (64fa9a8).
 - 2026-11-30: Phase A.10 (64fa9a8): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
@@ -380,7 +395,7 @@ Newest first. Add an entry after every change.
   - `node tests/rules.test.js`: the rules, offline, with targaryen.
   - `node tests/ai-sim.js --estimate`: the rounds-per-points-limit table (`EST`) in `index.html`; rerun it if the AI changes.
   - `node tests/ai-sim.js [rounds]`: AI tournament (Easy / Normal / Hard), about 6 s; exits 1 if the levels aren't clearly ordered or an AI move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small, and fewer rounds can't separate it from Normal.
-  - `node tests/e2e.js [game feedback admin match seats settings mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
+  - `node tests/e2e.js [game feedback admin match seats aiseats settings mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
   - Firebase's own emulator needs Java, which isn't installed.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
 - **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.

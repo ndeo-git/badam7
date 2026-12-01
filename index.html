@@ -342,10 +342,17 @@ const isSure=i=>AI.sure((S.hands[i]||[]).filter(c=>OKC.test(c)),S.rows);
 /* the game makes everyone's calls: on reaching 2 cards and 1 card, and out of turn when someone's play unblocks a Not-sure player */
 function autoCalls(){S.decl=S.decl||{};S.anns=Array.isArray(S.anns)?S.anns:[];S.seats.forEach((x,i)=>{const n=(S.hands[i]||[]).length;if(n<1||n>2)return;const s=isSure(i)?'sure':'unsure',d=S.decl[i],count=!d||d.n!==n;if(!count&&d.s===s)return;S.decl[i]={s,n};if(!count&&s!=='sure')return;
  const a={id:[S.round,S.mv||0,i,n,s].join('-'),i,s,n,now:!count,at:now()};S.ann=a;/* ann alone is kept for older pages */S.anns=S.anns.concat([a]).slice(-8)})}
+const botName=()=>{const used=new Set(S.seats.map(x=>x.name));return(BOTN.find(n=>!used.has(n+' (AI)'))||'Bot')+' (AI)'};
+/* each AI has its own level, picked when it is added. set.ai = the last level picked: pre-selected next time, and what older hosts play */
+function addBot(l,score){S.seats.push({k:'bot'+Date.now(),name:botName(),bot:true,lvl:l,sid:nsid(),m:{w:0,rp:[]}});S.scores.push(score)}
 function hostDo(a,v){if(!isHost||!S)return;
- if(a==='bot'){if(S.seats.length>=8||S.phase!=='lobby')return;const l=AIL.includes(v)?v:cfg().ai,used=new Set(S.seats.map(x=>x.name));S.seats.push({k:'bot'+Date.now(),name:(BOTN.find(n=>!used.has(n+' (AI)'))||'Bot')+' (AI)',bot:true,lvl:l,sid:nsid(),m:{w:0,rp:[]}});/* each AI has its own level, picked when it is added */S.scores.push(0);if(cfg().ai!==l){S.set={...cfg(),ai:l};saveSet()}}/* set.ai = the last level picked: pre-selected next time, and what older hosts play */
- else if(a==='lvl'){if(S.phase==='play'||!v||!AIL.includes(v.l))return;const x=S.seats[sidIx(v.s)];if(!x||!x.bot)return;x.lvl=v.l;if(cfg().ai!==v.l){S.set={...cfg(),ai:v.l};saveSet()}}
- else if(a==='rm'){if(S.phase!=='lobby'||!S.seats[v])return;forget(v);S.seats.splice(v,1);S.scores.splice(v,1)}
+ if(a==='bot'){if(S.seats.length>=8||S.phase!=='lobby'||inMatch())return;/* during a match the host is asked first (hq) */addBot(cfg().ai,0)}
+ /* seat changes for AI players during a match (Phase A.12): replace keeping the points, add at the highest total, or end the match */
+ else if(a==='airep'){if(!inMatch()||S.phase!=='lobby'||!v||!AIL.includes(v.l))return;const i=sidIx(v.s),x=S.seats[i];if(!x||!x.bot)return;const old=x.name;x.name=botName();x.lvl=v.l;x.k='bot'+Date.now();S.log=x.name+' ('+AIN[v.l]+') takes over '+old.replace(/ \(AI\)$/,'')+'’s seat with '+(S.scores[i]||0)+' points'}
+ else if(a==='aiadd'){if(!inMatch()||S.phase!=='lobby'||S.seats.length>=8)return;const hi=Math.max(0,...S.scores);addBot(cfg().ai,hi);S.log=nameOf(S.seats.length-1)+' joins with '+hi+' points'}
+ else if(a==='aiend'){if(!inMatch()||S.phase!=='lobby')return;endMatch(true);if(v&&v.s){const i=sidIx(v.s);if(i>=0&&S.seats[i].bot){S.seats.splice(i,1);S.scores.splice(i,1)}}else if(S.seats.length<8)addBot(cfg().ai,0)}
+ else if(a==='rm'){if(S.phase!=='lobby'||!S.seats[v])return;const nm=nameOf(v),m=inMatch();forget(v);S.seats.splice(v,1);S.scores.splice(v,1);if(m)S.log=nm+' removed — the match goes on without them';
+  if(S.sd&&S.sd.length){S.sd=S.sd.filter(x=>sidIx(x)>=0);if(S.sd.length===1)matchOver('won',sidIx(S.sd[0]),'sd');else if(!S.sd.length)S.sd=null}}/* a removed player drops out of a pending sudden death; one left wins */
  else if(a==='deal'){if(moOn())return;deal()}
  else if(a==='set'){const{f,v:x}=v;if(f==='hints'||f==='hintOv')S.set={...cfg(),[f]:x===1};
   else if(f==='len'){if(S.round)return;/* locked once round 1 is dealt */const l=x&&typeof x==='object'?{t:String(x.t),v:x.t==='open'?0:Math.round(+x.v)}:LENS[x]?{t:LENS[x][0],v:LENS[x][1]}:null;if(!okLen(l))return;S.set={...cfg(),len:l}}
@@ -362,7 +369,7 @@ function hostDo(a,v){if(!isHost||!S)return;
 const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
 let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
 let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2,VER='A.11';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+const PV=2,VER='A.12';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
 const now=()=>Date.now()+offset;
 const netStatus=t=>{$('net').textContent=t};
 /* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
@@ -523,8 +530,6 @@ const aiTag=x=>x.bot?`<span class="tag">AI${x.lvl||S.set&&S.set.ai?' · '+AIN[lv
 /* Phase A.11: the host picks each AI's level when adding it, and changes it by tapping its tag (lobby and end-of-round screen) */
 /* always visible, radio buttons: one level is always on */
 const lvlBtns=(a,cur,ex)=>AIL.map(l=>`<button type="button" role="radio" data-a="${a}" data-l="${l}"${ex} aria-checked="${l===cur}">${AIN[l]}</button>`).join('');
-const aiCtl=x=>{if(!x.bot)return'';if(!isHost||S.phase==='play'||!x.sid)return aiTag(x);
- return`<span class="tag">AI</span><span class="lvls" role="radiogroup" aria-label="${esc(x.name)}’s level">${lvlBtns('lvl',lvlOf(x),` data-s="${esc(x.sid)}"`)}</span>`};
 const addAI=()=>`<div class="addai"><button class="alt" data-a="bot">Add AI player</button><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${lvlBtns('ailvl',cfg().ai,'')}</span><small>Easy plays at random, Normal like a casual player, Hard blocks and plans ahead.</small></div>`;
 /* limit busted (points-limit matches): who crossed the limit this round. The host stores it at the round end */
 function bustOn(){const b=S&&S.bust;return b&&b.r===S.round&&S.phase==='over'&&Array.isArray(b.l)&&b.l.length?b:null}
@@ -559,7 +564,14 @@ function startChamp(){const mo=S.mo,r=mo.rows,c=r[0],me=show={champ:true,id:mo.i
  me.tm.push(setTimeout(()=>{if(show===me)confetti()},1700));me.tm.push(setTimeout(()=>{if(show===me)closeShow()},14000))}
 /* the host's decisions about seats during a match: one at a time, at the top */
 const askSeen=new Set();let askReady=false;
-function askBox(){const el=$('ask'),l=isHost&&S?S.asks||[]:[],q=l[0];for(const a of l)if(!askSeen.has(a.id)){askSeen.add(a.id);if(askReady){ding();toast(a.t==='join'?a.name+' wants to join':a.name+' left the table')}}askReady=true;
+/* the host's own questions about AI seats during a match (on this phone only) */
+let hq=null;const ordN=n=>n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10===3&&n%100!==13?'rd':'th');
+function hqHTML(){if(!hq||!isHost||!S||!inMatch()||S.phase!=='lobby'){hq=null;return''}const b=(c,t,cls='')=>`<button type="button" class="${cls}" data-a="hq" data-c="${c}">${t}</button>`,hi=Math.max(0,...S.scores);
+ if(hq.t==='add'){if(S.seats.length>=8){hq=null;return''}return`<div class="cph"><b>Add an AI player (${AIN[cfg().ai]})?</b></div><p>The match has started, so a new player can’t start at 0.</p><div class="btns">${b('hi','Add at the highest total ('+hi+')')}${b('end','End match, new game','x')}${b('cancel','Cancel','x')}</div>`}
+ const i=sidIx(hq.sid),x=S.seats[i];if(!x||!x.bot){hq=null;return''}const nm=esc(x.name.replace(/ \(AI\)$/,'')),p=S.scores[i]||0,n=S.seats.length-1;
+ return`<div class="cph"><b>Remove ${esc(x.name)}?</b></div><p>${nm} has ${p} points (${ordN(standings().indexOf(i)+1)}). The match has started, so choose:</p><p class="note">Replace with a new AI that keeps the ${p} points:</p><div class="btns">${AIL.map(l=>b('rep:'+l,'New AI · '+AIN[l],'alt')).join('')}</div><div class="btns">${b('only','Remove only — the match goes on without '+nm,'alt')}${b('end','End match, new game','x')}${b('cancel','Cancel','x')}</div>${n<3?`<p class="note">Only ${n} players left — add someone to keep playing.</p>`:''}`}
+function askBox(){const el=$('ask'),hh=hqHTML();if(hh){if(el.dataset.sg!==hh||el.hidden){el.dataset.sg=hh;el.innerHTML=hh;el.hidden=false}return}
+ const l=isHost&&S?S.asks||[]:[],q=l[0];for(const a of l)if(!askSeen.has(a.id)){askSeen.add(a.id);if(askReady){ding();toast(a.t==='join'?a.name+' wants to join':a.name+' left the table')}}askReady=true;
  if(!q){if(!el.hidden){el.hidden=true;el.innerHTML=''}return}
  const hi=Math.max(0,...S.scores),b=(c,t,cls='')=>`<button type="button" class="${cls}" data-a="ask" data-id="${esc(q.id)}" data-c="${esc(c)}">${t}</button>`;let h;
  if(q.t==='left'){const i=sidIx(q.sid);h=`<p><b>${esc(q.name)}</b> left. The AI plays on and keeps their ${i>=0?S.scores[i]||0:0} points.</p><div class="btns">${b('ok','OK')}${b('hi','Start at the highest total ('+hi+')','alt')}${b('end','End match, new game','x')}</div>`}
@@ -641,12 +653,12 @@ function render(){if(!S)return;
  let m='';
  if(moOn())m=show?'':moPanel();
  else if(S.phase==='lobby'&&isHost&&S.setup&&!S.round)m=setupPanel();
- else if(S.phase==='lobby'){const pg=progTxt();m=`<div class="panel"><h2>The table</h2>${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}<ol class="seats">${S.seats.map((x,i)=>`<li><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiCtl(x)}${isHost?`<button class="x" data-a="rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('')||'<li class="note">Nobody seated yet.</li>'}</ol>
+ else if(S.phase==='lobby'){const pg=progTxt();m=`<div class="panel"><h2>The table</h2>${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}<ol class="seats">${S.seats.map((x,i)=>`<li><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiTag(x)}${isHost?`<button class="x" data-a="rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('')||'<li class="note">Nobody seated yet.</li>'}</ol>
   ${isHost&&n<8?addAI():''}<div class="btns">${seatAsk()}${isHost?`<button data-a="deal" ${n<3?'disabled':''}>${S.sd&&S.sd.length?'Deal sudden-death round':'Deal cards'}</button>${S.round>0?'<button class="alt" data-a="reset">New game (clear scores)</button>':''}${endBtn()}`:''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>
   <p class="note">${isHost?'You’re hosting. If you step away, another player takes over automatically. 3–8 players.':(S.setup?(esc(S.host)||'The host')+' is setting up the table…':'Waiting for '+(esc(S.host)||'the host')+' to deal.')+' Type your name at the top first.'}</p></div>`}
  else if(S.phase==='over'&&show)m='';
  else if(S.phase==='over'){const ord=S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)),sdr=S.sdr===S.round,sd=S.sd&&S.sd.length,pg=progTxt(),bu=bustOn(),bt=bustTxt();
-  m=`<div class="panel"><h2>${sdr?'Sudden-death round':'Round '+(S.fr||S.round)+' scores'}</h2>${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}${sd?`<p class="note">${sdr?'Still tied for first.':'Tie for first!'} The next round is sudden death. Totals don’t change; it only decides first place.</p>`:''}<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${sdr?'This round':'Total'}</th>${sdr?'<th class="n">Total</th>':''}</tr></thead><tbody>${ord.map(i=>`<tr><td>${esc(nameOf(i))}${i===S.winner?' 🏆':''}${bustMe(bu,S.seats[i])?' 💥':''} ${aiCtl(S.seats[i])}</td><td class="n">${(S.hands[i]||[]).length}</td>${sdr?`<td class="n">${S.lastPts[i]||0}</td>`:''}<td class="n"><b>${S.scores[i]||0}</b>${sdr?'':` <small class="chg">(+${S.lastPts[i]||0})</small>`}</td></tr>`).join('')}</tbody></table>${bt?`<p class="bustl">${esc(bt)}</p>`:''}
+  m=`<div class="panel"><h2>${sdr?'Sudden-death round':'Round '+(S.fr||S.round)+' scores'}</h2>${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}${sd?`<p class="note">${sdr?'Still tied for first.':'Tie for first!'} The next round is sudden death. Totals don’t change; it only decides first place.</p>`:''}<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${sdr?'This round':'Total'}</th>${sdr?'<th class="n">Total</th>':''}</tr></thead><tbody>${ord.map(i=>`<tr><td>${esc(nameOf(i))}${i===S.winner?' 🏆':''}${bustMe(bu,S.seats[i])?' 💥':''}</td><td class="n">${(S.hands[i]||[]).length}</td>${sdr?`<td class="n">${S.lastPts[i]||0}</td>`:''}<td class="n"><b>${S.scores[i]||0}</b>${sdr?'':` <small class="chg">(+${S.lastPts[i]||0})</small>`}</td></tr>`).join('')}</tbody></table>${bt?`<p class="bustl">${esc(bt)}</p>`:''}
   <h2 class="lefth">Cards left in hand</h2><div class="left">${ord.map(i=>{const h=sortH(S.hands[i]);return`<div class="lrow" style="border-left:5px solid ${pcol(i)}"><b>${esc(nameOf(i))}</b><span class="minis">${h.length?minis(h):'<em>Went out first 🏆</em>'}</span><small>${S.lastPts[i]||0} pts</small></div>`}).join('')}</div>
   ${isHost?`<div class="btns"><button data-a="deal">${sd?'Deal sudden-death round':'Deal next round'}</button><button class="alt" data-a="lobby">Change players</button><button class="alt" data-a="reset">New game</button>${endBtn()}</div>`:'<p class="note">Waiting for the host to deal the next round.</p>'}<div class="btns">${mine<0?seatAsk():''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div></div>`}
  else m=`<div class="btns">${isHost?endBtn()+'<button class="x" data-a="lobby">Stop round</button>':''}${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>`;
@@ -702,9 +714,11 @@ function onAct(b){const a=b.dataset.a;if(a==='play'||a==='pass'){if(pend||!S||S.
  else if(a==='showx')closeShow();
  else if(a==='ask'){if(b.dataset.c==='end'&&Date.now()-(onAct.end||0)>5000){onAct.end=Date.now();toast('Tap again to end the match — everyone starts a new game at 0');return}onAct.end=0;hostDo('ask',{id:b.dataset.id,c:b.dataset.c})}
  else if(a==='endm'){if(Date.now()-(onAct.end||0)>5000){onAct.end=Date.now();toast(lenOf().t==='open'?'Tap again to end the game and crown the champion':'Tap again to end the match early');return}onAct.end=0;hostDo('endm')}
- else if(a==='bot')hostDo('bot');
+ else if(a==='bot'){if(S&&inMatch()){hq={t:'add'};render()}else hostDo('bot')}
  else if(a==='ailvl')hostDo('set',{f:'ai',v:AIL.indexOf(b.dataset.l)});
- else if(a==='lvl')hostDo('lvl',{s:b.dataset.s,l:b.dataset.l});
+ else if(a==='rm'){const x=S&&S.seats[+b.dataset.i];if(x&&x.bot&&inMatch()){hq={t:'rm',sid:x.sid};render()}else hostDo('rm',+b.dataset.i)}
+ else if(a==='hq'){const c=b.dataset.c,q=hq;if(!q)return;if(c==='end'&&Date.now()-(onAct.end||0)>5000){onAct.end=Date.now();toast('Tap again to end the match — everyone starts a new game at 0');return}onAct.end=0;hq=null;
+  if(c.startsWith('rep:'))hostDo('airep',{s:q.sid,l:c.slice(4)});else if(c==='only')hostDo('rm',sidIx(q.sid));else if(c==='hi')hostDo('aiadd');else if(c==='end')hostDo('aiend',{s:q.t==='rm'?q.sid:''});else render()}
  else if(a==='gear')gearOpenF(b.id==='gear'?!gearOpen:true);else if(a==='gearx')gearOpenF(false);
  else if(a==='myh'){if(!cfg().hintOv)return;ls.set('sl.hints',b.dataset.v==='t'?'':b.dataset.v);render()}
  else if(a==='mys'){if((b.dataset.v==='1')!==bellOn)bellToggle();render()}
