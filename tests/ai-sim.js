@@ -1,5 +1,6 @@
 // Simulated tournaments between AI levels, using the AI block from index.html itself.
 // Run: node tests/ai-sim.js [rounds per player count, default 4000]
+//      node tests/ai-sim.js --estimate [matches]   (rounds until someone reaches a points limit, for index.html)
 //      node tests/ai-sim.js --calibrate [rounds]   (Normal's slip rate: where Normal sits between Easy and Hard)
 //      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another; OBJ=pts to tune for points)
 // Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
@@ -78,6 +79,17 @@ if (process.argv[2] === '--tune') {
   process.exit(0);
 }
 
+if (process.argv[2] === '--estimate') {
+  // rounds until someone reaches a points limit (median over simulated matches, all Normal), for the "≈ N rounds" hint in index.html
+  const M = +process.argv[3] || 3000, Ls = Array.from({ length: 20 }, (_, i) => 50 * (i + 1)), out = {};
+  for (const n of NS) { const rnd = rng(300 + n), at = Ls.map(() => []);
+    for (let k = 0; k < M; k++) { const tot = Array(n).fill(0); let r = 0, j = 0;
+      while (j < Ls.length && r < 500) { const res = round(Array(n).fill('normal'), rnd); if (!res) continue; r++; res.pts.forEach((p, i) => tot[i] += p); const hi = Math.max(...tot); while (j < Ls.length && hi >= Ls[j]) at[j++].push(r); } }
+    out[n] = at.map(a => { a.sort((x, y) => x - y); return a[a.length >> 1]; }); }
+  console.log('limits ' + Ls.join(','));
+  console.log('const EST=' + JSON.stringify(out) + ';');
+  process.exit(0);
+}
 if (process.argv[2] === '--calibrate') {
   // Normal's slip rate: where do Normal's points sit between Easy (0) and Hard (1) at mixed tables? Aim for 0.5.
   const rounds = +process.argv[3] || 3000;

@@ -1,15 +1,16 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, mixed. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, settings, mixed. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 240c4e5:index.html', { cwd: ROOT }).toString(); // Phase A.8, the previous release
+const OLD = execSync('git show b7f3448:index.html', { cwd: ROOT }).toString(); // Phase A.9, the previous release
 const ORIGIN = 'http://game.test', LENS_N = 9;
+let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0;
@@ -25,6 +26,7 @@ async function open(fb, name, opt = {}) {
   await page.route(ORIGIN + '/**', r => {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
+    if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     r.fulfill({ contentType: f.endsWith('.html') ? 'text/html' : 'text/plain', body: fs.readFileSync(p) });
   });
@@ -47,11 +49,12 @@ async function playOut(fb, code, pages, ms = 300000) {
   try { await until(async () => { const s = state(fb, code); if (s && s.phase === 'over') return true; for (const p of pages) await tap(p); return false; }, ms, 'round over'); }
   catch (e) { const s = state(fb, code) || {}; throw new Error(e.message + ' — turn ' + s.turn + ', seats ' + JSON.stringify(s.seats) + ', hands ' + JSON.stringify(s.hands) + ', rows ' + JSON.stringify(s.rows) + ', host ' + JSON.stringify(fb.get('t/' + code + '/host')) + ', errors ' + JSON.stringify(pages.map(p => p.errors))); }
 }
-async function startTable(fb, url, hostName) {
+async function startTable(fb, url, hostName, keepSetup) {
   const h = await open(fb, 'host:' + hostName);
   await h.goto(ORIGIN + url); await h.fill('#nick', hostName); await click(h, '[data-a=host]');
   await h.waitForURL(/\?t=/); const code = new URL(h.url()).searchParams.get('t');
   await until(() => { const s = state(fb, code); return s && s.seats.length === 1; }, 15000, 'host seated');
+  if (!keepSetup && url === '/') { await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 10000, 'setup screen'); await click(h, '[data-a=setupok]'); }
   return { h, code };
 }
 async function join(fb, code, name, file = '/') {
@@ -68,12 +71,12 @@ S.game = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
   const p = await join(fb, code, 'Kaka');
-  await click(h, '[data-a=set][data-f=ai][data-v="2"]'); await until(() => (state(fb, code).set || {}).ai === 'hard', 10000, 'Hard selected');
-  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=set][data-f=ai][data-v="0"]');
+  await click(h, '#gear'); await click(h, '[data-a=set][data-f=ai][data-v="2"]'); await until(() => (state(fb, code).set || {}).ai === 'hard', 10000, 'Hard selected'); await click(h, '[data-a=gearx]');
+  await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=set][data-f=ai][data-v="0"]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1 && state(fb, code).set.ai === 'easy', 10000, 'AI + think + Easy');
   ok(state(fb, code).seats[2].lvl === 'hard', 'the AI keeps the level it was added at', state(fb, code).seats[2]);
   ok(/AI · Hard/.test(await p.textContent('#mid')), 'players see the AI player\'s level', await p.textContent('#mid'));
-  ok(await h.getAttribute('[data-a=set][data-f=ai][data-v="0"]', 'aria-pressed') === 'true', 'host sees Easy selected for the next AI');
+  ok(await h.getAttribute('[data-a=set][data-f=ai][data-v="0"]', 'aria-pressed') === 'true', 'host sees Easy selected for the next AI'); await click(h, '[data-a=gearx]');
   await h.screenshot({ path: path.join(OUT, 'lobby-ai-levels.png'), fullPage: true });
   ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === VER, 'table created stat', fb.get('stats/tables'));
   await click(h, '[data-a=deal]');
@@ -134,7 +137,7 @@ S.match = async () => {
   { const code = 'mrounds';
     const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [15, 30, 20], m: [[1, [0, 15]], [0, [10, 20]], [1, [20, 0]]], hands: [['13S'], ['1H'], ['13C']] });
     ok(/Round 3 of 3/.test(await txt(k, '#pts')), 'progress: Round 3 of 3', await txt(k, '#pts'));
-    ok(!(await h.locator('[data-a=set][data-f=len]').count()), 'game length is locked during a match');
+    await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=set][data-f=len][disabled]').count()) === LENS_N && /Locked until this match ends/.test(await txt(h, '#setpanel')), 'game length is locked during a match'); await click(h, '[data-a=gearx]');
     await tap(h);
     await until(() => (state(fb, code) || {}).mo, 10000, 'match over');
     const mo = state(fb, code).mo;
@@ -164,7 +167,7 @@ S.match = async () => {
     await until(async () => (await h.locator('[data-a=again]').count()) > 0, 25000, 'host buttons');
     await click(h, '[data-a=again]'); await until(() => { const s = state(fb, code); return !s.mo && s.round === 0; }, 10000, 'reset');
     ok(state(fb, code).phase === 'lobby' && /Not everyone/.test(state(fb, code).log), 'play again with someone away goes to the lobby', state(fb, code).log);
-    ok((await h.locator('[data-a=set][data-f=len]').count()) === LENS_N, 'game length unlocked in the lobby');
+    await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=set][data-f=len]:not([disabled])').count()) === LENS_N, 'game length unlocked in the lobby'); await click(h, '[data-a=gearx]');
     ok(!h.errors.length, 'no page errors (limit)', h.errors); await h.ctxClose(); }
   // 3. tie on everything: sudden death decides first place, totals don't change
   { const code = 'msudden';
@@ -199,7 +202,7 @@ S.seats = async () => {
   const k = await open(fb, 'player:Kaka', { pid: P.K }); await k.goto(ORIGIN + '/?t=' + code); await k.fill('#nick', 'Kaka');
   await until(async () => (await k.locator('[data-a=join]').count()) > 0, 15000, 'join button'); await click(k, '[data-a=join]');
   await until(() => state(fb, code).seats.length === 2, 10000, 'Kaka seated');
-  await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=len][data-v="2"]'); await click(h, '[data-a=set][data-f=think][data-v="1"]');
+  await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=len][data-v="2"]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.len.v === 5, 10000, '5 rounds');
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   // Kaka leaves: the AI plays on with the seat's points; the host is told
@@ -248,6 +251,83 @@ S.seats = async () => {
   const l = state(fb, code);
   ok(l.round === 0 && l.scores.every(x => x === 0) && l.seats.length === 5, 'back to lobby: everyone at 0', l.scores);
   const pg = [h, k2, rv, mi, ta]; ok(pg.every(p => !p.errors.length), 'no page errors (seats)', pg.map(p => p.errors));
+  for (const p of pg) await p.ctxClose();
+};
+
+// ---- Phase A.10: setup screen, custom length, ⚙ panels, remembered settings, update banner ----
+S.settings = async () => {
+  const fb = new FakeFB({});
+  const { h, code } = await startTable(fb, '/', 'Asha', true);
+  ok(/Set up your table/.test(await txt(h, '#mid')) && !(await h.isVisible('#invite')), 'a new table starts on the setup screen, invite hidden');
+  ok(/Only matters with AI players/.test(await txt(h, '#mid')) && /Cards you can play glow/.test(await txt(h, '#mid')), 'setup explains each setting');
+  const s0 = state(fb, code).set; ok(s0.hints === true && s0.len.t === 'open' && s0.timer === 30, 'first-time host gets the defaults', s0);
+  const k = await join(fb, code, 'Kaka');
+  ok(/Asha is setting up the table/.test(await txt(k, '#mid')), 'players see the host is setting up', await txt(k, '#mid'));
+  // custom points: + steps by 10, the estimate follows, typing is clamped
+  await click(h, '#mid [data-a=lenc][data-t=pts]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, 'custom points');
+  ok(state(fb, code).set.len.v === 250 && /≈ 25 rounds with 4 players/.test(await txt(h, '#mid .est')), 'custom points starts at 250 with an estimate', await txt(h, '#mid .est'));
+  for (let n = 0; n < 3; n++) await click(h, '#mid [data-a=lens][data-d="1"]');
+  await until(() => state(fb, code).set.len.v === 280, 5000, '280 after three taps');
+  await h.fill('#mid .lenv', '5000'); await h.press('#mid .lenv', 'Enter');
+  await until(() => state(fb, code).set.len.v === 1000, 5000, 'clamped to 1000');
+  ok(/≈ 110 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
+  // custom rounds: hold + to repeat; typing 0 gives 1
+  await click(h, '#mid [data-a=lenc][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds');
+  const bx = await h.locator('#mid [data-a=lens][data-d="1"]').boundingBox(); await h.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await h.mouse.down(); await sleep(1300); await h.mouse.up();
+  await until(() => state(fb, code).set.len.v >= 20, 5000, 'hold + repeats'); 
+  await h.fill('#mid .lenv', '0'); await h.press('#mid .lenv', 'Enter'); await until(() => state(fb, code).set.len.v === 1, 5000, 'clamped to 1');
+  await h.screenshot({ path: path.join(OUT, 'settings-setup.png'), fullPage: true });
+  // presets and the other settings
+  await click(h, '#mid [data-a=set][data-f=len][data-v="6"]'); await click(h, '#mid [data-a=set][data-f=hints][data-v="0"]'); await click(h, '#mid [data-a=set][data-f=timer][data-v="45"]'); await click(h, '#mid [data-a=set][data-f=ai][data-v="2"]');
+  await until(() => { const o = state(fb, code).set; return o.len.v === 150 && o.hints === false && o.timer === 45 && o.ai === 'hard'; }, 5000, 'settings chosen');
+  ok(/≈ 14 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
+  await click(h, '[data-a=setupok]'); await until(async () => await h.isVisible('#invite'), 5000, 'invite shown');
+  ok(!state(fb, code).setup, 'setup done');
+  await click(h, '[data-a=bot]'); await click(h, '[data-a=bot]'); await click(h, '[data-a=bot]'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
+  await until(async () => /Hints off · AI Hard · 45 s timer · Limit 150/.test(await txt(k, '#mid .sum')), 5000, 'summary line for players');
+  ok(await h.locator('#mid .sum [data-a=gear]').count() === 1 && !(await k.locator('#mid .sum [data-a=gear]').count()), 'Edit for the host only');
+  await click(h, '#mid .sum [data-a=gear]'); ok(/≈ 13 rounds with 5 players/.test(await txt(h, '#setpanel .est')), 'estimate follows the player count', await txt(h, '#setpanel .est'));
+  await click(h, '#setpanel [data-a=set][data-f=hintOv][data-v="1"]'); await until(() => state(fb, code).set.hintOv === true, 5000, 'players may change hints');
+  await h.screenshot({ path: path.join(OUT, 'settings-host.png') }); await click(h, '[data-a=gearx]');
+  // a player's own settings
+  await click(k, '#gear'); await until(async () => /My settings/.test(await txt(k, '#setpanel')), 5000, 'player panel');
+  ok(!(await k.locator('#setpanel [data-a=set]').count()), 'players see no table settings');
+  await click(k, '#setpanel [data-a=myh][data-v="1"]'); await click(k, '#setpanel [data-a=mys][data-v="0"]');
+  if (await k.locator('#setpanel [data-a=myv]').count()) await click(k, '#setpanel [data-a=myv][data-v="0"]');
+  const lsK = await k.evaluate(() => [localStorage.getItem('sl.hints'), localStorage.getItem('sl.bell'), localStorage.getItem('sl.vib')]);
+  ok(lsK[0] === '1' && lsK[1] === '0' && (await k.textContent('#bell')) === '🔇', 'player turns own hints on and sound off', lsK);
+  await k.screenshot({ path: path.join(OUT, 'settings-player.png') }); await click(k, '[data-a=gearx]');
+  // during a round: pace settings and game length are locked, hints are not
+  await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 5000, 'dealt');
+  await click(h, '#gear');
+  ok((await h.locator('#setpanel [data-f=timer][disabled]').count()) === 6 && (await h.locator('#setpanel [data-f=hints]:not([disabled])').count()) === 2 && /Change between rounds/.test(await txt(h, '#setpanel')), 'mid-round: timer locked, hints open');
+  await click(h, '#setpanel [data-a=set][data-f=hints][data-v="1"]'); await until(() => state(fb, code).set.hints === true, 5000, 'hints changed mid-round');
+  ok(!(await h.locator('[data-a=hs]').count()) && !(await k.locator('.hintb').count()), 'no more 💡 buttons'); await click(h, '[data-a=gearx]');
+  // the host's choices are remembered for the next table; a newer release shows a banner between rounds only
+  NEWER = 'A.99';
+  await click(h, '[data-a=lobby]'); await until(() => state(fb, code).phase === 'lobby', 5000, 'stopped');
+  const kp = k; await click(h, '[data-a=newtable]'); await click(h, '[data-a=newtable]');
+  await until(() => new URL(h.url()).searchParams.get('t') !== code, 10000, 'new table'); const c2 = new URL(h.url()).searchParams.get('t');
+  await until(() => { const s = state(fb, c2); return s && s.seats.length === 1; }, 15000, 'new table ready');
+  const s2 = state(fb, c2).set; ok(s2.hints === true && s2.timer === 45 && s2.ai === 'hard' && s2.len.t === 'pts' && s2.len.v === 150 && s2.hintOv === true, 'new table starts with the host’s last settings', s2);
+  ok(/Set up your table/.test(await txt(h, '#mid')), 'setup screen again for the new table');
+  await until(async () => /New version available/.test(await txt(h, '#updb')), 10000, 'update banner');
+  await click(h, '[data-a=setupok]');
+  const old = await join(fb, c2, 'Tai', '/old.html');
+  await until(async () => /Tai is on an older page/.test(await txt(h, '#updb')), 10000, 'old page named');
+  await h.screenshot({ path: path.join(OUT, 'settings-banner.png') });
+  await click(h, '[data-a=bot]'); await click(h, '[data-a=deal]'); await until(() => state(fb, c2).phase === 'play', 5000, 'dealt');
+  await sleep(400); ok(!(await h.isVisible('#updb')), 'no banner mid-round');
+  await click(h, '[data-a=lobby]'); await until(async () => await h.isVisible('#updb'), 5000, 'banner back between rounds');
+  await click(h, '#updb [data-a=reload]'); await h.waitForURL(/v=A\.99/);
+  await until(() => (fb.get(`t/${c2}/host`) || {}).k === state(fb, c2).seats[0].k, 30000, 'host back after reload');
+  ok(/t=/.test(await txt(h, '#ilink')) && !/v=/.test(await txt(h, '#ilink')), 'invite link unchanged', await txt(h, '#ilink'));
+  NEWER = '';
+  // a brand-new phone gets the defaults
+  const f = await open(fb, 'fresh'); await f.goto(ORIGIN + '/'); await f.fill('#nick', 'Mira'); await click(f, '[data-a=host]'); await f.waitForURL(/\?t=/);
+  const c3 = new URL(f.url()).searchParams.get('t'); await until(() => state(fb, c3), 10000, 'fresh table');
+  const s3 = state(fb, c3).set; ok(s3.hints === true && s3.len.t === 'open' && s3.timer === 30 && s3.ai === 'normal', 'a new phone starts with the defaults', s3);
+  const pg = [h, kp, old, f]; ok(pg.every(p => !p.errors.length), 'no page errors (settings)', pg.map(p => p.errors));
   for (const p of pg) await p.ctxClose();
 };
 
@@ -349,10 +429,10 @@ S.mixed = async () => { // a host on the old page with a new player, then a new 
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player');
     await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
     await playOut(fb, code, [h, p]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.8', 'old host (A.8) still records its round', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.9', 'old host (A.9) still records its round', R); }
     ok(!h.errors.length && !p.errors.length, 'old host + new player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html');
-    await click(h, '[data-a=bot]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await sleep(500); await click(h, '[data-a=deal]');
+    await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt');
     await playOut(fb, code, [h, p]);
     const R = Object.values(fb.get('stats/rounds') || {});

@@ -65,7 +65,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 - Flying emoji reactions with trail, name and chip badge.
 - Board with player chips around it on top, then the turn label and Pass, your hand, the points line, the Recent line and the invite box.
 - Automatic Sure/Not-sure notice with bell (one notice per player, newer replaces older) and chip badge, and a big PASS stamp across the board (small one for other players).
-- Sticky slim header with 🔊 (mutes every game sound on that phone). Slim emoji line fixed at the bottom: one tap sends a reaction; 💬 opens the text box and history at the top of the screen (unread count on it). Chat bubbles and messages show at the top.
+- Sticky slim header with ⚙ (my settings; table settings for the host), ⭐ and 🔊 (mutes every game sound on that phone). Slim emoji line fixed at the bottom: one tap sends a reaction; 💬 opens the text box and history at the top of the screen (unread count on it). Chat bubbles and messages show at the top.
 - Round results: scores table (totals with this round's change) plus each player's leftover cards.
 - Game length (open / rounds / points limit), progress line, tie-breaks with sudden death, champion show, podium and final standings, Play again / Back to lobby (A.9).
 - Seat changes during a match: host prompts for leavers and newcomers, returning players get their seat and points back (A.9).
@@ -251,6 +251,46 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
   - Play again and Back to lobby;
   - the mixed test against the A.8 page.
 
+### Phase A.10 — custom length, remembered settings, settings screen, update banner (done)
+
+**1. Custom game length**
+- Next to the presets: **Custom rounds** (1–50) and **Custom points limit** (50–1000). Picking one shows a number box with − / + (rounds step 1; points step 10, and holding the button repeats). Typed values are clamped to the range. Changes are sent after a short pause, so tapping + doesn't write on every tap.
+- `set.len` stays `{t, v}`; the host now checks the range instead of the preset list. An A.9 host ignores a custom length and plays open-ended.
+- Next to any points limit: **"≈ N rounds with 4 players"**. Players can't read `stats/`, and stats don't record points per round, so the estimate comes from a table built by `tests/ai-sim.js` (`--estimate`): for 3–8 players, the median number of rounds until someone reaches the limit, for limits 50–1000. The page interpolates. It can be replaced with family numbers once per-round points are recorded (with the Reach / Concurrency rules update).
+
+**2. The host's settings are remembered** (per device, in localStorage `sl.set`)
+- Every settings change the host makes is saved. A new table this phone starts begins with those settings. A first-time host gets the defaults (hints on, AI Normal, 2 s, 30 s timer, open-ended).
+- Saved: hints, players can change hints, AI level (for the next AI added), AI think time, turn timer, game length. Values are checked on load; anything unknown falls back to the default.
+
+**3. Settings are easier to find**
+- **"Set up your table"** screen when a host starts a new table, before the lobby. Each setting has a one-line explanation:
+  - game length;
+  - hints;
+  - level for AI players you add;
+  - AI think time (with a note that it only matters with AI players);
+  - turn timer;
+  - players can change hints.
+  It ends with **"Next: invite players"**, which opens the lobby with the invite box. It shows once per new table (remembered on the phone). Anyone who opens the link meanwhile sees the lobby, which says the host is setting up.
+- **Settings summary line** at the top of the lobby and the end-of-round screen, for everyone: "⚙ Hints off · AI Hard · 30 s timer · 5 rounds". The AI part shows the seated AI players' level ("AI Hard", or "AI mixed"); it is left out when there are no AI players. The host gets an **Edit** link next to it.
+- **⚙ in the header for everyone, any time.** It opens a panel at the top (like ⭐ feedback):
+  - **My settings** for every player, saved on the phone: hints (On / Off / Table, only when the host lets players change hints; otherwise it says what the table uses), sound (same as 🔊, which stays in the header) and vibration (new, `sl.vib`, default on).
+  - The host sees **Table settings** above their own. Locked settings are greyed out with a short reason:
+    - game length: "Locked until this match ends";
+    - AI level, think time and timer during a round: "Change between rounds".
+- The table settings block lives only in the ⚙ panel (and on the setup screen). The lobby and end-of-round screens show the summary + Edit instead. The 💡 buttons (players' hints in the turn bar, the host's Hint settings during play) are replaced by ⚙.
+
+**4. "New version available" banner for the host**
+- The host's page checks for a newer version: on becoming host, at the end of each round, and every 5 minutes in the lobby. It fetches `index.html` with a cache-busting query and reads `VER` from it, so no new file is needed.
+- If the live version is newer, the host sees a banner just above the emoji line (so it never covers the header buttons), between rounds only (lobby, end-of-round, game-over), never mid-round: **"New version available — tap to reload"**.
+- The tap reloads with `?t=<code>&v=<new VER>`, which gets past GitHub Pages' 10-minute cache. The table link stays the same (the invite box never shows `v`). The host reclaims the table on reload, as today. Scores are safe: the state is in Firebase.
+- Presence also carries `ver`, so the banner can add: "Kaka and Tai are on an older page — ask them to reload."
+
+**State and storage:** `setup` (the host is on the setup screen; others see "setting up"); presence `ver`. On the phone: `sl.set` (host's settings), `sl.setup.<code>` (setup screen pending), `sl.vib`. The subtitle in the header is hidden below 440 px to make room for ⚙.
+
+**5. Tests**
+- e2e: setup screen → lobby; custom rounds and points with −/+ and typing (clamped); the estimate shows and changes with player count; settings remembered for the next table; ⚙ panel with locked rows mid-round; summary line for players; the update banner when the served page has a newer `VER`, not shown mid-round; the mixed test against the A.9 page.
+- `tests/ai-sim.js --estimate` prints the table that goes into `index.html`.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -278,6 +318,9 @@ Nothing here may slow down or break a game. Every stats and feedback write is fi
 ## Changelog
 
 Newest first. Add an entry after every change.
+
+- 2026-11-30: Phase A.10 (COMMIT): custom rounds and points limit with −/+ and a rounds estimate, host settings remembered per phone, "Set up your table" screen, settings summary line, ⚙ panel (My settings for everyone incl. vibration, table settings for the host, locked rows with reasons), 💡 buttons replaced by ⚙, update banner for the host and old-page notice. `ai-sim.js --estimate`; e2e `settings` scenario; `mixed` now uses the A.9 page (b7f3448).
+- 2026-11-30: Phase A.10 (custom length, remembered settings, settings screen, update banner) planned.
 
 - 2026-11-30: Phase A.9 (b7f3448): game length setting, progress line, tie-breaks and sudden death, champion show, podium and final standings, Play again / Back to lobby, host prompts for seat changes, returning players get their seat and points back. People watching mid-round can type a name. e2e: new `match` and `seats` scenarios; `mixed` now uses the A.8 page (240c4e5).
 - 2026-11-30: Phase A.9 (match length and seat replacement) planned.
@@ -309,8 +352,9 @@ Newest first. Add an entry after every change.
 - Keep the old state readable: add new state fields with defaults, because tables in progress may hold the older shape.
 - **Test locally before pushing.** The tests live in `tests/` (run `npm i` there once; needs Google Chrome):
   - `node tests/rules.test.js`: the rules, offline, with targaryen.
+  - `node tests/ai-sim.js --estimate`: the rounds-per-points-limit table (`EST`) in `index.html`; rerun it if the AI changes.
   - `node tests/ai-sim.js [rounds]`: AI tournament (Easy / Normal / Hard), about 6 s; exits 1 if the levels aren't clearly ordered or an AI move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small, and fewer rounds can't separate it from Normal.
-  - `node tests/e2e.js [game feedback admin match seats mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
+  - `node tests/e2e.js [game feedback admin match seats settings mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
   - Firebase's own emulator needs Java, which isn't installed.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
 - **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.
