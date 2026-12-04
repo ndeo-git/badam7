@@ -30,6 +30,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
     - `mv` and `pass` carry `n`, the move number (`S.mv`) the player saw, so a late tap can't count for a later turn. The host ignores a pass from someone who can play.
   - `online/<pid>`: presence `{nick, v, at}`, with `onDisconnect().remove()`. `v` is the page version (`PV`, now 2); the host passes for players on pages older than 2, which have no Pass button.
   - `host`: `{k: pid, at}`, the host lease.
+  - `log/<push id>`: the table's event log for the admin's Day view (A.14), written only by the host, never read by players: `host`, `deal`, `round`, `match`, `reset` entries with server time.
 - **Host-authoritative.** One browser is the host. It runs the engine (`apply`, `play`, `pass`, `deal`, bots/AI) and writes `state`. Everyone else only renders `state` and pushes actions.
 - **Host election:** every client runs a transaction on `host` every 5 s. You keep the lease by refreshing `at`, and you may claim it if it is empty or older than 20 s and you are a seated, online human (or the table creator). `hostOk` guards against a stale host writing after it wakes up from the background.
   - Since A.13: in the lobby, others wait 90 s (an empty lease counts from when they saw it empty), because a phone switching to WhatsApp drops its connection and the lease is removed at once. The creator (`S.owner`) can always claim an empty or stale lease, and a stand-in host hands the table back between rounds once the creator has been back 10 s (the creator's phone writes `t/<code>/own` every 5 s while it isn't host).
@@ -343,6 +344,42 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 6. Emoji bar: 😈 replaces 🔥 (🔥 is still accepted from older pages, `EMOK`).
 7. Tests: e2e `takeover` (the fake Firebase can now put a phone `away` (frozen page, connection dropped) and bring it `back`): a 40 s trip in the lobby causes no switch; a 100+ s trip gives Kaka the table, then it comes back to the creator with the Deal button; mid-round Kaka stands in and hands back only after the round. `mixed` against the A.12 page (9755ec1). `VER='A.13'`.
 
+### Phase A.14 — admin Day view (done)
+
+**Goal:** in admin.html, pick a date (default today, the admin's time zone) and see every table active that day; click a table for its round-by-round timeline and its current state, read-only. The daily Activity charts open that day when a bar is clicked. All times in the admin's local time.
+
+**1. What's recorded today, and the gap**
+- `stats/tables` (created), `stats/rounds` (dealt and finished: time, players, humans/AI, duration, AI won) and each table's current `state`.
+- Not recorded: who won each round with the points, match results after the game-over screen is gone, and host changes.
+- **New: a per-table event log `t/<code>/log/<push id>`**, written by the host, fire-and-forget, server time:
+  - `{e:'host', name, why}`, where `why` is `new` (created the table), `standin` (took over from the creator), `back` (the creator got it back) or `claim` (anything else, e.g. a reload or the creator gone);
+  - `{e:'deal', r, sd, s:[names], ai}`;
+  - `{e:'round', r, sd, ms, w:winner name, n:[names], p:[points], t:[totals]}`;
+  - `{e:'match', how, len, fr, champ, bot, tb}`;
+  - `{e:'reset'}` for a new game.
+- It sits outside `state`, so it doesn't make every move's write bigger. Players' phones never read it. `t/$code` is already open, so the rules don't change. Cleanup deletes it with the table. Older pages don't write it; their rows say "not recorded".
+
+**2. Day view** (new panel in admin.html, after Activity)
+- Date box (default today), ‹ previous / next › day.
+- A table counts as active that day if it was created, dealt or finished a round, logged an event or saved state (`upd`, chat) that day.
+- One row per table:
+  - code (link opens the table, as in Active tables), created time;
+  - rounds dealt / finished that day;
+  - players (count, people vs AI);
+  - round times (average; each one in the detail);
+  - match: length and result if it ended that day ("5 rounds · Kaka won", "Limit 150 · ended early"), or progress if still going;
+  - host changes that day (a host reclaiming after a reload doesn't count).
+- **Clicking a row** opens the detail under it:
+  - timeline of that day (created, host changes with the reason, each round dealt and finished with duration, winner and points, match end, new game);
+  - current state, read-only: phase and round, scores (name, AI level, total, rounds won), settings line (hints, timer, AI think time, game length), host now, creator, last update.
+- Rounds from `stats/rounds` without a log entry (older hosts) still show, with duration and "AI won" but no winner name.
+
+**3. Clickable charts:** in the Last 30 days view, each day's bar in the three Activity charts opens that day in the Day view (also by keyboard).
+
+**4. Tests:** e2e `admin` (seeded stats and logs: rows, counts, local times, detail, chart click, date box, escaping); `game` (the host writes host, deal, round and reset log entries); `match` (the match entry). `mixed` against the A.13 page (d633ba3). `VER='A.14'`.
+
+**As built:** the opened table's detail shows under the day's table, not inside it; below 640 px each table is a small card. Starting a table doesn't count as a host change. Firebase may return the logged lists as numbered objects; admin.html reads both. While testing, the `game` test's "host leaves mid-round" step timed out now and then: if Kaka took over before the test wrote its prepared endgame, the whole round had to be played, which didn't fit in 60 s. That step now has the normal time limit.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -371,6 +408,8 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 
 Newest first. Add an entry after every change.
 
+- 2026-12-04: Phase A.14 (COMMIT): admin Day view (pick a date; every table active that day with created time, rounds, players, round times, match result, host changes; click for the timeline and current state); daily Activity bars open that day; the host writes a per-table event log `t/<code>/log`.
+- 2026-12-04: Phase A.14 (admin Day view, per-table event log) planned.
 - 2026-12-04: Phase A.13 (1b2507b): fixes the missing Deal button after the host switches apps: the creator gets the table back, the lobby waits 90 s before another player takes over, "Host: <name>" line and stand-in explanations; 😈 replaces 🔥. e2e `takeover`.
 - 2026-12-01: Phase A.12 (87c2021): AI seat changes mid-match ask the host (replace keeping the points / remove only / end match; add at the highest total / end match); no level changes on existing AIs; `aiseats` e2e scenario.
 - 2026-12-01: A.11 follow-up (349ddf2): totals (and the limit) in the round show; AI levels as always-visible radio buttons next to Add AI player and on each AI row.

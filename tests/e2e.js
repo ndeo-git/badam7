@@ -8,7 +8,7 @@ const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 9755ec1:index.html', { cwd: ROOT }).toString(); // Phase A.12, the previous release
+const OLD = execSync('git show d633ba3:index.html', { cwd: ROOT }).toString(); // Phase A.13, the previous release
 const ORIGIN = 'http://game.test', LENS_N = 9;
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
@@ -98,6 +98,9 @@ S.game = async () => {
   const pids = st.seats.filter(x => !x.bot).map(x => x.k);
   ok(pids.every(k => pl[k] && pl[k].v === VER) && pids.every(k => typeof vis[k] === 'number'), 'players and visits recorded', { pl, vis, pids });
   // abandoned round, then New game: round numbers restart but stats ids don't collide
+  { const L = Object.values(fb.get(`t/${code}/log`) || {}); const r = L.find(x => x.e === 'round');
+    ok(L[0] && L[0].e === 'host' && L[0].why === 'new' && L[0].name === 'Asha' && L.some(x => x.e === 'deal' && x.r === 1 && Object.values(x.s).length === 3 && x.ai === 1), 'log: host started the table, round dealt', L);
+    ok(r && r.r === 1 && r.w === st.seats[st.winner].name && Object.values(r.p).length === 3 && Object.values(r.t).join() === st.scores.join() && r.ms > 10000 && typeof r.at === 'number', 'log: round with winner, points, totals, time', r); }
   await until(async () => (await h.locator('[data-a=deal]').count()) > 0, 20000, 'deal again');
   ok(!state(fb, code).bust && !(await h.locator('.bustl').count()), 'no limit tease in an open-ended game');
   ok(!(await h.locator('[data-a=lvl]').count()), 'no level buttons on the end-of-round screen');
@@ -105,6 +108,7 @@ S.game = async () => {
   await until(() => state(fb, code).phase === 'play' && state(fb, code).round === 2, 10000, 'round 2');
   await click(h, '[data-a=lobby]'); await until(() => state(fb, code).phase === 'lobby', 10000, 'stopped');
   await click(h, '[data-a=reset]'); await until(() => state(fb, code).round === 0, 10000, 'reset');
+  ok(Object.values(fb.get(`t/${code}/log`) || {}).some(x => x.e === 'reset'), 'log: new game');
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play' && state(fb, code).round === 1, 10000, 'new game round 1');
   const R = fb.get('stats/rounds'), ids = Object.keys(R);
   ok(ids.length === 3 && ids.filter(i => R[i].done).length === 1 && Object.values(R).filter(r => r.dealt.round === 1).length === 2, 'abandoned round kept, new game gets a new id', R);
@@ -113,7 +117,7 @@ S.game = async () => {
   await h.ctxClose();
   await sleep(500); const s0 = state(fb, code); fb.put(`t/${code}/state`, JSON.stringify(endgame(s0, (hostSeat + 1) % 3))); // a quick end, prepared while nobody is host
   await until(() => (fb.get(`t/${code}/host`) || {}).k === pids.find(k => k !== s0.seats[hostSeat].k), 40000, 'Kaka takes over as host');
-  await playOut(fb, code, [p], 60000);
+  await playOut(fb, code, [p]); // usually the prepared endgame; if Kaka took over before it was written, the whole round
   await until(() => (fb.get('stats/rounds/' + rid) || {}).done, 8000, 'done by new host');
   ok((fb.get('stats/rounds/' + rid) || {}).done.humans === 2, 'new host records the round (Asha is away, still a person)', fb.get('stats/rounds/' + rid));
   ok(statDenied(fb).length === 0, 'no refused writes', statDenied(fb).map(d => d.path + ' ' + JSON.stringify(d.value)));
@@ -221,6 +225,7 @@ S.match = async () => {
     const mo = state(fb, code).mo;
     ok(mo.how === 'won' && mo.rows[0].name === 'Aaji (AI)' && mo.rows[0].bot && mo.rows.map(x => x.total).join() === '28,30,33' && mo.fr === 3, 'AI wins the match on the lowest total', mo);
     ok(!state(fb, code).bust, 'no limit tease in a rounds match');
+    { const L = Object.values(fb.get(`t/${code}/log`) || {}), x = L.find(x => x.e === 'match'); ok(x && x.how === 'won' && x.champ === 'Aaji (AI)' && x.bot === true && x.fr === 3 && x.len.t === 'rounds' && x.len.v === 3, 'log: match result', L); }
     ok(mo.rows[0].w === 1 && Math.abs(mo.rows[0].avg - 28 / 3) < 1e-9 && mo.rows[0].worst === 15 && mo.rows[1].w === 1, 'rounds won, average, worst round', mo.rows);
     await until(async () => /champion/.test(await txt(k, '#show')), 20000, 'champion show on Kaka’s phone');
     ok(/Aaji \(AI\) is the champion/.test(await txt(k, '#show')) && (await k.locator('#show .pod .p1 .tag').count()) === 1, 'champion show names the AI, with its tag on the podium');
@@ -517,6 +522,33 @@ S.admin = async () => {
   await a.setViewportSize({ width: 390, height: 844 }); await sleep(300);
   await a.screenshot({ path: path.join(OUT, 'admin-phone.png'), fullPage: true });
   ok(!a.errors.length, 'no admin page errors', a.errors);
+  // Day view (A.14): seeded tables with and without an event log
+  { const D0 = new Date(); D0.setHours(10, 0, 0, 0); const t0 = D0.getTime(), M = 60000;
+    const seats = [{ k: 'paaa1', name: 'Asha', m: { w: 1, rp: [13] } }, { k: 'pkkk2', name: 'Tai <b>x</b>', m: { w: 1, rp: [0] } }, { k: 'bot9', name: 'Aaji (AI)', bot: true, lvl: 'hard', m: { w: 0, rp: [20] } }];
+    fb.put('t/daytbl', { state: st({ seats, scores: [20, 35, 50], phase: 'over', round: 3, fr: 3, host: 'Kaka', ownN: 'Asha', upd: t0 + 120 * M, set: { hints: false, timer: 45, think: 2, len: { t: 'rounds', v: 3 } } }),
+      log: { a: { e: 'host', name: 'X', why: 'claim', at: t0 - D }, b: { e: 'host', name: 'Asha', why: 'new', at: t0 }, c: { e: 'deal', r: 1, sd: false, s: ['Asha', 'Tai <b>x</b>', 'Aaji (AI)'], ai: 1, at: t0 + M },
+        d: { e: 'round', r: 1, sd: false, ms: 600000, w: 'Tai <b>x</b>', n: ['Asha', 'Tai <b>x</b>', 'Aaji (AI)'], p: [13, 0, 20], t: [13, 0, 20], at: t0 + 11 * M },
+        e: { e: 'host', name: 'Kaka', why: 'standin', at: t0 + 12 * M }, f: { e: 'host', name: 'Asha', why: 'back', at: t0 + 15 * M }, g: { e: 'match', how: 'won', len: { t: 'rounds', v: 3 }, fr: 3, champ: 'Aaji (AI)', bot: true, tb: '', at: t0 + 40 * M } } });
+    fb.put('stats/tables/daytbl', { at: t0, v: 'A.14' });
+    fb.put('stats/rounds/-Nday00000000000001', { dealt: { at: t0 + 180 * M, code: 'oldday', round: 1, n: 4, humans: 3, ai: 1, v: 'A.13' }, done: { at: t0 + 189 * M, ms: 540000, n: 4, humans: 3, ai: 1, aiWon: true, v: 'A.13' } });
+    await click(a, '#refresh'); await until(async () => /daytbl/.test(await txt(a, '#dayv')), 8000, 'day view lists the table');
+    const row = async c => a.$eval(`#dayv tr:has([data-c="${c}"])`, r => [...r.cells].map(x => x.textContent.trim()));
+    const r1 = await row('daytbl'), tm = await a.evaluate(t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }), t0);
+    ok(r1[1] === tm && r1[2] === '1 / 1' && /^3 \(2 people \+ 1 AI\)/.test(r1[3]) && /^10 min 00 s/.test(r1[4]) && r1[5] === '3 rounds · Aaji (AI) won' && r1[6] === '2', 'day row: created (local time), rounds, players, round time, match, host changes', r1);
+    const r2 = await row('oldday'); ok(r2[2] === '1 / 1' && /^4 \(3 people \+ 1 AI\)/.test(r2[3]) && /^9 min 00 s/.test(r2[4]) && /not recorded/.test(r2[6]), 'older table: from stats, host changes not recorded', r2);
+    await click(a, '#dayv [data-c=daytbl]'); const det = await txt(a, '#dayv #det');
+    ok(/Host: Asha — started the table/.test(det) && /Host: Kaka — took over \(the creator’s phone went quiet\)/.test(det) && /Host: Asha — got the table back/.test(det) && !/Host: X/.test(det), 'timeline: host changes that day', det);
+    ok(/Round 1 finished in 10 min 00 s — Tai <b>x<\/b> went out first/.test(det) && /Aaji \(AI\) \+20 \(20\)/.test(det) && /Match over: 3 rounds · Aaji \(AI\) is the champion · 3 rounds/.test(det), 'timeline: rounds with winner and points, match result', det);
+    ok(/round 3 finished · host Kaka · started by Asha/.test(det) && /Hints off/.test(det) && /45 s timer/.test(det) && /AI · Hard/.test(det) && !(await a.locator('#dayv #det td b:text-is("x")').count()), 'current state, names escaped', det);
+    await a.screenshot({ path: path.join(OUT, 'admin-day.png'), fullPage: true });
+    await click(a, '#dayv [data-c=oldday]'); ok(/an AI went out first/.test(await txt(a, '#dayv #det')) && /older page/.test(await txt(a, '#dayv #det')), 'older table: rounds from stats without names');
+    ok(await a.getAttribute('#dayv [data-a=dnext]', 'disabled') !== null, 'no next day after today');
+    const bars = a.locator('.dayb'), nb = await bars.count(); await bars.nth(nb - 2).click();
+    const yk = await a.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+    await until(async () => (await a.inputValue('#dsel')) === yk, 5000, 'chart bar opens that day'); ok(/daytbl/.test(await txt(a, '#dayv')), 'yesterday lists daytbl (its earlier host event)');
+    await a.fill('#dsel', await a.evaluate(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })); await a.dispatchEvent('#dsel', 'change');
+    await until(async () => /oldday/.test(await txt(a, '#dayv')), 5000, 'date box picks a day');
+    ok(!a.errors.length, 'no admin page errors (day view)', a.errors); }
   await click(a, '[data-a=out]'); await until(async () => /Sign in with Google/.test(await a.textContent('#main')), 5000, 'signed out'); ok(true, 'sign out');
   await a.ctxClose();
 };
@@ -526,7 +558,7 @@ S.mixed = async () => { // a host on the old page with a new player, then a new 
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player');
     await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await playOut(fb, code, [h, p]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.12', 'old host (A.12) still records its round', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.13', 'old host (A.13) still records its round', R); }
     ok(!h.errors.length && !p.errors.length, 'old host + new player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html');
     await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');

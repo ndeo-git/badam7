@@ -223,7 +223,11 @@ function pass(i){S.last={i,pass:true};note(i,'pass');S.log=nameOf(i)+' passed';n
 /* the next turn (and its timer) starts only once the card has landed and the name tag has gone */
 const SETTLE={play:1600,pass:1200};
 function nextTurn(i,ms){S.turn=(i+1)%S.seats.length;S.turnAt=now()+ms}
+/* per-table event log for the admin's Day view (A.14): host only, fire-and-forget, outside the state so moves stay small */
+function tlog(o){if(!isHost||!base)return;try{base.child('log').push({...o,at:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})}catch(e){}}
+const names=()=>S.seats.map(x=>String(x.name||'?'));
 function endRound(w){{const r=S.rs,n=S.seats.length,hu=humans();if(r&&r.r===S.round)stat('rounds/'+r.id+'/done',{at:TS(),ms:Math.max(0,Math.min(6048e5,now()-r.at)),n,humans:hu,ai:n-hu,aiWon:!!S.seats[w].bot,v:VER})}S.phase='over';S.winner=w;S.lastPts=S.hands.map(h=>h.reduce((a,c)=>a+pts(c),0));S.log=nameOf(w)+' finished first!';S.bust=null;
+ {const sd=S.sdr===S.round&&!!(S.sd&&S.sd.length),ms=S.rs&&S.rs.r===S.round?Math.max(0,now()-S.rs.at):0;tlog({e:'round',r:S.round,sd,ms,w:nameOf(w),n:names(),p:S.lastPts.slice(),t:S.scores.map((v,i)=>(v||0)+(sd?0:S.lastPts[i]||0))})}/* t: totals after this round */
  if(S.sdr===S.round&&S.sd&&S.sd.length){/* sudden death: totals don't change, the round only decides first place */const ix=S.sd.map(sidIx).filter(i=>i>=0);if(!ix.length){matchOver('early',-1);return}
   const mn=Math.min(...ix.map(i=>S.lastPts[i])),c=ix.filter(i=>S.lastPts[i]===mn);if(c.length===1)matchOver('won',c[0],'sd');else{S.sd=c.map(i=>S.seats[i].sid);S.log+=' Still tied — another sudden-death round: '+c.map(nameOf).join(' vs ')}return}
  S.lastPts.forEach((p,i)=>S.scores[i]=(S.scores[i]||0)+p);S.fr=(S.fr||0)+1;S.seats.forEach((x,i)=>{const m=rec(x);m.rp=m.rp.concat([S.lastPts[i]||0]).slice(-200);if(i===w)m.w++});
@@ -254,6 +258,7 @@ const lastRp=i=>{const r=rec(S.seats[i]).rp;return r.length?r[r.length-1]:0};
 const standings=()=>S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)||rec(S.seats[b]).w-rec(S.seats[a]).w||lastRp(a)-lastRp(b)||a-b);
 const same=(a,b)=>(S.scores[a]||0)===(S.scores[b]||0)&&rec(S.seats[a]).w===rec(S.seats[b]).w&&lastRp(a)===lastRp(b);
 function matchOver(how,c,tb){const o=standings();if(c>=0){o.splice(o.indexOf(c),1);o.unshift(c)}
+ tlog({e:'match',how,len:lenOf(),fr:S.fr||0,champ:how==='won'&&c>=0?nameOf(c):'',bot:how==='won'&&c>=0&&!!S.seats[c].bot,tb:tb||''});
  S.mo={id:nsid(),r:S.round,how,tb:tb||'',fr:S.fr||0,len:lenOf(),rows:o.map(i=>{const x=S.seats[i],m=rec(x),n=m.rp.length;return{k:x.k,name:x.name,bot:!!x.bot,total:S.scores[i]||0,w:m.w,avg:n?m.rp.reduce((a,b)=>a+b,0)/n:null,worst:n?Math.max(...m.rp):null}})};
  S.sd=null;S.asks=(S.asks||[]).filter(a=>a.t==='join');S.log=how==='won'?nameOf(c)+' wins the match!':'Match ended early'}
 /* the match is over: a champion, or a tie for first that goes to sudden death */
@@ -266,7 +271,7 @@ function endMatch(early){if(!inMatch())return;if(S.phase==='play'){emptyBoard();
  if(!early&&lenOf().t==='open'&&!(S.sd&&S.sd.length))decideEnd();else matchOver('early',-1)}
 function reset(){S.phase='lobby';emptyBoard();seatWaiting();const q=(S.asks||[]).filter(a=>a.t==='join'&&seatOf(a.k)<0);
  for(const a of q)if(S.seats.length<8){S.seats.push(newSeat(a.k,a.name));S.scores.push(0)}
- S.scores=S.seats.map(()=>0);S.seats.forEach(x=>{x.m={w:0,rp:[]};delete x.was});S.round=0;S.fr=0;S.mo=null;S.sd=null;S.sdr=0;S.gone={};S.asks=[];S.wait=[];S.log='New game — scores cleared'}
+ S.scores=S.seats.map(()=>0);S.seats.forEach(x=>{x.m={w:0,rp:[]};delete x.was});S.round=0;S.fr=0;S.mo=null;S.sd=null;S.sdr=0;S.gone={};S.asks=[];S.wait=[];S.log='New game — scores cleared';tlog({e:'reset'})}
 /* people waiting for a new seat sit down at the next deal (a new seat changes the deal) */
 function seatWaiting(){for(const w of S.wait||[])if(seatOf(w.k)<0&&S.seats.length<8){const x=newSeat(w.k,w.name);if(w.sid)x.sid=w.sid;if(w.m)x.m=w.m;S.seats.push(x);S.scores.push(w.hi?Math.max(0,...S.scores):w.score||0)}S.wait=[]}
 /* a seat removed during a match is remembered, so that person gets their points back if they return */
@@ -283,7 +288,7 @@ function deal(){seatWaiting();const n=S.seats.length;if(n<3||n>8)return;const d=
  emptyBoard();S.hands=S.seats.map(()=>[]);d.forEach((c,i)=>S.hands[i%n].push(c));while(S.scores.length<n)S.scores.push(0);
 S.phase='play';S.round++;S.sdr=S.sd&&S.sd.length?S.round:0;S.turn=S.hands.findIndex(h=>h.includes('7H'));S.turnAt=now();
  S.rs=null;if(db){const id=db.ref('stats/rounds').push().key,hu=humans();S.rs={id,r:S.round,at:now()};stat('rounds/'+id+'/dealt',{at:TS(),code,round:S.round,n,humans:hu,ai:n-hu,v:VER})}/* rs: this round's stats id, kept in state so a new host can finish it */
- S.log=(S.sdr?'Sudden death':'Round '+((S.fr||0)+1))+' — '+nameOf(S.turn)+' opens with 7♥'}
+ S.log=(S.sdr?'Sudden death':'Round '+((S.fr||0)+1))+' — '+nameOf(S.turn)+' opens with 7♥';tlog({e:'deal',r:S.round,sd:!!S.sdr,s:names(),ai:S.seats.filter(x=>x.bot).length})}
 /* ---- AI (Phase A.7). It sees only what a player at the table could see: its own hand and aiView() — never other hands.
    Self-contained on purpose: tests/ai-sim.js runs this same block outside the page. ---- */
 const AIL=['easy','normal','hard'];
@@ -370,7 +375,7 @@ function hostDo(a,v){if(!isHost||!S)return;
 const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
 let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
 let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2,VER='A.13';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+const PV=2,VER='A.14';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
 const now=()=>Date.now()+offset;
 const netStatus=t=>{$('net').textContent=t};
 /* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
@@ -402,7 +407,7 @@ function onQueued(snap){const a=snap.val()||{};snap.ref.remove();if(!isHost)retu
  else if(a.t==='leave')leaveSeat(k);
  else if(['join','mv','pass','ch','rx'].includes(a.t))apply(k,a.t,{...d,nick:nk});else return;commit()}
 function becomeHost(){isHost=true;got=true;netStatus('');S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):{...fresh(),set:{...DEF,...savedSet()},setup:ls.get('sl.setup.'+code)==='1'};if(!remoteS)stat('tables/'+code,{at:TS(),v:VER});S.chat=S.chat||[];S.set=cfg();S.anns=Array.isArray(S.anns)?S.anns:[];S.seats.forEach(x=>{if(!x.sid)x.sid=nsid()});if(S.fr==null)S.fr=S.round;if(S.mo&&!moOn())S.mo=null;if(S.phase==='play'){S.turnAt=now();autoCalls()}S.host=nick||'Host';
- {const prev=S.hostK;if(!S.owner)S.owner=pid;/* tables from before A.13: their first host counts as the creator */if(S.owner===pid)S.ownN=nick||S.ownN||'';S.hostK=pid;
+ {const prev=S.hostK,fresh0=!S.owner&&!S.seats.length&&!S.round;if(!S.owner)S.owner=pid;tlog({e:'host',name:nick||'Host',why:fresh0?'new':S.owner!==pid?'standin':prev&&prev!==pid?'back':'claim'});/* tables from before A.13: their first host counts as the creator */if(S.owner===pid)S.ownN=nick||S.ownN||'';S.hostK=pid;
   if(S.owner!==pid&&S.seats.length)toast('You’re hosting for now — '+ownName()+'’s phone went quiet');else if(S.owner===pid&&prev&&prev!==pid)toast('You’re hosting again')}
  hostRef.onDisconnect().remove();actsRef.on('child_added',onQueued);
  if(ls.get('sl.autoseat.'+code)==='1'){ls.set('sl.autoseat.'+code,'');if(seatOf(pid)<0)apply(pid,'join',{nick})}
