@@ -1,14 +1,14 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, settings, mixed. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 36a65bb:index.html', { cwd: ROOT }).toString(); // Phase A.11, the previous release
+const OLD = execSync('git show 9755ec1:index.html', { cwd: ROOT }).toString(); // Phase A.12, the previous release
 const ORIGIN = 'http://game.test', LENS_N = 9;
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
@@ -173,6 +173,40 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     await until(() => (state(fb, code) || {}).mo, 5000, 'match decided');
     const mo = state(fb, code).mo; ok(mo.how === 'won' && mo.rows[0].name === 'Kaka' && mo.tb === 'sd', 'Kaka wins when the other tied player is removed', mo);
     ok(!h.errors.length, 'no page errors (sudden death removal)', h.errors); await h.ctxClose(); }
+};
+// Phase A.13: the creator's phone goes into the background (WhatsApp): its page freezes and its connection drops
+S.takeover = async () => {
+  const fb = new FakeFB({}), hostK = code => (fb.get(`t/${code}/host`) || {}).k;
+  const away = async pg => { pg.cdp = pg.cdp || await pg.context().newCDPSession(pg); await pg.cdp.send('Page.setWebLifecycleState', { state: 'frozen' }); fb.away(pg); };
+  const back = async pg => { await pg.cdp.send('Page.setWebLifecycleState', { state: 'active' }); await fb.back(pg); };
+  const { h, code } = await startTable(fb, '/', 'Asha'); const k = await join(fb, code, 'Kaka');
+  const A = state(fb, code).seats[0].k, K = state(fb, code).seats[1].k;
+  ok(state(fb, code).owner === A, 'the creator is recorded', state(fb, code).owner);
+  await until(async () => /Host: Asha/.test(await txt(k, '#mid .hostl')), 5000, 'Kaka sees the host'); ok(/Host: You/.test(await txt(h, '#mid .hostl')), 'Host line in the lobby');
+  ok((await h.locator('#emo [data-e="😈"]').count()) === 1 && !(await h.locator('#emo [data-e="🔥"]').count()), 'emoji bar: 😈 instead of 🔥');
+  // a quick trip to WhatsApp (40 s) in the lobby: nobody takes over, and the creator is host again at once
+  await away(h); await sleep(40000); ok(!hostK(code) || hostK(code) === A, 'no takeover in the lobby within 40 s', fb.get(`t/${code}/host`));
+  await back(h); await until(() => hostK(code) === A, 10000, 'Asha host again'); await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0, 10000, 'Deal button back');
+  ok(true, 'short trip: Asha keeps the table');
+  // the bug: a long trip (over 90 s). Kaka stands in; when Asha is back she gets the table and the Deal button back
+  await away(h); await until(() => hostK(code) === K, 120000, 'Kaka stands in after 90 s');
+  await until(async () => /Host: You, for now — Asha’s phone went quiet/.test(await txt(k, '#mid .hostl')), 5000, 'stand-in told why');
+  await k.screenshot({ path: path.join(OUT, 'takeover-standin.png') });
+  await back(h); await until(async () => /Host: Kaka, while you were away/.test(await txt(h, '#mid .hostl')), 10000, 'Asha told who is hosting');
+  await h.screenshot({ path: path.join(OUT, 'takeover-away.png') });
+  await until(() => hostK(code) === A, 30000, 'table handed back to Asha');
+  await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0 && /Host: You/.test(await txt(h, '#mid .hostl')), 10000, 'Asha has the Deal button again');
+  await until(async () => /Host: Asha/.test(await txt(k, '#mid .hostl')) && !(await k.locator('#mid [data-a=deal]').count()), 10000, 'Kaka is a player again');
+  ok(true, 'long trip: the table comes back to the creator');
+  // mid-round: Kaka stands in straight away; Asha gets the table back only at the end of the round
+  await addAI(h); await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
+  await away(h); await until(() => hostK(code) === K, 30000, 'Kaka stands in mid-round'); await sleep(3000); await back(h);
+  await until(async () => /at the end of this round/.test(await txt(h, '#mid')), 10000, 'Asha told she gets it back after the round');
+  await sleep(16000); ok(hostK(code) === K || state(fb, code).phase !== 'play', 'no hand-back mid-round', [hostK(code), state(fb, code).phase]);
+  await playOut(fb, code, [h, k]); await until(() => hostK(code) === A, 30000, 'handed back at the end of the round');
+  await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0, 30000, 'Asha can deal the next round');
+  ok(true, 'mid-round: the table comes back after the round');
+  ok(!h.errors.length && !k.errors.length, 'no page errors (takeover)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose();
 };
 const txt = (p, sel) => p.textContent(sel).catch(() => '');
 S.match = async () => {
@@ -492,7 +526,7 @@ S.mixed = async () => { // a host on the old page with a new player, then a new 
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player');
     await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await playOut(fb, code, [h, p]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.11', 'old host (A.11) still records its round', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.12', 'old host (A.12) still records its round', R); }
     ok(!h.errors.length && !p.errors.length, 'old host + new player: no errors', [...h.errors, ...p.errors]); await h.ctxClose(); await p.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html');
     await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');

@@ -106,6 +106,7 @@ input{font:16px Mukta,sans-serif;padding:8px 10px;border-radius:10px;border:1px 
 #updb{position:fixed;left:0;right:0;bottom:calc(54px + env(safe-area-inset-bottom));z-index:40;display:grid;gap:4px;justify-items:center;padding:0 10px;pointer-events:none}#updb[hidden]{display:none}#updb button{pointer-events:auto;background:#1c7ed6;color:#fff;box-shadow:0 4px 12px #0005}#updb p{margin:0;background:var(--ink);color:var(--bg);padding:6px 12px;border-radius:12px;font-size:14px;text-align:center}
 .pod{display:flex;justify-content:center;align-items:flex-end;gap:8px;margin:12px 0 14px;width:100%;max-width:460px}.pod>div{flex:1;min-width:0;display:grid;justify-items:center;gap:2px;text-align:center}.pod>div>span{font-size:30px;line-height:1}.pod b{font-size:15px;overflow-wrap:anywhere}.pod small{color:var(--mut)}#show .pod small{color:#ffffffc0}.pod i{display:block;width:100%;border-radius:8px 8px 0 0;background:var(--felt2);opacity:.75}.pod .p1 i{height:64px;background:var(--gold);opacity:1}.pod .p2 i{height:42px}.pod .p3 i{height:26px}
 .prog{color:var(--felt2);font-weight:800}:root[data-theme=dark] .prog{color:var(--gold)}.chg{color:var(--mut);font-weight:600}
+.hostl{margin:2px 0 4px;font-size:15px;color:var(--mut)}.hostl b{color:var(--ink)}
 .lvls{display:inline-flex;gap:4px;margin-left:4px;vertical-align:middle}
 .lvls button{min-height:36px;padding:2px 10px;font-size:14px;background:transparent;color:var(--ink);border:1px solid var(--line)}
 .lvls button[aria-checked=true]{background:var(--felt2);color:#fff;border-color:transparent}
@@ -190,7 +191,7 @@ form{display:flex;gap:8px}form input{flex:1}
 </div>
 <script>{
 const SU=['S','H','C','D'],SYM={S:'♠',H:'♥',D:'♦',C:'♣'},RN=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
-const BOTN=['Aaji','Kaka','Mavshi','Atya','Mama','Dada','Tai'],EMO=['😂','👏','😤','🙏','🔥','😱'];
+const BOTN=['Aaji','Kaka','Mavshi','Atya','Mama','Dada','Tai'],EMO=['😂','👏','😤','🙏','😈','😱'],EMOK=EMO.concat(['🔥']);/* EMOK: still accepted from older pages */
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
 const OKC=/^(1[0-3]|[1-9])[SHDC]$/;
@@ -335,7 +336,7 @@ function apply(k,t,d){const i=seatOf(k),who=i>=0?nameOf(i):clip(d.nick)||'Guest'
  else if(t==='mv'||t==='pass'){if(S.phase!=='play'||i<0||i!==S.turn||(d.n!=null&&d.n!==(S.mv||0)))return;/* n = move number the player saw, so a late tap can't count for a later turn */
   if(t==='mv')play(i,String(d.c));else if(!moves(i).length)pass(i)}
  else if(t==='ch'){const tx=String(d.text||'').trim().slice(0,200);if(!tx)return;S.chat.push({w:who,t:tx,at:now()});if(S.chat.length>40)S.chat.splice(0,S.chat.length-40)}
- else if(t==='rx'){if(EMO.includes(d.e)){const id=/^[a-z0-9]{4,12}$/.test(d.id)?d.id:Math.random().toString(36).slice(2,10);S.rx={w:who,e:d.e,at:now(),id};/* rx alone is kept for older pages */S.rxs=(Array.isArray(S.rxs)?S.rxs:[]).concat([{id,k,w:who,e:d.e}]).slice(-8)}}}
+ else if(t==='rx'){if(EMOK.includes(d.e)){const id=/^[a-z0-9]{4,12}$/.test(d.id)?d.id:Math.random().toString(36).slice(2,10);S.rx={w:who,e:d.e,at:now(),id};/* rx alone is kept for older pages */S.rxs=(Array.isArray(S.rxs)?S.rxs:[]).concat([{id,k,w:who,e:d.e}]).slice(-8)}}}
 /* Sure = certain to go out without anyone else's help: every card fits now, or will once the player's own other card is down.
    Piles only grow and only the holder can play these cards, so Sure can never turn back into Not sure. */
 const isSure=i=>AI.sure((S.hands[i]||[]).filter(c=>OKC.test(c)),S.rows);
@@ -369,7 +370,7 @@ function hostDo(a,v){if(!isHost||!S)return;
 const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
 let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
 let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2,VER='A.12';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+const PV=2,VER='A.13';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
 const now=()=>Date.now()+offset;
 const netStatus=t=>{$('net').textContent=t};
 /* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
@@ -380,15 +381,29 @@ function visit(){if(!/^p[a-z0-9]{1,12}$/.test(pid))return;const day=new Date().t
   if(ls.get('sl.st.d')!==day)db.ref('stats/visits/'+day+'/'+pid).set(TS()).then(ok('sl.st.d',day),()=>{})}catch(e){}}
 const humans=()=>S.seats.filter(x=>!x.bot).length;
 function commit(){render();if(!isHost||!base)return;if(now()-hostOk>15000){hostTick();return}S.upd=now();base.child('state').set(JSON.stringify(S)).catch(()=>toast('Could not save — check your connection'))}
-function leaveSeat(k){const i=seatOf(k);if(i<0)return;if(S.phase==='lobby'){forget(i);S.seats.splice(i,1);S.scores.splice(i,1)}else{const x=S.seats[i];if(!x.bot){x.was={k:x.k,name:x.name};x.lvl='normal'}/* the AI that takes over plays Normal; the host can change it between rounds *//* so the same person gets the seat back */x.bot=true;x.k='bot'+Date.now()+i;if(!/\(AI\)$/.test(x.name))x.name+=' (AI)';S.log=x.name.replace(' (AI)','')+' left — AI takes over';
+function leaveSeat(k){if(S.owner===k)S.owner='';/* the creator left on purpose: the next host becomes the creator */const i=seatOf(k);if(i<0)return;if(S.phase==='lobby'){forget(i);S.seats.splice(i,1);S.scores.splice(i,1)}else{const x=S.seats[i];if(!x.bot){x.was={k:x.k,name:x.name};x.lvl='normal'}/* the AI that takes over plays Normal; the host can change it between rounds *//* so the same person gets the seat back */x.bot=true;x.k='bot'+Date.now()+i;if(!/\(AI\)$/.test(x.name))x.name+=' (AI)';S.log=x.name.replace(' (AI)','')+' left — AI takes over';
  if(inMatch()&&x.was)S.asks=(S.asks||[]).filter(a=>a.sid!==x.sid).concat([{id:nsid(),t:'left',sid:x.sid,name:x.was.name}]).slice(-6)}}
 function wantHost(){if(!online.has(pid))return false;if(ls.get('sl.host.'+code)==='1')return true;const i=seatOf(pid);return i>=0&&!S.seats[i].bot}
-function hostTick(){if(!hostRef||!loaded)return;hostRef.transaction(cur=>{const t=now();if(cur&&cur.k===pid)return{k:pid,at:t};if((!cur||t-(cur.at||0)>20000)&&wantHost())return{k:pid,at:t};return},(err,ok,snap)=>{if(err)return;const v=snap&&snap.val(),am=!!v&&v.k===pid;if(am)hostOk=now();if(am&&!isHost)becomeHost();else if(!am&&isHost)stepDown()},false)}
+/* Phase A.13: the table's creator (S.owner) gets the table back. A stand-in host hands it back between rounds once the creator
+   has been back for 10 s (the creator's phone pings t/<code>/own while it isn't host). In the lobby nothing is urgent, so others
+   wait 90 s before taking over from a host who went quiet (20 s elsewhere); the creator may always claim an empty or stale lease. */
+let ownAt=0,ownSince=0,emptySince=0;
+const imOwner=()=>S&&(S.owner?S.owner===pid:ls.get('sl.host.'+code)==='1');
+const ownName=()=>{const i=S.owner?seatOf(S.owner):-1;return i>=0?nameOf(i):S.ownN||'the host'};
+function handBack(){const o=S.owner;commit();hostRef.transaction(cur=>cur&&cur.k===pid?{k:o,at:now()}:undefined,(err,ok,snap)=>{const v=snap&&snap.val();if(!err&&v&&v.k!==pid&&isHost)stepDown()},false)}
+function hostTick(){if(!hostRef||!loaded)return;
+ if(S&&!isHost&&imOwner()&&S.owner)base.child('own').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});/* "I'm back" */
+ if(isHost&&S&&S.owner&&S.owner!==pid){const back=online.has(S.owner)&&now()-ownAt<12000;ownSince=back?ownSince||now():0;if(back&&now()-ownSince>=10000&&S.phase!=='play'){handBack();return}}else ownSince=0;
+ const L=S&&S.phase==='lobby'?90000:20000;
+ hostRef.transaction(cur=>{const t=now();if(cur&&cur.k===pid)return{k:pid,at:t};if(!wantHost())return;const own=imOwner();
+  if(cur?t-(cur.at||0)>(own?20000:L):own||L===20000||emptySince&&now()-emptySince>=L)return{k:pid,at:t};return},(err,ok,snap)=>{if(err)return;const v=snap&&snap.val(),am=!!v&&v.k===pid;if(am)hostOk=now();if(am&&!isHost)becomeHost();else if(!am&&isHost)stepDown()},false)}
 function onQueued(snap){const a=snap.val()||{};snap.ref.remove();if(!isHost)return;const k=clip(a.k);if(!k)return;const d=a.d&&typeof a.d==='object'?a.d:{},nk=clip(a.nick);
  if(a.t==='nick'){const i=seatOf(k);if(i>=0&&nk&&!S.seats[i].bot)S.seats[i].name=nk}
  else if(a.t==='leave')leaveSeat(k);
  else if(['join','mv','pass','ch','rx'].includes(a.t))apply(k,a.t,{...d,nick:nk});else return;commit()}
 function becomeHost(){isHost=true;got=true;netStatus('');S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):{...fresh(),set:{...DEF,...savedSet()},setup:ls.get('sl.setup.'+code)==='1'};if(!remoteS)stat('tables/'+code,{at:TS(),v:VER});S.chat=S.chat||[];S.set=cfg();S.anns=Array.isArray(S.anns)?S.anns:[];S.seats.forEach(x=>{if(!x.sid)x.sid=nsid()});if(S.fr==null)S.fr=S.round;if(S.mo&&!moOn())S.mo=null;if(S.phase==='play'){S.turnAt=now();autoCalls()}S.host=nick||'Host';
+ {const prev=S.hostK;if(!S.owner)S.owner=pid;/* tables from before A.13: their first host counts as the creator */if(S.owner===pid)S.ownN=nick||S.ownN||'';S.hostK=pid;
+  if(S.owner!==pid&&S.seats.length)toast('You’re hosting for now — '+ownName()+'’s phone went quiet');else if(S.owner===pid&&prev&&prev!==pid)toast('You’re hosting again')}
  hostRef.onDisconnect().remove();actsRef.on('child_added',onQueued);
  if(ls.get('sl.autoseat.'+code)==='1'){ls.set('sl.autoseat.'+code,'');if(seatOf(pid)<0)apply(pid,'join',{nick})}
  keepAwake();commit();verCheck()}
@@ -397,7 +412,8 @@ function startTable(){base=db.ref('t/'+code);hostRef=base.child('host');actsRef=
  const me=base.child('online/'+pid);
  db.ref('.info/connected').on('value',s=>{if(s.val()===true){me.onDisconnect().remove();me.set({nick:nick||'',v:PV,ver:VER,at:firebase.database.ServerValue.TIMESTAMP});netStatus(hostV?'':'Opening the table…');setTimeout(hostTick,300)}else netStatus('Reconnecting…')});
  base.child('online').on('value',s=>{onV=s.val()||{};online=new Set(Object.keys(onV));if(!isHost)render()});
- hostRef.on('value',s=>{hostV=s.val();if(isHost){if(hostV&&hostV.k!==pid)stepDown();return}netStatus(hostV?'':(loaded&&S.seats.length?'The host stepped away — someone will take over in a few seconds…':'Waiting for the host to open the table…'))});
+ hostRef.on('value',s=>{hostV=s.val();emptySince=hostV?0:emptySince||now();if(isHost){if(hostV&&hostV.k!==pid)stepDown();return}netStatus(hostV?'':(loaded&&S.seats.length?(S.phase==='lobby'&&!imOwner()?'The host stepped away — if they’re not back in about a minute and a half, someone takes over…':'The host stepped away — someone will take over in a few seconds…'):'Waiting for the host to open the table…'))});
+ base.child('own').on('value',s=>{ownAt=+s.val()||0});
  base.child('state').on('value',snap=>{const v=snap.val();let st=null;try{st=typeof v==='string'?JSON.parse(v):null}catch(e){}if(st&&!Array.isArray(st.seats))st=null;remoteS=st;
   const first=!loaded;loaded=true;
   if(first&&!st&&ls.get('sl.host.'+code)!=='1'){closed('This table doesn’t exist yet, or it has closed.');return}
@@ -601,6 +617,11 @@ function myRows(){const o=S?cfg():DEF,h=ls.get('sl.hints'),vb=ls.get('sl.vib')!=
   +(navigator.vibrate?sRow('Vibration','myv','',['1','0'],vb?'1':'0',v=>v==='1'?'On':'Off','','A buzz on your turn and when you pass.'):'')}
 function sumTxt(){const o=cfg(),b=S.seats.filter(x=>x.bot),lv=[...new Set(b.map(lvlOf))],L=lenOf();
  return['Hints '+(o.hints?'on':'off'),b.length?'AI: '+AIL.filter(l=>lv.includes(l)).map(l=>AIN[l]).join(', '):'',o.timer?o.timer+' s timer':'No timer',L.t==='open'?'Open-ended':L.t==='rounds'?L.v+' round'+(L.v>1?'s':''):'Limit '+L.v].filter(Boolean).join(' · ')}
+/* who hosts, always shown in the lobby and on the end-of-round screen; explains a stand-in */
+function hostLine(){if(!S)return'';const hn=isHost?'You':S.host?esc(S.host):'';if(!hn)return'';const ow=esc(ownName());
+ if(isHost&&S.owner&&S.owner!==pid)return`<p class="hostl">Host: <b>You</b>, for now — ${ow}’s phone went quiet. The table goes back to ${ow} as soon as ${ow} is back${S.phase==='play'?', at the end of the round':''}.</p>`;
+ if(!isHost&&S.owner===pid&&S.hostK&&S.hostK!==pid)return`<p class="hostl">Host: <b>${hn}</b>, while you were away. You’ll get the table back ${S.phase==='play'?'at the end of this round':'in a moment'}.</p>`;
+ return`<p class="hostl">Host: <b>${hn}</b></p>`}
 const sumLine=()=>`<p class="sum">⚙ ${esc(sumTxt())}${isHost?' <button type="button" class="lnk" data-a="gear">Edit</button>':''}</p>`;
 function gearHTML(){return`<div class="cph"><b>${isHost&&S?'Settings':'My settings'}</b><button type="button" class="x" data-a="gearx">Close</button></div>${isHost&&S?`<h3>Table settings</h3>${tableRows(false)}<h3>My settings</h3>`:''}${myRows()}${!isHost&&S&&S.seats?`<p class="note">Table: ${esc(sumTxt())}. Only the host can change these.</p>`:''}`}
 function gearRender(){const el=$('setpanel');if(!gearOpen){el.hidden=true;return}if(document.activeElement&&el.contains(document.activeElement)&&document.activeElement.classList.contains('lenv'))return;const h=gearHTML();if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h}el.hidden=false}
@@ -652,25 +673,25 @@ function render(){if(!S)return;
  $('board').style.setProperty('--x',(S.phase==='play'||fin())&&hd.offsetHeight<90?'56px':'0px');
  let m='';
  if(moOn())m=show?'':moPanel();
- else if(S.phase==='lobby'&&isHost&&S.setup&&!S.round)m=setupPanel();
- else if(S.phase==='lobby'){const pg=progTxt();m=`<div class="panel"><h2>The table</h2>${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}<ol class="seats">${S.seats.map((x,i)=>`<li><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiTag(x)}${isHost?`<button class="x" data-a="rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('')||'<li class="note">Nobody seated yet.</li>'}</ol>
+ else if(S.phase==='lobby'&&isHost&&S.setup&&!S.round&&imOwner())m=setupPanel();
+ else if(S.phase==='lobby'){const pg=progTxt();m=`<div class="panel"><h2>The table</h2>${hostLine()}${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}<ol class="seats">${S.seats.map((x,i)=>`<li><b>${esc(x.name)}${i===mine?' (you)':''}</b>${aiTag(x)}${isHost?`<button class="x" data-a="rm" data-i="${i}" aria-label="Remove ${esc(x.name)}">Remove</button>`:''}</li>`).join('')||'<li class="note">Nobody seated yet.</li>'}</ol>
   ${isHost&&n<8?addAI():''}<div class="btns">${seatAsk()}${isHost?`<button data-a="deal" ${n<3?'disabled':''}>${S.sd&&S.sd.length?'Deal sudden-death round':'Deal cards'}</button>${S.round>0?'<button class="alt" data-a="reset">New game (clear scores)</button>':''}${endBtn()}`:''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>
   <p class="note">${isHost?'You’re hosting. If you step away, another player takes over automatically. 3–8 players.':(S.setup?(esc(S.host)||'The host')+' is setting up the table…':'Waiting for '+(esc(S.host)||'the host')+' to deal.')+' Type your name at the top first.'}</p></div>`}
  else if(S.phase==='over'&&show)m='';
  else if(S.phase==='over'){const ord=S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores[b]||0)),sdr=S.sdr===S.round,sd=S.sd&&S.sd.length,pg=progTxt(),bu=bustOn(),bt=bustTxt();
-  m=`<div class="panel"><h2>${sdr?'Sudden-death round':'Round '+(S.fr||S.round)+' scores'}</h2>${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}${sd?`<p class="note">${sdr?'Still tied for first.':'Tie for first!'} The next round is sudden death. Totals don’t change; it only decides first place.</p>`:''}<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${sdr?'This round':'Total'}</th>${sdr?'<th class="n">Total</th>':''}</tr></thead><tbody>${ord.map(i=>`<tr><td>${esc(nameOf(i))}${i===S.winner?' 🏆':''}${bustMe(bu,S.seats[i])?' 💥':''}</td><td class="n">${(S.hands[i]||[]).length}</td>${sdr?`<td class="n">${S.lastPts[i]||0}</td>`:''}<td class="n"><b>${S.scores[i]||0}</b>${sdr?'':` <small class="chg">(+${S.lastPts[i]||0})</small>`}</td></tr>`).join('')}</tbody></table>${bt?`<p class="bustl">${esc(bt)}</p>`:''}
+  m=`<div class="panel"><h2>${sdr?'Sudden-death round':'Round '+(S.fr||S.round)+' scores'}</h2>${hostLine()}${sumLine()}${pg?`<p class="prog">${pg}</p>`:''}${sd?`<p class="note">${sdr?'Still tied for first.':'Tie for first!'} The next round is sudden death. Totals don’t change; it only decides first place.</p>`:''}<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${sdr?'This round':'Total'}</th>${sdr?'<th class="n">Total</th>':''}</tr></thead><tbody>${ord.map(i=>`<tr><td>${esc(nameOf(i))}${i===S.winner?' 🏆':''}${bustMe(bu,S.seats[i])?' 💥':''}</td><td class="n">${(S.hands[i]||[]).length}</td>${sdr?`<td class="n">${S.lastPts[i]||0}</td>`:''}<td class="n"><b>${S.scores[i]||0}</b>${sdr?'':` <small class="chg">(+${S.lastPts[i]||0})</small>`}</td></tr>`).join('')}</tbody></table>${bt?`<p class="bustl">${esc(bt)}</p>`:''}
   <h2 class="lefth">Cards left in hand</h2><div class="left">${ord.map(i=>{const h=sortH(S.hands[i]);return`<div class="lrow" style="border-left:5px solid ${pcol(i)}"><b>${esc(nameOf(i))}</b><span class="minis">${h.length?minis(h):'<em>Went out first 🏆</em>'}</span><small>${S.lastPts[i]||0} pts</small></div>`}).join('')}</div>
   ${isHost?`<div class="btns"><button data-a="deal">${sd?'Deal sudden-death round':'Deal next round'}</button><button class="alt" data-a="lobby">Change players</button><button class="alt" data-a="reset">New game</button>${endBtn()}</div>`:'<p class="note">Waiting for the host to deal the next round.</p>'}<div class="btns">${mine<0?seatAsk():''}<button class="alt" data-a="newtable">Start my own table</button>${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div></div>`}
- else m=`<div class="btns">${isHost?endBtn()+'<button class="x" data-a="lobby">Stop round</button>':''}${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>`;
+ else m=`${S.owner&&(isHost?S.owner!==pid:S.owner===pid&&S.hostK!==pid)?hostLine():''}<div class="btns">${isHost?endBtn()+'<button class="x" data-a="lobby">Stop round</button>':''}${mine>=0?'<button class="x" data-a="leave">Leave table</button>':''}</div>`;
  {const md=$('mid'),fo=document.activeElement;if(m!==render.m&&!(fo&&md.contains(fo)&&fo.classList.contains('lenv'))){render.m=m;md.innerHTML=m}}/* don't rebuild while someone types a number */
- $('invite').hidden=!code||!!(isHost&&S.setup&&S.phase==='lobby'&&!S.round);
+ $('invite').hidden=!code||!!(isHost&&S.setup&&S.phase==='lobby'&&!S.round&&imOwner());
  const cl=$('chatlog'),atEnd=cl.scrollHeight-cl.scrollTop-cl.clientHeight<30;
  cl.innerHTML=(S.chat||[]).map(c=>`<p><b>${esc(c.w)}:</b> ${esc(c.t)}</p>`).join('')||'<p class="note">Chat with the table here.</p>';if(atEnd)cl.scrollTop=cl.scrollHeight;
  reactCheck();champCheck();askBox();gearRender();updBanner()}
 /* ---- reactions: fly from the sender's chip with a trail. New ones are told apart by id, never by clock, so phones with wrong clocks see them too ---- */
 const rxSeen=new Set(),rxBadge={};let rxReady=false,rxMine=0;
-function reactCheck(){const l=(Array.isArray(S.rxs)?S.rxs:[]).filter(r=>r&&EMO.includes(r.e)),o=S.rx;
- if(o&&!o.id&&EMO.includes(o.e))l.push({id:'o'+o.at,w:o.w,e:o.e,k:(S.seats.find(x=>x.name===o.w)||{}).k});/* written by a host on an older page */
+function reactCheck(){const l=(Array.isArray(S.rxs)?S.rxs:[]).filter(r=>r&&EMOK.includes(r.e)),o=S.rx;
+ if(o&&!o.id&&EMOK.includes(o.e))l.push({id:'o'+o.at,w:o.w,e:o.e,k:(S.seats.find(x=>x.name===o.w)||{}).k});/* written by a host on an older page */
  for(const r of l){if(rxSeen.has(r.id))continue;rxSeen.add(r.id);if(!rxReady||(r.k===pid&&!S.rx.id&&Date.now()-rxMine<5000))continue;react(r)}
  if(got)rxReady=true;if(rxSeen.size>200)for(const id of[...rxSeen].slice(0,100))rxSeen.delete(id)}
 function react(r){const i=seatOf(r.k),col=i>=0?pcol(i):'#555',nm=i>=0&&r.k===pid?'You':String((i>=0?nameOf(i):r.w)||'Guest').replace(/ \(AI\)$/,'');$('rx').textContent=nm+' '+r.e;

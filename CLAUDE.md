@@ -32,6 +32,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
   - `host`: `{k: pid, at}`, the host lease.
 - **Host-authoritative.** One browser is the host. It runs the engine (`apply`, `play`, `pass`, `deal`, bots/AI) and writes `state`. Everyone else only renders `state` and pushes actions.
 - **Host election:** every client runs a transaction on `host` every 5 s. You keep the lease by refreshing `at`, and you may claim it if it is empty or older than 20 s and you are a seated, online human (or the table creator). `hostOk` guards against a stale host writing after it wakes up from the background.
+  - Since A.13: in the lobby, others wait 90 s (an empty lease counts from when they saw it empty), because a phone switching to WhatsApp drops its connection and the lease is removed at once. The creator (`S.owner`) can always claim an empty or stale lease, and a stand-in host hands the table back between rounds once the creator has been back 10 s (the creator's phone writes `t/<code>/own` every 5 s while it isn't host).
 - Player identity is `pid` in localStorage. Names are free text (`nick`).
 - A new host restarts the current turn's clock. A host that just woke up waits 2.5 s before enforcing any timeout, so queued taps arrive first.
 - Disconnected human: the AI plays for them after 8 s, and after 1.4 s once they've been gone more than 30 s.
@@ -45,6 +46,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 - `last.auto`: why the host moved for a human: `time` (timer ran out), `away` or `old` (old page).
 - `turnAt`: can be in the future while a move settles (A.3).
 - `rxs`, `decl`, `anns`: reactions and calls (A.4, A.5). The older `rx` and `ann` are still written for older pages.
+- `owner` (creator's pid; cleared when they Leave, and the next host becomes the creator; tables from before A.13: their first host), `ownN` (creator's name), `hostK` (pid of the current host) (A.13). Path `t/<code>/own`: the creator's "I'm back" ping (server time).
 - `bust`: `{r, v, l:[{sid, k, name, t}]}`, who crossed the points limit in round `r` (A.11). Shown only while `r === round` and the phase is `over`.
 
 ### How each phone renders
@@ -329,6 +331,18 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 4. The per-row level buttons from A.11 are gone; levels are picked only next to Add AI player or in the Replace prompt.
 5. `VER='A.12'`. Tests: e2e `aiseats` (every choice, the too-few note, Cancel, sudden-death removal, immediate add/remove outside a match); `mixed` against the A.11 page (36a65bb).
 
+### Phase A.13 — the creator keeps the table; 😈 (done)
+
+**Bug (seen twice):** the host opened a table, switched to WhatsApp, came back to a lobby with no Deal button, only Start my own table / Leave table. Cause: the backgrounded phone dropped its connection, the host lease was removed (onDisconnect), and the one other player took over as host at once. Back on the page the creator was a normal player ("Waiting for Kaka to deal"), and nothing explained it. The other person had the Deal button, greyed out with 2 players.
+
+1. **The creator gets the table back** (`S.owner`): once the creator has been back for 10 s, the stand-in hands the lease over, in the lobby, on the end-of-round and game-over screens, never mid-round (then at the end of the round). Leaving the table on purpose clears `owner`.
+2. **It's explained:** the stand-in gets a toast and "Host: You, for now — Asha's phone went quiet. The table goes back to Asha as soon as Asha is back." The creator sees "Host: Kaka, while you were away. You'll get the table back in a moment" (or "at the end of this round"), also mid-round.
+3. **The lobby waits longer:** others take over after 90 s there instead of 20 s, so quick WhatsApp trips cause no switch. The "host stepped away" status line says so. Mid-round stays 20 s (immediate when the lease is empty, as before).
+4. **"Host: <name>"** is always shown in the lobby and on the end-of-round screen.
+5. The setup screen and the hidden invite box only apply to the creator, not a stand-in.
+6. Emoji bar: 😈 replaces 🔥 (🔥 is still accepted from older pages, `EMOK`).
+7. Tests: e2e `takeover` (the fake Firebase can now put a phone `away` (frozen page, connection dropped) and bring it `back`): a 40 s trip in the lobby causes no switch; a 100+ s trip gives Kaka the table, then it comes back to the creator with the Deal button; mid-round Kaka stands in and hands back only after the round. `mixed` against the A.12 page (9755ec1). `VER='A.13'`.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -357,6 +371,7 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 
 Newest first. Add an entry after every change.
 
+- 2026-12-04: Phase A.13 (COMMIT): fixes the missing Deal button after the host switches apps: the creator gets the table back, the lobby waits 90 s before another player takes over, "Host: <name>" line and stand-in explanations; 😈 replaces 🔥. e2e `takeover`.
 - 2026-12-01: Phase A.12 (87c2021): AI seat changes mid-match ask the host (replace keeping the points / remove only / end match; add at the highest total / end match); no level changes on existing AIs; `aiseats` e2e scenario.
 - 2026-12-01: A.11 follow-up (349ddf2): totals (and the limit) in the round show; AI levels as always-visible radio buttons next to Add AI player and on each AI row.
 - 2026-12-01: Phase A.11 (10d012b): level picked per AI player when adding it, changeable by tapping its tag in the lobby and on the end-of-round screen; AI level removed from the table settings; summary shows "AI: Easy, Hard"; a leaver's seat plays Normal; 💥 limit-bust tease in points-limit matches. `mixed` now uses the A.10 page (64fa9a8).
@@ -395,7 +410,7 @@ Newest first. Add an entry after every change.
   - `node tests/rules.test.js`: the rules, offline, with targaryen.
   - `node tests/ai-sim.js --estimate`: the rounds-per-points-limit table (`EST`) in `index.html`; rerun it if the AI changes.
   - `node tests/ai-sim.js [rounds]`: AI tournament (Easy / Normal / Hard), about 6 s; exits 1 if the levels aren't clearly ordered or an AI move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small, and fewer rounds can't separate it from Normal.
-  - `node tests/e2e.js [game feedback admin match seats aiseats settings mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
+  - `node tests/e2e.js [game feedback admin match seats aiseats takeover settings mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
   - Firebase's own emulator needs Java, which isn't installed.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
 - **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.

@@ -40,7 +40,7 @@ class FakeFB {
     for (const k of [...l.known]) if (!keys.includes(k)) l.known.delete(k);
     for (const k of keys) if (!l.known.has(k)) { l.known.add(k); this.send(ctx, { id: l.id, key: k, val: v[k] }); }
   }
-  send(ctx, ev) { ctx.q = ctx.q.then(() => ctx.page.evaluate(e => window.__fbEv && window.__fbEv(e), ev)).catch(() => {}); }
+  send(ctx, ev) { if (ctx.asleep) return; ctx.q = ctx.q.then(() => ctx.page.evaluate(e => window.__fbEv && window.__fbEv(e), ev)).catch(() => {}); }
   async attach(page, opt = {}) {
     const ctx = { page, name: opt.name || 'page', auth: null, user: opt.user || null, L: new Map(), od: new Map(), q: Promise.resolve() };
     this.pages.add(ctx);
@@ -50,6 +50,10 @@ class FakeFB {
     page.on('close', () => this.drop(ctx));
     return ctx;
   }
+  // a phone that goes into the background: its connection drops (onDisconnect writes run), later it reconnects
+  ctxOf(page) { return [...this.pages].find(c => c.page === page); }
+  away(page) { const ctx = this.ctxOf(page); for (const [p, o] of ctx.od) this.write(ctx, o.kind, p, o.v); ctx.od.clear(); ctx.asleep = true; }
+  async back(page) { const ctx = this.ctxOf(page); ctx.asleep = false; for (const l of ctx.L.values()) { l.last = undefined; l.known.clear(); this.deliver(ctx, l, true); } await page.evaluate(() => window.__fbConn && window.__fbConn()); }
   drop(ctx) { if (!this.pages.has(ctx)) return; this.pages.delete(ctx); for (const [p, o] of ctx.od) this.write(ctx, o.kind, p, o.v); }
   call(ctx, m) {
     const p = norm(m.path);
@@ -73,7 +77,8 @@ class FakeFB {
 const SHIM = `(()=>{
 const call=m=>window.__fbCall(m),parts=p=>String(p||'').split('/').filter(Boolean),norm=p=>parts(p).join('/');
 const clone=v=>v===undefined||v===null?null:JSON.parse(JSON.stringify(v));
-const L=new Map();let lid=0;
+const L=new Map(),CONN=[];let lid=0;
+window.__fbConn=()=>{for(const cb of CONN)cb(snap('.info/connected',true))};/* reconnected */
 window.__fbEv=e=>{const l=L.get(e.id);if(!l)return;if(e.err){L.delete(e.id);l.cancel&&l.cancel(Object.assign(new Error('permission_denied at /'+l.path+': PERMISSION_DENIED'),{code:'PERMISSION_DENIED'}));return}
  if(l.type==='value')l.cb(snap(l.path,e.val));else l.cb(snap(l.path+'/'+e.key,e.val))};
 const fail=r=>{if(r&&r.err)throw Object.assign(new Error(r.err.toLowerCase()+': '+r.err),{code:r.err});return r};
@@ -84,7 +89,7 @@ function pushKey(){let t=Date.now();const same=t===lastT;lastT=t;const c=[];for(
 const info=p=>p==='.info/connected'?true:p==='.info/serverTimeOffset'?0:undefined;
 function ref(p){p=norm(p);const r={key:parts(p).pop()||null,path:p,
  child:k=>ref(p+'/'+k),parent:()=>ref(parts(p).slice(0,-1).join('/')),toString:()=>'fake:/'+p,
- on(type,cb,cancel){if(info(p)!==undefined){setTimeout(()=>cb(snap(p,info(p))),0);return cb}const id=++lid;L.set(id,{path:p,type,cb,cancel});call({op:'on',id,path:p,type});return cb},
+ on(type,cb,cancel){if(info(p)!==undefined){if(p==='.info/connected')CONN.push(cb);setTimeout(()=>cb(snap(p,info(p))),0);return cb}const id=++lid;L.set(id,{path:p,type,cb,cancel});call({op:'on',id,path:p,type});return cb},
  off(type,cb){const ids=[];for(const[id,l]of L)if(l.path===p&&(!type||l.type===type)&&(!cb||l.cb===cb)){L.delete(id);ids.push(id)}if(ids.length)call({op:'off',ids})},
  once(type){if(info(p)!==undefined)return Promise.resolve(snap(p,info(p)));return call({op:'get',path:p}).then(fail).then(x=>snap(p,x.val))},
  set:v=>call({op:'set',path:p,v:clone(v)}).then(fail).then(()=>{}),
