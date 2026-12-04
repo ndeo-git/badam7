@@ -408,7 +408,7 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 
 Newest first. Add an entry after every change.
 
-- 2026-12-04: Phase A.14 (COMMIT): admin Day view (pick a date; every table active that day with created time, rounds, players, round times, match result, host changes; click for the timeline and current state); daily Activity bars open that day; the host writes a per-table event log `t/<code>/log`.
+- 2026-12-04: Phase A.14 (240be16): admin Day view (pick a date; every table active that day with created time, rounds, players, round times, match result, host changes; click for the timeline and current state); daily Activity bars open that day; the host writes a per-table event log `t/<code>/log`.
 - 2026-12-04: Phase A.14 (admin Day view, per-table event log) planned.
 - 2026-12-04: Phase A.13 (1b2507b): fixes the missing Deal button after the host switches apps: the creator gets the table back, the lobby waits 90 s before another player takes over, "Host: <name>" line and stand-in explanations; 😈 replaces 🔥. e2e `takeover`.
 - 2026-12-01: Phase A.12 (87c2021): AI seat changes mid-match ask the host (replace keeping the points / remove only / end match; add at the highest total / end match); no level changes on existing AIs; `aiseats` e2e scenario.
