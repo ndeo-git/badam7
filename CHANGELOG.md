@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-05: Unknown game id: a table whose game this page doesn't know shows "This table uses a newer game. Please reload to update." with a Reload button and writes nothing (no presence, lease, state or stats); a missing id is still Badam 7 (COMMIT). Behavior-neutral for every existing table. e2e `newergame`.
 - 2026-12-05: CLAUDE.md cleanup; roadmap and design goals (multi-game engine, efficiency) added (docs only) (50a2484): CLAUDE.md is a working guide; this file holds the history; per-phone rendering notes moved to ARCHITECTURE.md.
 - 2026-12-05: Modulepreload for faster first load (60fb457): index.html and admin.html list every module they load as `<link rel="modulepreload">` with the same `?v=`; `tests/lint.js` checks each list equals the page's import graph (`--fix-preloads` rewrites them). Behavior-neutral.
 - 2026-12-05: Game-module interface (behavior-neutral) (95a1164): `js/engine/game.js` interface; Badam 7 in `js/games/badam7/` (rules, AI, module, piles view); the engine and UI game-agnostic; the table's game id at `t/<code>/game` (missing = badam7). Replay, screenshots and ai-sim identical; ARCHITECTURE.md documents the interface with a trick-taking sketch.

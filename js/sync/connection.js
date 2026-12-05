@@ -51,7 +51,7 @@ import {
   sendAction,
 } from './table.js?v=A.15';
 import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.15';
-import { gameFor, DEFAULT_GAME_ID } from '../games/index.js?v=A.15';
+import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.15';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../engine/round.js').EngineEnv} EngineEnv */
@@ -69,6 +69,8 @@ export const screen = {
   showInvite: () => {},
   /** The table is closed or missing: clear the board and say why. @param {string} message */
   showClosed: message => {},
+  /** The table plays a game this page doesn't know (a newer page made it): ask for a reload. */
+  showNewerGame: () => {},
 };
 
 /** Filled in by main.js: the server timestamp placeholder for writes. @type {() => object} */
@@ -372,18 +374,50 @@ keepScreenAwake.started = false;
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Opens the table from the link: presence, the lease, the creator's ping, the state, and the lease check timer.
- * A table nobody has touched for 12 h counts as closed, except for its creator.
+ * Opens the table from the link. First the table's game: a game this page doesn't know (made by a newer page) stops
+ * here, with a request to reload; the page then never joins, takes the lease or writes anything. Otherwise it
+ * follows the table (followTable).
+ * @param {() => void} onUsable  Runs once the table is known to be playable (records the visit).
  */
-export function openTable() {
+export function openTable(onUsable) {
   const refs = tableRefs(session.db, session.tableCode);
-  session.tableRef = refs.table;
-  session.hostRef = refs.host;
-  session.actionsRef = refs.actions;
   session.gameState = newGameState({}, false, engineEnv.game);
   screen.render();
   screen.showInvite();
   screen.netStatus('Connecting…');
+  refs.table
+    .child('game')
+    .once('value')
+    .then(
+      /** @param {*} snapshot */ snapshot => {
+        const gameId = snapshot.val();
+        if (!isKnownGame(gameId)) {
+          session.gameState = null;
+          screen.netStatus('');
+          screen.showNewerGame();
+          return;
+        }
+        session.gameId = gameId || DEFAULT_GAME_ID;
+        onUsable();
+        followTable(refs);
+      },
+      () => {
+        // the game id couldn't be read: carry on as Badam 7, as before the interface
+        onUsable();
+        followTable(refs);
+      }
+    );
+}
+
+/**
+ * Follows a table this page can play: presence, the lease, the creator's ping, the state, and the lease check
+ * timer. A table nobody has touched for 12 h counts as closed, except for its creator.
+ * @param {{table: *, host: *, actions: *, state: *, online: *}} refs  From tableRefs().
+ */
+function followTable(refs) {
+  session.tableRef = refs.table;
+  session.hostRef = refs.host;
+  session.actionsRef = refs.actions;
   const created = () => storage.get('sl.host.' + session.tableCode) === '1';
   session.db.ref('.info/connected').on(
     'value',
@@ -424,12 +458,6 @@ export function openTable() {
         else status = 'The host stepped away — someone will take over in a few seconds…';
       }
       screen.netStatus(status);
-    }
-  );
-  session.tableRef.child('game').on(
-    'value',
-    /** @param {*} snapshot */ snapshot => {
-      session.gameId = gameFor(snapshot.val()).id || DEFAULT_GAME_ID;
     }
   );
   session.tableRef.child('own').on(

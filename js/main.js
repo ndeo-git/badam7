@@ -23,7 +23,14 @@ import {
 import { byId, toast } from './ui/dom.js?v=A.15';
 import { unlockAudioOnTap } from './ui/sound.js?v=A.15';
 import { tickUI } from './ui/board.js?v=A.15';
-import { render, renderHooks, showLanding, showInvite, showClosed } from './ui/render.js?v=A.15';
+import {
+  render,
+  renderHooks,
+  showLanding,
+  showInvite,
+  showClosed,
+  showNewerGame,
+} from './ui/render.js?v=A.15';
 import { wireControls } from './ui/controls.js?v=A.15';
 import { submitFeedback } from './ui/social.js?v=A.15';
 import { storage } from './storage.js?v=A.15';
@@ -39,6 +46,7 @@ screen.netStatus = text => {
 };
 screen.showInvite = showInvite;
 screen.showClosed = showClosed;
+screen.showNewerGame = showNewerGame;
 renderHooks.onRoundEnd = checkForNewVersion;
 
 // timers in the same order as before the split (same-moment timers run in the order they were started)
@@ -62,12 +70,16 @@ if (!firebase) {
     event.preventDefault();
     submitFeedback(connection.serverTimestamp);
   });
-  recordVisit(
-    { db: session.db, serverTimestamp: connection.serverTimestamp },
-    session.playerId,
-    storage,
-    new Date().toISOString().slice(0, 10)
-  );
-  if (!session.tableCode) showLanding();
-  else openTable();
+  // this phone's first-visit stats, once the page is usable (not at a table of a game this page can't run)
+  const recordThisVisit = () =>
+    recordVisit(
+      { db: session.db, serverTimestamp: connection.serverTimestamp },
+      session.playerId,
+      storage,
+      new Date().toISOString().slice(0, 10)
+    );
+  if (!session.tableCode) {
+    recordThisVisit();
+    showLanding();
+  } else openTable(recordThisVisit);
 }

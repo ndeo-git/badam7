@@ -259,6 +259,10 @@ export function handleAction(button, event) {
           encodeURIComponent(session.newVersion || VERSION)
       );
       break;
+    case 'update':
+      // a newer page is needed: the changing ?v= gets past GitHub Pages' cache; the table link stays the same
+      location.replace(location.pathname + '?t=' + session.tableCode + '&v=' + Date.now().toString(36));
+      break;
     case 'set':
       if (button.dataset.f === 'len') stopEditingLength();
       hostControl('set', {

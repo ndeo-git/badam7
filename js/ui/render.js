@@ -424,3 +424,14 @@ export function showClosed(message) {
   byId('mid').innerHTML =
     '<div class="panel"><p>Ask the host for a fresh link, or start your own table.</p><div class="btns"><button data-a="host">Start a new table</button></div></div>';
 }
+
+/**
+ * The table plays a game this page doesn't know (made by a newer page): nothing of the table shows and nothing can
+ * be sent; a reload fetches the newer page.
+ */
+export function showNewerGame() {
+  showClosed('This table uses a newer game. Please reload to update.');
+  byId('mid').innerHTML =
+    '<div class="panel"><p>This table uses a newer game. Please reload to update.</p><div class="btns"><button data-a="update">Reload</button></div></div>';
+  byId('emo').hidden = true;
+}

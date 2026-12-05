@@ -96,8 +96,17 @@ admin ──► model, sync/firebase, sync/table, sync/stats, ui/dom
 ## Game modules (multi-game)
 
 The engine runs any game that implements `GameModule` (`js/engine/game.js`). A table stores its game id at
-`t/<code>/game`, written once by the table's first host. Tables without it (every table before the interface)
-are Badam 7, and an unknown id falls back to Badam 7, so a page never breaks on a newer page's game.
+`t/<code>/game`, written once by the table's first host.
+
+- **No id:** the table is Badam 7. That covers every table from before the interface.
+- **An id this page doesn't know** (a game added by a newer page): the page is never played as another game.
+  - Opening the table reads the id before anything else.
+  - The page shows "This table uses a newer game. Please reload to update." with a Reload button, which reloads past
+    the cache.
+  - It never joins, takes the lease, announces presence or writes anything, not even its first-visit stats
+    (`tests/e2e.js newergame`).
+  - Pages from before the interface (A.14) don't read the id at all. They'd treat such a table as Badam 7, so a new
+    game should only ship once those pages are gone, or with a protocol bump.
 
 | Hook | What the game decides | Badam 7 |
 |---|---|---|
@@ -156,7 +165,7 @@ over/under carrying into the next round. As a module in `js/games/532/`:
 | `t/<code>/online/<pid>` | each phone | every phone | presence `{nick, v, ver, at}`, removed on disconnect |
 | `t/<code>/host` | lease transaction | every phone | the host lease `{k, at}` |
 | `t/<code>/own` | the creator, when not host | the host | "I'm back" ping (server time) |
-| `t/<code>/game` | the table's first host | every phone | the game id (missing = `badam7`) |
+| `t/<code>/game` | the table's first host | every phone, before anything else | the game id (missing = `badam7`; unknown = ask to reload) |
 | `t/<code>/log/<push>` | host | admin | event log (host, deal, round, match, reset) |
 | `stats/…`, `feedback/…` | players (add once) | admin only | anonymous stats, feedback |
 | `admin/…` | admin | admin | excluded devices, read marks |

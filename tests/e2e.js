@@ -1,7 +1,7 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
@@ -326,6 +326,23 @@ S.xss = async () => {
   const h = await open(fb, 'host:Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0', 'sl.host.xss2': '1' }, clock: T0, rm: true });
   await h.goto(ORIGIN + '/?t=' + c2); await advanceUntil(h, async () => !(await h.isHidden('#ask')), 150000, 'host prompt (others wait 90 s in the lobby)');
   await probe(h, 'host prompt, stand-in line'); ok(!a.errors.length && !h.errors.length, 'xss: no page errors', [...a.errors, ...h.errors]); await h.ctxClose();
+};
+// A table of a game this page doesn't know (made by a newer page): ask for a reload, never play it as Badam 7,
+// and write nothing at all (no presence, no lease, no state, no stats). Even the table's creator.
+S.newergame = async () => {
+  const fb = new FakeFB({}), code = 'newer1', before = screenState({ phase: 'lobby' });
+  fb.put(`t/${code}/state`, JSON.stringify(before)); fb.put(`t/${code}/game`, 'test-game');
+  const p = await open(fb, 'Creator', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }), firstWrite = fb.log.length;
+  await p.goto(ORIGIN + '/?t=' + code);
+  await until(async () => /This table uses a newer game\. Please reload to update\./.test(await txt(p, '#mid')), 10000, 'newer-game message');
+  ok((await p.locator('#mid [data-a=update]').count()) === 1 && !(await p.locator('#mid .seats, #mid [data-a=join], #mid [data-a=deal]').count()), 'only a Reload button, no table');
+  await sleep(7000); // longer than a lease check (5 s) and presence
+  const writes = fb.log.slice(firstWrite).filter(w => w.who === 'Creator');
+  ok(!writes.length, 'nothing written by the page', writes);
+  ok(!fb.get(`t/${code}/online`) && !fb.get(`t/${code}/host`) && fb.get(`t/${code}/state`) === JSON.stringify(before) && fb.get(`t/${code}/game`) === 'test-game', 'no presence, no lease, state and game id untouched');
+  await click(p, '#mid [data-a=update]'); await p.waitForURL(/[?&]t=newer1&v=/);
+  ok(true, 'Reload asks for a fresh page, same table link');
+  ok(!p.errors.length, 'no page errors (newer game)', p.errors); await p.ctxClose();
 };
 const txt = (p, sel) => p.textContent(sel).catch(() => '');
 S.match = async () => {
