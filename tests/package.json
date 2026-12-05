@@ -2,6 +2,16 @@
   "name": "satti-lavani-tests",
   "private": true,
   "description": "Local tests: rules (targaryen) and pages in Chrome against a fake Firebase",
-  "scripts": { "rules": "node rules.test.js", "e2e": "node e2e.js", "test": "node rules.test.js && node e2e.js" },
-  "devDependencies": { "playwright-core": "^1.49.0", "targaryen": "^3.1.0" }
+  "scripts": {
+    "rules": "node rules.test.js",
+    "e2e": "node e2e.js",
+    "test": "node rules.test.js && node e2e.js"
+  },
+  "devDependencies": {
+    "acorn": "^8.19.0",
+    "playwright-core": "^1.49.0",
+    "prettier": "^3.10.2",
+    "targaryen": "^3.1.0",
+    "typescript": "^5.9.3"
+  }
 }
