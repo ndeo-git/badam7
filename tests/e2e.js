@@ -36,7 +36,7 @@ async function open(fb, name, opt = {}) {
   if (opt.pid) await page.addInitScript(p => { try { localStorage.setItem('sl.pid', p) } catch (e) {} }, opt.pid);
   if (opt.ls) await page.addInitScript(o => { try { for (const k in o) localStorage.setItem(k, o[k]) } catch (e) {} }, opt.ls);
   await fb.attach(page, { name, user: opt.user });
-  page.ctxClose = () => ctx.close();
+  page.ctxClose = () => ctx.close(); page.fb = fb;
   return page;
 }
 const state = (fb, code) => { const v = fb.get(`t/${code}/state`); try { return JSON.parse(v) } catch (e) { return null } };
@@ -220,12 +220,17 @@ S.takeover = async () => {
 // A host who isn't seated runs a 3-round match between Easy, Hard and Normal AI players. The written states go to
 // tests/out/replay.json; tests/compare.js checks them against the A.14 baseline.
 const T0 = Date.UTC(2026, 11, 1, 10, 0, 0);
-async function advance(page, ms, step = 500) { for (let t = 0; t < ms; t += step) { await page.clock.runFor(step); await sleep(15); } }
-async function advanceUntil(page, fn, maxMs, name) { for (let t = 0; t < maxMs; t += 500) { if (await fn()) return; await page.clock.runFor(500); await sleep(15); } throw new Error('replay: never reached ' + name); }
+// Moving the frozen clock: after each step, wait (in real time) until the fake server has delivered everything, so
+// events land in the same clock step however busy the machine is. loaded(): the page's files and fonts are in before
+// the clock first moves (a page split into more files takes longer to load, which must not shift any game time).
+async function steady(page) { await sleep(10); if (page.fb) await page.fb.settle(); }
+async function loaded(page) { await page.waitForLoadState('load'); await page.evaluate(() => document.fonts.ready); await steady(page); }
+async function advance(page, ms, step = 500) { for (let t = 0; t < ms; t += step) { await page.clock.runFor(step); await steady(page); } }
+async function advanceUntil(page, fn, maxMs, name) { for (let t = 0; t < maxMs; t += 500) { if (await fn()) return; await page.clock.runFor(500); await steady(page); } throw new Error('replay: never reached ' + name); }
 S.replay = async () => {
   const fb = new FakeFB({}); fb.record(/^t\/[^/]+\/state$/);
   const h = await open(fb, 'host:Asha', { seed: 20261201, clock: T0, rm: true });
-  await h.goto(ORIGIN + '/'); await h.fill('#nick', 'Asha'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/);
+  await h.goto(ORIGIN + '/'); await loaded(h); await h.fill('#nick', 'Asha'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/); await loaded(h);
   const code = new URL(h.url()).searchParams.get('t');
   await advanceUntil(h, async () => (await h.locator('[data-a=setupok]').count()) > 0, 30000, 'setup screen');
   await click(h, '#mid [data-a=set][data-f=len][data-v="1"]'); await click(h, '#mid [data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=setupok]'); await advance(h, 2000);
@@ -260,7 +265,7 @@ S.shots = async () => {
   const fb = new FakeFB({}), code = 'shots1', put = st => fb.put(`t/${code}/state`, JSON.stringify(st));
   fb.put(`t/${code}/host`, phantom); put(screenState({}));
   const a = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, seed: 7, clock: T0, rm: true });
-  await a.goto(ORIGIN + '/?t=' + code); await advanceUntil(a, async () => (await a.locator('#mid .seats').count()) > 0, 20000, 'lobby');
+  await a.goto(ORIGIN + '/?t=' + code); await loaded(a); await advanceUntil(a, async () => (await a.locator('#mid .seats').count()) > 0, 20000, 'lobby');
   await shot(a, '01-lobby');
   put(playState({})); await advanceUntil(a, async () => (await a.locator('#hand .cd').count()) > 0, 20000, 'hand'); await shot(a, '04-turn-hints-on');
   put(playState({ set: { ...screenState({}).set, hints: false }, mv: 21 })); await advance(a, 1500); await shot(a, '05-turn-hints-off');
@@ -276,7 +281,7 @@ S.shots = async () => {
   ok(!a.errors.length, 'shots: no page errors', a.errors); await a.ctxClose();
   // a new table: setup screen and the ⚙ panel (this page is the host)
   const h = await open(fb, 'host:Mira', { seed: 11, clock: T0, rm: true, ls: { 'sl.bell': '0' } });
-  await h.goto(ORIGIN + '/'); await h.fill('#nick', 'Mira'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/);
+  await h.goto(ORIGIN + '/'); await loaded(h); await h.fill('#nick', 'Mira'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/); await loaded(h);
   await advanceUntil(h, async () => (await h.locator('[data-a=setupok]').count()) > 0, 30000, 'setup'); await shot(h, '02-setup');
   await click(h, '[data-a=setupok]'); await advance(h, 1000); await click(h, '#gear'); await advance(h, 500); await shot(h, '03-settings-panel');
   ok(!h.errors.length, 'shots: no host page errors', h.errors); await h.ctxClose();
@@ -287,7 +292,7 @@ S.shots = async () => {
       c: { e: 'round', r: 1, sd: false, ms: 600000, w: 'Kaka', n: ['Asha', 'Kaka', 'Aaji (AI)'], p: [13, 0, 20], t: [13, 0, 20], at: t0 + 11 * M }, d: { e: 'match', how: 'won', len: { t: 'rounds', v: 3 }, fr: 3, champ: 'Kaka', bot: false, tb: '', at: t0 + 40 * M } } });
   fb.put('stats/tables', { day1: { at: t0, v: 'A.14' } }); // the fake server stamps real time; keep only fixed dates
   const ad = await open(fb, 'admin', { user: { email: ADMIN }, clock: T0 + 6 * 3600e3, rm: true });
-  await ad.goto(ORIGIN + '/admin.html'); await advance(ad, 1000); await click(ad, '[data-a=in]'); await advanceUntil(ad, async () => (await ad.locator('#dayv').count()) > 0, 20000, 'admin');
+  await ad.goto(ORIGIN + '/admin.html'); await loaded(ad); await advance(ad, 1000); await click(ad, '[data-a=in]'); await advanceUntil(ad, async () => (await ad.locator('#dayv').count()) > 0, 20000, 'admin');
   await click(ad, '#dayv [data-c=day1]'); await advance(ad, 500); await ad.evaluate(() => document.getElementById('dayv').scrollIntoView()); await shot(ad, '09-admin-day');
   ok(!ad.errors.length, 'shots: no admin errors', ad.errors); await ad.ctxClose();
 };

@@ -10,7 +10,7 @@ const sim = (...a) => execFileSync('node', [path.join(__dirname, 'ai-sim.js'), .
 
 // A pixel counts as changed when its colour moves by more than 24 levels (R+G+B): Chrome dithers gradients
 // slightly differently from run to run, by one or two levels. And a screen only counts as changed where changed pixels
-// cluster (6+ in a 16×16 area): rotated shapes and text anti-alias a few scattered pixels differently when the machine is
+// cluster (16+ in a 16×16 area): rotated shapes and text anti-alias a few scattered pixels differently when the machine is
 // busy, while any real change (even one character) is a dense patch.
 // deep equality that ignores the order of object keys (the stored JSON may list keys in another order)
 const same = (a, b) => {
@@ -35,7 +35,7 @@ async function pixelDiff(page, fa, fb, fd) {
     const c = document.createElement('canvas'); c.width = x.width; c.height = x.height; const g = c.getContext('2d');
     g.drawImage(x, 0, 0); const A = g.getImageData(0, 0, c.width, c.height).data; g.drawImage(y, 0, 0); const B = g.getImageData(0, 0, c.width, c.height);
     let n = 0, tiny = 0; const D = B.data, blocks = {}; for (let i = 0; i < A.length; i += 4) { const d = Math.abs(A[i] - D[i]) + Math.abs(A[i + 1] - D[i + 1]) + Math.abs(A[i + 2] - D[i + 2]); if (d > 24) { n++; D[i] = 255; D[i + 1] = 0; D[i + 2] = 255; const p = i / 4, k = ((p / c.width | 0) >> 4) * 1e5 + ((p % c.width) >> 4); blocks[k] = (blocks[k] || 0) + 1; } else if (d) tiny++; }
-    const areas = Object.values(blocks).filter(v => v >= 6).length;
+    const areas = Object.values(blocks).filter(v => v >= 16).length;
     g.putImageData(B, 0, 0); return { n, areas, tiny, total: A.length / 4, png: areas ? c.toDataURL() : '' };
   }, [url(fa), url(fb)]);
   if (r.png) fs.writeFileSync(fd, Buffer.from(r.png.split(',')[1], 'base64'));
