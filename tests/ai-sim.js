@@ -5,9 +5,9 @@
 //      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another; OBJ=pts to tune for points)
 // Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8'); // the page's script (Phase A.15 step b1)
 const block = html.slice(html.indexOf('/* ---- AI (Phase A.7)'), html.indexOf('/* ---- end AI ---- */'));
-if (!block.includes('const AI=')) throw new Error('AI block not found in index.html');
+if (!block.includes('const AI=')) throw new Error('AI block not found in js/app.js');
 const { AI, AIL } = new Function(block + ';return{AI,AIL}')();
 
 // seeded random numbers, so every run with the same seed plays the same deals
