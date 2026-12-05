@@ -1,0 +1,1060 @@
+// @ts-check
+/**
+ * admin.js — the admin page (admin.html): stats, the Day view, active tables, the feedback inbox and upkeep.
+ *
+ * Only Nikhil's Google account can read stats/, feedback/, admin/ and the whole of t/: the database rules enforce
+ * it, not this page. It loads everything once; Refresh (or coming back to the tab after a minute) loads again.
+ * The game's state and event log are read through the same mapping as the game (model/schema.js), so admin
+ * never keeps its own copy of the stored keys.
+ *
+ * Depends on: the Firebase compat global (app, auth, database), model/*, sync/firebase.js, sync/table.js,
+ * sync/stats.js, ui/dom.js. Never put here: game rules.
+ */
+
+import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.15';
+import { parseStoredState } from '../sync/table.js?v=A.15';
+import { PLAYER_ID_PATTERN } from '../sync/stats.js?v=A.15';
+import { fromStored, LOG_ENTRY } from '../model/schema.js?v=A.15';
+import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.15';
+import { escapeHtml as esc } from '../ui/dom.js?v=A.15';
+
+/** @typedef {import('../model/schema.js').GameState} GameState */
+
+const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+const DAY = 864e5;
+/** Tables idle this long, with nobody online, are offered for clean-up. */
+const IDLE_MS = 30 * DAY;
+/** Coming back to the tab after this long reloads the data. */
+const RELOAD_AFTER_MS = 6e4;
+/** Earliest plausible timestamp in a backfilled table (before the game existed = junk). */
+const EARLIEST_TIME = 1.6e12;
+
+/** @type {*} */
+let firebase = null;
+/** @type {*} */
+let auth = null;
+/** @type {*} */
+let db = null;
+let serverOffset = 0;
+/** Everything loaded: stats, feedback, admin marks, tables. @type {*} */
+let data = null;
+/** Activity charts: the last 30 days or 12 weeks. */
+let period = 'day';
+let loading = false;
+/** The Day view's date (YYYY-MM-DD) and the table opened in it. */
+let selectedDay = '';
+let openTable = '';
+
+const now = () => Date.now() + serverOffset;
+const showMain = (/** @type {string} */ html) => {
+  $('main').innerHTML = html;
+};
+const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+
+// ---------------------------------------------------------------------------------------------------------------
+// Dates and numbers, in this device's time zone
+// ---------------------------------------------------------------------------------------------------------------
+
+/** @param {number} time @returns {string} YYYY-MM-DD in local time. */
+const dayKey = time => {
+  const date = new Date(time);
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+};
+/** @param {number} time @returns {number} Monday 00:00 of that week. */
+const weekStart = time => {
+  const date = new Date(time);
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return date.getTime();
+};
+/** @param {number} time */
+const formatDate = time => new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+/** @param {number} time */
+const formatTime = time =>
+  new Date(time).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+/** @param {number} time */
+const formatClock = time =>
+  new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+/** @param {number} ms */
+const ago = ms =>
+  ms < 6e4
+    ? 'just now'
+    : ms < 36e5
+      ? Math.round(ms / 6e4) + ' min ago'
+      : ms < DAY
+        ? Math.round(ms / 36e5) + ' h ago'
+        : Math.round(ms / DAY) + ' days ago';
+/** @param {number} ms */
+const duration = ms =>
+  !isFinite(ms)
+    ? '—'
+    : ms < 6e4
+      ? Math.round(ms / 1e3) + ' s'
+      : Math.floor(ms / 6e4) + ' min ' + pad(Math.round((ms % 6e4) / 1e3)) + ' s';
+/** A finite number, or null (the data may hold anything). @param {*} value @returns {number|null} */
+const num = value => (typeof value === 'number' && isFinite(value) ? value : null);
+/** @param {number[]} values */
+const average = values => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN);
+/** @param {number} value */
+const oneDecimal = value => (isFinite(value) ? (Math.round(value * 10) / 10).toString() : '—');
+/** A Firebase list may come back as an object keyed 0, 1, 2 … @param {*} value @returns {*[]} */
+const asList = value =>
+  Array.isArray(value)
+    ? value
+    : value && typeof value === 'object'
+      ? Object.keys(value)
+          .sort((a, b) => +a - +b)
+          .map(key => value[key])
+      : [];
+/** A table's state, in readable form, or null. @param {*} value @returns {GameState|null} */
+const readState = value => {
+  const stored = parseStoredState(value);
+  return stored ? fromStored(stored) : null;
+};
+/** @param {*} length */
+const lengthWords = length =>
+  !length || typeof length !== 'object' || length.type === 'open'
+    ? 'Open-ended'
+    : length.type === 'rounds'
+      ? num(length.value) + ' round' + (length.value === 1 ? '' : 's')
+      : 'Limit ' + num(length.value);
+
+const myPlayerId = (() => {
+  try {
+    return localStorage.getItem('sl.pid');
+  } catch (error) {
+    return null;
+  }
+})();
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sign in
+// ---------------------------------------------------------------------------------------------------------------
+
+/** @param {string} [error] */
+function signInView(error) {
+  $('who').textContent = '';
+  $('out').hidden = $('refresh').hidden = true;
+  showMain(
+    `<div class="panel"><h2>Sign in</h2><p>This page shows the game's stats and feedback. Only the game's owner can read them.</p><button type="button" data-a="in">Sign in with Google</button>${error ? `<p class="msg">${esc(error)}</p>` : ''}</div>`
+  );
+}
+
+/** Google sign-in in a popup, or a redirect where popups are blocked. */
+function signIn() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  auth.signInWithPopup(provider).catch(
+    /** @param {*} error */ error => {
+      if (
+        error.code === 'auth/popup-blocked' ||
+        error.code === 'auth/operation-not-supported-in-this-environment'
+      )
+        auth.signInWithRedirect(provider);
+      else if (error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
+        signInView(
+          error.code === 'auth/unauthorized-domain'
+            ? 'This web address is not in Firebase → Authentication → Settings → Authorized domains yet.'
+            : 'Sign-in failed: ' + (error.message || error.code)
+        );
+      }
+    }
+  );
+}
+
+/** @param {{email?: string}} user */
+function deniedView(user) {
+  showMain(
+    `<div class="panel"><h2>Not allowed</h2><p>You're signed in as <b>${esc(user.email || '(no email)')}</b>, but the database rules don't let this account read the stats.</p><p class="note">If this is the owner's account, check that the rules in the Firebase console have this exact email in place of ADMIN_EMAIL, and that they were published.</p><button type="button" data-a="out">Sign out</button></div>`
+  );
+}
+
+/** Loads everything once. */
+async function load() {
+  if (loading) return;
+  loading = true;
+  /** @type {HTMLButtonElement} */ ($('refresh')).disabled = true;
+  try {
+    const get = (/** @type {string} */ path) =>
+      db
+        .ref(path)
+        .once('value')
+        .then((/** @type {*} */ snapshot) => snapshot.val());
+    const [stats, feedback, admin, tables] = await Promise.all([
+      get('stats'),
+      get('feedback'),
+      get('admin'),
+      get('t'),
+    ]);
+    data = {
+      stats: stats || {},
+      feedback: feedback || {},
+      admin: admin || {},
+      tables: tables || {},
+      at: now(),
+    };
+    draw();
+  } catch (error) {
+    const message = /** @type {*} */ (error);
+    if (/permission/i.test((message && (message.code || message.message)) || ''))
+      deniedView(auth.currentUser || {});
+    else
+      showMain(
+        `<div class="panel"><p class="msg">Couldn't load: ${esc(message.message || message)}</p><button type="button" data-a="refresh">Try again</button></div>`
+      );
+  } finally {
+    loading = false;
+    /** @type {HTMLButtonElement} */ ($('refresh')).disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The numbers
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Tables, rounds and player sightings from the stats (and the backfill), with this admin's excluded devices left
+ * out of player counts.
+ */
+function model() {
+  const stats = data.stats;
+  const excluded = (data.admin && data.admin.me) || {};
+  const time = now();
+  /** @type {*[]} */
+  const tables = [];
+  /** @type {*[]} */
+  const rounds = [];
+  /** Every time a player was seen. @type {{pid: string, t: number}[]} */
+  const sightings = [];
+  const live = stats.tables || {};
+  const backfilled = (stats.bf && stats.bf.tables) || {};
+  for (const [code, entry] of Object.entries(live))
+    if (entry && num(entry.at)) tables.push({ code, at: entry.at, bf: false });
+  for (const [code, entry] of Object.entries(backfilled)) {
+    if (!entry || !num(entry.at) || live[code]) continue;
+    tables.push({
+      code,
+      at: entry.at,
+      last: num(entry.last) || entry.at,
+      bf: true,
+      rounds: num(entry.rounds) || 0,
+      n: (num(entry.humans) || 0) + (num(entry.ai) || 0),
+      humans: num(entry.humans) || 0,
+      ai: num(entry.ai) || 0,
+    });
+  }
+  for (const [id, round] of Object.entries(stats.rounds || {})) {
+    const dealt = round && round.dealt;
+    const done = round && round.done;
+    if (!dealt || !num(dealt.at)) continue;
+    rounds.push({
+      id,
+      at: dealt.at,
+      code: dealt.code,
+      n: dealt.n,
+      humans: dealt.humans,
+      ai: dealt.ai,
+      done: done && num(done.at) ? done : null,
+    });
+  }
+  for (const [pid, entry] of Object.entries(stats.players || {}))
+    if (entry && num(entry.at) && !excluded[pid]) sightings.push({ pid, t: entry.at });
+  for (const day of Object.values(stats.visits || {}))
+    for (const [pid, at] of Object.entries(day || {}))
+      if (num(at) && !excluded[pid]) sightings.push({ pid, t: at });
+  for (const entry of Object.values(backfilled)) {
+    // Firebase may return the list as an object
+    for (const pid of Object.values((entry && typeof entry.pids === 'object' && entry.pids) || {})) {
+      if (excluded[pid] || !PLAYER_ID_PATTERN.test(pid)) continue;
+      sightings.push({ pid, t: entry.at });
+      if (num(entry.last)) sightings.push({ pid, t: entry.last });
+    }
+  }
+  /** @type {Object<string, number>} */
+  const firstSeen = {};
+  /** @type {Object<string, Set<string>>} */
+  const daysSeen = {};
+  for (const sighting of sightings) {
+    firstSeen[sighting.pid] = Math.min(firstSeen[sighting.pid] ?? Infinity, sighting.t);
+    (daysSeen[sighting.pid] = daysSeen[sighting.pid] || new Set()).add(dayKey(sighting.t));
+  }
+  // players per table: the most seen in any round there
+  /** @type {Object<string, number>} */
+  const perTable = {};
+  for (const round of rounds)
+    if (round.code) perTable[round.code] = Math.max(perTable[round.code] || 0, round.n || 0);
+  for (const table of tables)
+    if (table.bf && table.n) perTable[table.code] = Math.max(perTable[table.code] || 0, table.n);
+  const perTableValues = Object.values(perTable).filter(Boolean);
+  /** @type {Object<string, number>} */
+  const humansAt = {};
+  /** @type {Object<string, number>} */
+  const aiAt = {};
+  for (const round of rounds) {
+    if (round.code && round.n === perTable[round.code]) {
+      humansAt[round.code] = round.humans;
+      aiAt[round.code] = round.ai;
+    }
+  }
+  for (const table of tables) {
+    if (table.bf && table.n === perTable[table.code] && humansAt[table.code] == null) {
+      humansAt[table.code] = table.humans;
+      aiAt[table.code] = table.ai;
+    }
+  }
+  const done = rounds.filter(round => round.done);
+  const durations = done
+    .map(round => round.done.ms)
+    .filter(ms => num(ms) != null)
+    .sort((a, b) => a - b);
+  const abandoned = rounds.filter(round => !round.done && time - round.at > 6 * 36e5).length;
+  const backfilledRounds = tables.filter(table => table.bf).reduce((sum, table) => sum + table.rounds, 0);
+  return {
+    tables,
+    rounds,
+    ev: sightings,
+    first: firstSeen,
+    days: daysSeen,
+    perV: perTableValues,
+    hum: Object.values(humansAt),
+    ai: Object.values(aiAt),
+    done,
+    ms: durations,
+    abandoned,
+    bfRounds: backfilledRounds,
+    ex: excluded,
+  };
+}
+
+/** Day or week buckets for the charts, oldest first. */
+function buckets() {
+  const time = now();
+  const out = [];
+  if (period === 'day') {
+    const today = new Date(time);
+    today.setHours(0, 0, 0, 0);
+    for (let back = 29; back >= 0; back--) {
+      const start = new Date(today);
+      start.setDate(today.getDate() - back);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 1);
+      out.push({
+        s: start.getTime(),
+        e: end.getTime(),
+        l: back % 7 === 0 ? formatDate(start.getTime()) : '',
+      });
+    }
+  } else {
+    const week = weekStart(time);
+    for (let back = 11; back >= 0; back--) {
+      const start = new Date(week);
+      start.setDate(start.getDate() - 7 * back);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 7);
+      out.push({ s: start.getTime(), e: end.getTime(), l: back % 2 ? '' : formatDate(start.getTime()) });
+    }
+  }
+  return out;
+}
+/** @param {{s: number, e: number}} bucket @param {number} time */
+const inBucket = (bucket, time) => time >= bucket.s && time < bucket.e;
+
+/**
+ * Stacked bars. In the day view each day's bar opens that day in the Day view.
+ * @param {string} title
+ * @param {string[]} labels
+ * @param {{name: string, cls?: string, color?: string, vals: number[]}[]} series
+ * @param {string[]} tips
+ * @param {number[]|null} [days]
+ */
+function chart(title, labels, series, tips, days) {
+  const totals = labels.map((_, index) => series.reduce((sum, item) => sum + item.vals[index], 0));
+  const highest = Math.max(1, ...totals);
+  const legend =
+    series.length > 1
+      ? `<div class="legend">${series.map(item => `<span><i class="${item.cls || ''}" style="${item.color ? 'background:' + item.color : ''}"></i>${esc(item.name)}</span>`).join('')}</div>`
+      : '';
+  const columns = labels
+    .map((_, index) => {
+      const tip = esc(tips[index] + ': ' + series.map(item => item.name + ' ' + item.vals[index]).join(', '));
+      const clickable = days
+        ? ` class="dayb" data-a="day" data-d="${days[index]}" role="button" tabindex="0" aria-label="${esc('Open ' + tips[index] + ' in the Day view')}"`
+        : '';
+      const total = totals[index]
+        ? `<em style="bottom:calc(${(totals[index] / highest) * 100}% + 3px)">${totals[index]}</em>`
+        : '';
+      const bars = series
+        .slice()
+        .reverse()
+        .map(item =>
+          item.vals[index]
+            ? `<i class="${item.cls || ''}" style="height:${(item.vals[index] / highest) * 100}%;${item.color ? 'background:' + item.color : ''}"></i>`
+            : ''
+        )
+        .join('');
+      return `<div title="${tip}"${clickable}>${total}${bars}</div>`;
+    })
+    .join('');
+  const sum = series.map(item => item.name + ': ' + item.vals.reduce((a, b) => a + b, 0)).join(', ');
+  return `<p class="ctitle">${esc(title)}</p>${legend}<div class="chart" role="img" aria-label="${esc(title + ' — total ' + sum)}">${columns}</div><div class="xl" aria-hidden="true">${labels.map(label => `<span>${esc(label)}</span>`).join('')}</div>`;
+}
+
+/** @param {ReturnType<typeof model>} m */
+function activity(m) {
+  const list = buckets();
+  const labels = list.map(bucket => bucket.l);
+  const tips = list.map(bucket =>
+    period === 'day' ? formatDate(bucket.s) : 'Week of ' + formatDate(bucket.s)
+  );
+  const days = period === 'day' ? list.map(bucket => bucket.s) : null;
+  const tablesLive = list.map(
+    bucket => m.tables.filter(table => !table.bf && inBucket(bucket, table.at)).length
+  );
+  const tablesBackfilled = list.map(
+    bucket => m.tables.filter(table => table.bf && inBucket(bucket, table.at)).length
+  );
+  const roundsLive = list.map(bucket => m.rounds.filter(round => inBucket(bucket, round.at)).length);
+  const roundsBackfilled = list.map(bucket =>
+    m.tables
+      .filter(table => table.bf && inBucket(bucket, table.last))
+      .reduce((sum, table) => sum + table.rounds, 0)
+  );
+  /** @type {number[]} */
+  const newPlayers = [];
+  /** @type {number[]} */
+  const returning = [];
+  for (const bucket of list) {
+    const seen = new Set(m.ev.filter(sighting => inBucket(bucket, sighting.t)).map(sighting => sighting.pid));
+    let count = 0;
+    for (const pid of seen) if (m.first[pid] >= bucket.s) count++;
+    newPlayers.push(count);
+    returning.push(seen.size - count);
+  }
+  const hasBackfill = tablesBackfilled.some(Boolean) || roundsBackfilled.some(Boolean);
+  return `<section class="panel"><div class="hd"><h2>Activity</h2><div role="group" aria-label="Period"><button type="button" class="alt sm" data-a="view" data-v="day" aria-pressed="${period === 'day'}">Last 30 days</button> <button type="button" class="alt sm" data-a="view" data-v="week" aria-pressed="${period === 'week'}">Last 12 weeks</button></div></div>
+ ${chart('Tables created', labels, [{ name: 'Recorded', color: 'var(--c1)', vals: tablesLive }, ...(hasBackfill ? [{ name: 'From backfill (estimated date)', cls: 'bfp', vals: tablesBackfilled }] : [])], tips, days)}
+ ${chart('Rounds dealt', labels, [{ name: 'Recorded', color: 'var(--c1)', vals: roundsLive }, ...(hasBackfill ? [{ name: 'From backfill (dated by the table’s last activity)', cls: 'bfp', vals: roundsBackfilled }] : [])], tips, days)}
+ ${chart(
+   'Players',
+   labels,
+   [
+     { name: 'New', color: 'var(--c2)', vals: newPlayers },
+     { name: 'Returning', color: 'var(--c3)', vals: returning },
+   ],
+   tips,
+   days
+ )}
+ <p class="note">Times are in this device's time zone. Hover or long-press a bar for the exact numbers${period === 'day' ? '; click a day to open it in the Day view' : ''}.</p></section>`;
+}
+
+/** @param {ReturnType<typeof model>} m */
+function hours(m) {
+  const perHour = Array(24).fill(0);
+  for (const round of m.rounds) perHour[new Date(round.at).getHours()]++;
+  const labels = perHour.map((_, hour) => (hour % 3 ? '' : (hour % 12 || 12) + (hour < 12 ? 'a' : 'p')));
+  const body = m.rounds.length
+    ? chart(
+        'Rounds started, by hour of the day',
+        labels,
+        [{ name: 'Rounds', color: 'var(--c2)', vals: perHour }],
+        perHour.map((_, hour) => `${hour % 12 || 12}${hour < 12 ? ' am' : ' pm'}`)
+      )
+    : '<p class="empty">No recorded rounds yet. Backfilled rounds have no time of day.</p>';
+  return `<section class="panel"><h2>Busiest hours</h2>${body}</section>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Day view (A.14): every table active on one day
+// ---------------------------------------------------------------------------------------------------------------
+
+/** @param {string} key */
+const dayRange = key => {
+  const [year, month, day] = key.split('-').map(Number);
+  return { s: new Date(year, month - 1, day).getTime(), e: new Date(year, month - 1, day + 1).getTime() };
+};
+/** @param {string} key @param {number} days */
+const shiftDay = (key, days) => {
+  const [year, month, day] = key.split('-').map(Number);
+  return dayKey(new Date(year, month - 1, day + days).getTime());
+};
+
+/**
+ * The tables active on a day: created, a round dealt or finished, an event logged, or the state saved (or chat).
+ * @param {string} key
+ */
+function dayData(key) {
+  const { s, e } = dayRange(key);
+  const inDay = (/** @type {*} */ time) => num(time) != null && time >= s && time < e;
+  const stats = data.stats;
+  /** @type {Object<string, *>} */
+  const found = {};
+  const get = (/** @type {string} */ code) => (found[code] = found[code] || { c: code, rounds: [] });
+  for (const [code, entry] of Object.entries(stats.tables || {})) if (entry && inDay(entry.at)) get(code);
+  for (const round of Object.values(stats.rounds || {})) {
+    const dealt = round && round.dealt;
+    const done = round && round.done;
+    if (!dealt || typeof dealt.code !== 'string') continue;
+    if (inDay(dealt.at) || (done && inDay(done.at)))
+      get(dealt.code).rounds.push({ d: dealt, f: done && num(done.at) ? done : null });
+  }
+  for (const [code, table] of Object.entries(data.tables)) {
+    if (!table || typeof table !== 'object') continue;
+    const state = readState(table.state);
+    const logged = Object.values(table.log || {}).some(entry => entry && inDay(entry.at));
+    if (
+      logged ||
+      (state && (inDay(state.updatedAt) || asList(state.chat).some(message => message && inDay(message.at))))
+    )
+      get(code);
+  }
+  const backfilled = (stats.bf && stats.bf.tables) || {};
+  return Object.values(found)
+    .map(table => {
+      const stored = data.tables[table.c] || {};
+      const log = Object.values((stored && stored.log) || {})
+        .map(entry => fromStored(entry, LOG_ENTRY))
+        .filter(entry => entry && num(entry.at) != null && typeof entry.kind === 'string')
+        .sort((a, b) => a.at - b.at);
+      table.state = readState(stored.state);
+      table.all = log;
+      table.log = log.filter(entry => inDay(entry.at));
+      table.inDay = inDay;
+      table.created = num((stats.tables || {})[table.c] && stats.tables[table.c].at) ?? null;
+      table.createdEstimate =
+        table.created == null && backfilled[table.c] && num(backfilled[table.c].at) != null
+          ? backfilled[table.c].at
+          : null;
+      const times = [
+        ...table.log.map((/** @type {*} */ entry) => entry.at),
+        ...table.rounds.map((/** @type {*} */ round) => round.d.at),
+      ].filter(time => num(time) != null);
+      table.firstAt =
+        table.created ??
+        (times.length ? Math.min(...times) : (table.state && num(table.state.updatedAt)) || e);
+      return table;
+    })
+    .sort((a, b) => a.firstAt - b.firstAt);
+}
+
+/** Host changes that day; a reclaim by the same host (a reload) and starting the table don't count. @param {*} table */
+function hostChanges(table) {
+  let previous = null;
+  let changes = 0;
+  const hostEntries = table.all.filter((/** @type {*} */ entry) => entry.kind === 'host');
+  for (const entry of hostEntries) {
+    if (table.inDay(entry.at) && previous !== null && entry.name !== previous && entry.reason !== 'new')
+      changes++;
+    previous = entry.name;
+  }
+  return hostEntries.length ? changes : null;
+}
+
+/** One row of the Day view. @param {*} table */
+function dayRow(table) {
+  const deals = table.log.filter((/** @type {*} */ entry) => entry.kind === 'deal');
+  const finishes = table.log.filter((/** @type {*} */ entry) => entry.kind === 'round');
+  const statsDealt = table.rounds.filter((/** @type {*} */ round) => table.inDay(round.d.at));
+  const statsDone = table.rounds.filter((/** @type {*} */ round) => round.f && table.inDay(round.f.at));
+  const dealt = Math.max(deals.length, statsDealt.length);
+  const finished = Math.max(finishes.length, statsDone.length);
+  const lastDeal = deals[deals.length - 1];
+  const lastStatsDeal = statsDealt
+    .slice()
+    .sort((/** @type {*} */ a, /** @type {*} */ b) => b.d.at - a.d.at)[0];
+  const seats = table.state ? table.state.seats : [];
+  const players = lastDeal
+    ? { n: asList(lastDeal.seatNames).length, ai: num(lastDeal.aiCount) || 0 }
+    : lastStatsDeal
+      ? { n: num(lastStatsDeal.d.n) || 0, ai: num(lastStatsDeal.d.ai) || 0 }
+      : { n: seats.length, ai: seats.filter((/** @type {*} */ seat) => seat.isAI).length };
+  const durations = (
+    finishes.length
+      ? finishes.map((/** @type {*} */ entry) => entry.durationMs)
+      : statsDone.map((/** @type {*} */ round) => round.f.ms)
+  ).filter((/** @type {*} */ ms) => num(ms) != null && ms > 0);
+  const matches = table.log.filter((/** @type {*} */ entry) => entry.kind === 'match');
+  const lastMatch = matches[matches.length - 1];
+  const state = table.state;
+  const length = state && state.settings && state.settings.length;
+  let match = state ? 'Open-ended' : '—';
+  if (lastMatch)
+    match = `${lengthWords(lastMatch.length)} · ${lastMatch.how === 'won' ? esc(lastMatch.champion || '?') + ' won' : 'ended early'}${matches.length > 1 ? ` <span class="note">+${matches.length - 1} more</span>` : ''}`;
+  else if (state && length && length.type && length.type !== 'open' && state.round > 0)
+    match = `${lengthWords(length)} · in progress`;
+  const changes = hostChanges(table);
+  const base = location.href.replace(/admin\.html.*$/, '');
+  const open = openTable === table.c;
+  const created =
+    table.created != null
+      ? table.inDay(table.created)
+        ? formatClock(table.created)
+        : formatTime(table.created)
+      : table.createdEstimate != null
+        ? '≈ ' + formatDate(table.createdEstimate)
+        : '—';
+  return `<tr class="${open ? 'open' : ''}"><td data-l="Table"><button type="button" class="alt sm" data-a="topen" data-c="${esc(table.c)}" aria-expanded="${open}">${esc(table.c)} ${open ? '▴' : '▾'}</button> <a class="note" href="${esc(base + '?t=' + encodeURIComponent(table.c))}" target="_blank" rel="noopener" title="Open the table (you’ll show as online there)">↗</a></td>
+ <td data-l="Created">${created}</td><td class="n" data-l="Rounds dealt / finished">${dealt} / ${finished}</td><td data-l="Players">${players.n ? `${players.n} <span class="note">(${players.n - players.ai} people${players.ai ? ` + ${players.ai} AI` : ''})</span>` : '—'}</td>
+ <td data-l="Round time">${durations.length ? `${duration(average(durations))}${durations.length > 1 ? ` <span class="note">avg of ${durations.length}</span>` : ''}` : '—'}</td><td data-l="Match">${match}</td><td class="n" data-l="Host changes">${changes == null ? '<span class="note">not recorded</span>' : changes}</td></tr>`;
+}
+
+/** Why the host changed. */
+const HOST_REASON = {
+  new: 'started the table',
+  standin: 'took over (the creator’s phone went quiet)',
+  back: 'got the table back',
+  claim: 'took over',
+};
+
+/** One event of the timeline. @param {*} entry @param {string|null} previousHost */
+function eventText(entry, previousHost) {
+  if (entry.kind === 'host') {
+    const why =
+      entry.reason === 'claim' && previousHost === entry.name
+        ? 'reconnected'
+        : HOST_REASON[/** @type {'new'} */ (entry.reason)] || 'took over';
+    return `Host: <b>${esc(entry.name)}</b> — ${why}`;
+  }
+  if (entry.kind === 'deal') {
+    const names = asList(entry.seatNames);
+    return `Round ${num(entry.round)} dealt${entry.suddenDeath ? ' (sudden death)' : ''} — ${names.length} players: ${esc(names.join(', '))}`;
+  }
+  if (entry.kind === 'round') {
+    const totals = asList(entry.totals);
+    const points = asList(entry.points);
+    const rows = asList(entry.names)
+      .map((name, index) => ({ name: String(name), points: num(points[index]), total: num(totals[index]) }))
+      .sort((a, b) => (a.points ?? 0) - (b.points ?? 0));
+    const list = rows
+      .map(
+        row =>
+          `${esc(row.name)} +${row.points ?? '?'}${row.total != null && !entry.suddenDeath ? ` (${row.total})` : ''}`
+      )
+      .join(' · ');
+    return `Round ${num(entry.round)} finished${num(entry.durationMs) ? ' in ' + duration(entry.durationMs) : ''} — <b>${esc(entry.winner)}</b> went out first${entry.suddenDeath ? ' (sudden death)' : ''}<br><span class="note">${list}</span>`;
+  }
+  if (entry.kind === 'match') {
+    const result =
+      entry.how === 'won'
+        ? `<b>${esc(entry.champion)}</b> is the champion` + (entry.tieBreak === 'sd' ? ' (sudden death)' : '')
+        : 'ended early, no champion';
+    return `Match over: ${lengthWords(entry.length)} · ${result} · ${num(entry.finishedRounds)} rounds`;
+  }
+  if (entry.kind === 'reset') return 'New game — scores cleared';
+  return esc(entry.kind);
+}
+
+/** The opened table: that day's timeline and the current state, read-only. @param {*} table */
+function dayDetail(table) {
+  /** @type {{at: number, h: string}[]} */
+  const events = [];
+  const fromStatsOnly = !table.log.some(
+    (/** @type {*} */ entry) => entry.kind === 'deal' || entry.kind === 'round'
+  );
+  if (table.created != null && table.inDay(table.created))
+    events.push({ at: table.created, h: 'Table created' });
+  let previousHost = null;
+  for (const entry of table.all) {
+    if (table.inDay(entry.at)) events.push({ at: entry.at, h: eventText(entry, previousHost) });
+    if (entry.kind === 'host') previousHost = entry.name;
+  }
+  if (fromStatsOnly) {
+    for (const round of table.rounds) {
+      if (table.inDay(round.d.at))
+        events.push({
+          at: round.d.at,
+          h: `Round ${num(round.d.round)} dealt — ${num(round.d.n)} players (${num(round.d.humans)} people${round.d.ai ? ` + ${num(round.d.ai)} AI` : ''})`,
+        });
+      if (round.f && table.inDay(round.f.at)) {
+        events.push({
+          at: round.f.at,
+          h: `Round ${num(round.d.round)} finished in ${duration(round.f.ms)} — ${round.f.aiWon ? 'an AI' : 'a person'} went out first <span class="note">(no names: hosted by an older page)</span>`,
+        });
+      }
+    }
+  }
+  events.sort((a, b) => a.at - b.at);
+  const state = table.state;
+  const settings = (state && state.settings) || {};
+  const seats = state ? state.seats : [];
+  let now0 = '<p class="empty">The table’s state is gone (cleaned up).</p>';
+  if (state) {
+    const where =
+      state.phase === 'play'
+        ? 'playing round ' + num(state.round)
+        : state.phase === 'over'
+          ? 'round ' + num(state.round) + ' finished'
+          : 'in the lobby';
+    const seatRows = seats
+      .map(
+        (/** @type {*} */ seat, /** @type {number} */ index) =>
+          `<tr><td>${esc(seat.name)}${seat.isAI ? ` <span class="tag">AI${AI_LEVEL_NAMES[/** @type {'easy'} */ (seat.aiLevel)] ? ' · ' + AI_LEVEL_NAMES[/** @type {'easy'} */ (seat.aiLevel)] : ''}</span>` : ''}</td><td class="n">${num((state.scores || [])[index]) ?? 0}</td><td class="n">${seat.record && num(seat.record.roundsWon) != null ? seat.record.roundsWon : '—'}</td></tr>`
+      )
+      .join('');
+    now0 =
+      `<p><b>Now:</b> ${where}${state.hostName ? ` · host <b>${esc(state.hostName)}</b>` : ''}${state.creatorName ? ` · started by <b>${esc(state.creatorName)}</b>` : ''}${num(state.updatedAt) ? ` · last update ${esc(formatTime(/** @type {number} */ (state.updatedAt)))}` : ''}</p>
+  <p class="note">⚙ Hints ${settings.hints === false ? 'off' : 'on'}${settings.playersCanChangeHints ? ' (players can change)' : ''} · ${settings.turnTimerSeconds === 0 ? 'no timer' : (num(settings.turnTimerSeconds) || 30) + ' s timer'} · AI think ${num(settings.aiThinkSeconds) || 2} s · ${lengthWords(settings.length)}${num(state.finishedRounds) != null ? ` · ${num(state.finishedRounds)} finished round${state.finishedRounds === 1 ? '' : 's'} this match` : ''}</p>
+  ` +
+      (seats.length
+        ? `<table class="mini"><thead><tr><th>Player</th><th class="n">Total</th><th class="n">Rounds won</th></tr></thead><tbody>${seatRows}</tbody></table>`
+        : '<p class="empty">Nobody seated.</p>');
+  }
+  const timeline = events.length
+    ? `<ol class="tl">${events.map(event => `<li><time>${esc(formatClock(event.at))}</time><span>${event.h}</span></li>`).join('')}</ol>`
+    : '<p class="empty">No recorded events this day.</p>';
+  const olderPage = !table.all.length
+    ? '<p class="note">This table’s host was on an older page, so winners, matches and host changes weren’t recorded.</p>'
+    : '';
+  return `<div class="cols"><div><h3>Timeline</h3>${timeline}${olderPage}</div><div><h3>Current state</h3>${now0}</div></div>`;
+}
+
+function dayView() {
+  if (!selectedDay) selectedDay = dayKey(now());
+  const tables = dayData(selectedDay);
+  const { s } = dayRange(selectedDay);
+  const today = dayKey(now());
+  const opened = tables.find(table => table.c === openTable);
+  const list = tables.length
+    ? `<div class="scroll"><table class="day"><thead><tr><th>Table</th><th>Created</th><th class="n">Rounds dealt / finished</th><th>Players</th><th>Round time</th><th>Match</th><th class="n">Host changes</th></tr></thead><tbody>${tables.map(dayRow).join('')}</tbody></table></div>${opened ? `<div class="det" id="det"><h3 class="deth">Table ${esc(opened.c)}</h3>${dayDetail(opened)}</div>` : ''}`
+    : '<p class="empty">No table was active this day.</p>';
+  return `<section class="panel" id="dayv"><div class="hd"><h2>Day view</h2><div class="dnav"><button type="button" class="alt sm" data-a="dprev" aria-label="Previous day">‹</button><input type="date" id="dsel" value="${selectedDay}" max="${today}" aria-label="Day"><button type="button" class="alt sm" data-a="dnext" aria-label="Next day" ${selectedDay >= today ? 'disabled' : ''}>›</button>${selectedDay !== today ? '<button type="button" class="alt sm" data-a="dtoday">Today</button>' : ''}</div></div>
+ <p class="note">${esc(new Date(s).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · ${tables.length} table${tables.length === 1 ? '' : 's'} active · times in this device's time zone</p>
+ ${list}</section>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Active tables, inbox, upkeep
+// ---------------------------------------------------------------------------------------------------------------
+
+function activeTables() {
+  const time = now();
+  const rows = [];
+  for (const [code, table] of Object.entries(data.tables)) {
+    const online = Object.keys((table && table.online) || {}).length;
+    if (!online) continue;
+    const state = readState(table.state);
+    const lease = table && table.host;
+    const hostUp = lease && num(lease.at) && time - lease.at < 3e4;
+    rows.push({ code, online, state, hostUp, last: state && num(state.updatedAt) ? state.updatedAt : null });
+  }
+  rows.sort((a, b) => (b.last || 0) - (a.last || 0));
+  const base = location.href.replace(/admin\.html.*$/, '');
+  const body = rows
+    .map(row => {
+      const state = row.state;
+      const humans = state ? state.seats.filter(seat => !seat.isAI).length : 0;
+      const ai = state ? state.seats.length - humans : 0;
+      const what = state
+        ? state.phase === 'play'
+          ? 'Playing round ' + state.round
+          : state.phase === 'over'
+            ? 'Round ' + state.round + ' finished'
+            : 'In the lobby'
+        : '—';
+      return `<tr><td><a href="${esc(base + '?t=' + encodeURIComponent(row.code))}" target="_blank" rel="noopener">${esc(row.code)}</a></td><td class="n">${row.online}</td><td>${state ? `${humans} people${ai ? ` + ${ai} AI` : ''}` : '—'}</td><td>${what}${row.hostUp ? '' : ' <span class="note">(no host)</span>'}</td><td>${row.last ? ago(time - row.last) : '—'}</td></tr>`;
+    })
+    .join('');
+  return `<section class="panel"><h2>Active tables right now <span class="note">(${rows.length})</span></h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>Table</th><th class="n">Online</th><th>Seated</th><th>Now</th><th>Last move</th></tr></thead><tbody>${body}</tbody></table></div><p class="note">Opening a table link joins it as a watcher, and everyone there sees you online.</p>` : '<p class="empty">Nobody is playing right now.</p>'}</section>`;
+}
+
+function inbox() {
+  const read = (data.admin && data.admin.read) || {};
+  const list = Object.entries(data.feedback)
+    .filter(([, entry]) => entry && typeof entry === 'object')
+    .sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  const unread = list.filter(([id]) => !read[id]).length;
+  const items = list
+    .map(([id, entry]) => {
+      const stars = Math.max(0, Math.min(5, Math.round(num(entry.r) || 0)));
+      const meta = [
+        entry.code ? 'Table ' + esc(entry.code) : 'Not at a table',
+        esc(entry.dev || ''),
+        entry.v ? 'version ' + esc(entry.v) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return `<div class="fb ${read[id] ? '' : 'new'}"><div class="top"><span class="st" aria-label="${stars} out of 5 stars">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</span><b>${esc(entry.name || '(no name)')}</b><span class="meta">${num(entry.at) ? esc(formatTime(entry.at)) : ''}</span><span class="acts"><button type="button" class="alt sm" data-a="read" data-id="${esc(id)}">${read[id] ? 'Mark unread' : 'Mark read'}</button><button type="button" class="alt sm" data-a="del" data-id="${esc(id)}">Delete</button></span></div>${entry.msg ? `<p>${esc(entry.msg)}</p>` : '<p class="note">(no message)</p>'}<div class="meta">${meta}</div></div>`;
+    })
+    .join('');
+  return `<section class="panel" id="inbox"><h2>Feedback ${unread ? `<span class="badge">${unread} new</span>` : ''}</h2>${list.length ? items : '<p class="empty">No feedback yet.</p>'}</section>`;
+}
+
+/** Tables with no activity for 30+ days and nobody online, plus tables that never got a game state. */
+function idleTables() {
+  const time = now();
+  /** @type {{c: string, last: number|null}[]} */
+  const out = [];
+  for (const [code, table] of Object.entries(data.tables)) {
+    if (!table || typeof table !== 'object') {
+      out.push({ c: code, last: null });
+      continue;
+    }
+    if (Object.keys(table.online || {}).length) continue;
+    const state = readState(table.state);
+    const times = [state && state.updatedAt, table.host && table.host.at]
+      .map(num)
+      .filter(value => value != null);
+    const last = times.length ? Math.max(.../** @type {number[]} */ (times)) : null;
+    if (last != null ? time - last > IDLE_MS : !state && !(table.host && num(table.host.at)))
+      out.push({ c: code, last });
+  }
+  return out;
+}
+
+/** @param {ReturnType<typeof model>} m */
+function upkeep(m) {
+  const stats = data.stats;
+  const backfilledAt = stats.bf && num(stats.bf.at);
+  const todo = backfillList().length;
+  const idle = idleTables();
+  const me = myPlayerId && PLAYER_ID_PATTERN.test(myPlayerId) ? myPlayerId : null;
+  const mine = me && m.ex[me];
+  const excludedCount = Object.keys(m.ex).length;
+  return `<section class="panel"><h2>Upkeep</h2>
+ <p><b>Backfill</b> — stats for tables from before stats were recorded. ${backfilledAt ? `Last run ${esc(formatTime(backfilledAt))}. ` : ''}${todo ? `${todo} table${todo > 1 ? 's' : ''} to add.` : 'Nothing left to add.'} <button type="button" class="sm" data-a="bf" ${todo ? '' : 'disabled'}>Backfill</button></p>
+ <p><b>Clean up</b> — ${idle.length ? `${idle.length} table${idle.length > 1 ? 's' : ''} idle for 30+ days (or never started), nobody online.` : 'no tables idle for 30+ days.'} <button type="button" class="sm" data-a="clean" ${idle.length ? '' : 'disabled'}>Review and delete…</button></p>
+ <p><b>This device</b> — ${me ? (mine ? 'excluded from player counts.' : 'counted as a player when it opens the game.') : 'hasn’t opened the game yet.'} ${me ? `<button type="button" class="alt sm" data-a="me">${mine ? 'Count this device again' : 'Exclude this device'}</button>` : ''}<br><span class="note">Exclude each phone and computer you play on. It only affects player counts; tables and rounds you play still count. ${excludedCount} device${excludedCount === 1 ? '' : 's'} excluded.</span></p></section>`;
+}
+
+function draw() {
+  const m = model();
+  const returning = Object.values(m.days).filter(days => days.size >= 2).length;
+  const players = Object.keys(m.first).length;
+  const active = Object.values(data.tables).filter(
+    table => table && Object.keys(table.online || {}).length
+  ).length;
+  const read = (data.admin && data.admin.read) || {};
+  const unread = Object.keys(data.feedback).filter(id => !read[id]).length;
+  const aiWon = m.done.filter(round => round.done.aiWon).length;
+  // winners and round times exist only for rounds recorded since Phase A.6; backfilled tables never saved them
+  const since = m.done.length ? Math.min(...m.done.map(round => round.at)) : 0;
+  const recorded = `${m.done.length} finished round${m.done.length === 1 ? '' : 's'} recorded since ${since ? formatDate(since) : ''}`;
+  const tile = (/** @type {*} */ value, /** @type {string} */ label) =>
+    `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
+  showMain(`<div class="tiles">${tile(m.tables.length, 'tables')}${tile(m.rounds.length + m.bfRounds, 'rounds dealt' + (m.bfRounds ? ` (${m.bfRounds} backfilled)` : ''))}${tile(m.done.length, 'rounds finished' + (m.abandoned ? ` · ${m.abandoned} abandoned` : ''))}
+ ${tile(players, 'players')}${tile(returning, 'returning (seen on 2+ days)')}${tile(oneDecimal(average(m.perV)), `players per table (${oneDecimal(average(m.hum))} people, ${oneDecimal(average(m.ai))} AI)`)}
+ ${tile(duration(m.ms.length ? average(m.ms) : NaN), m.ms.length ? `average round (median ${duration(m.ms[m.ms.length >> 1])}) · ${recorded}` : 'average round · none recorded yet')}${tile(m.done.length ? Math.round((aiWon / m.done.length) * 100) + '%' : '—', m.done.length ? `won by AI: ${aiWon} of ${recorded}` : 'won by AI · none recorded yet')}
+ ${tile(active, 'tables active now')}${tile(unread, 'new feedback')}</div>
+ ${activity(m)}${dayView()}${hours(m)}${activeTables()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Backfill and clean-up
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Tables with a state but no stats entry (live or backfilled). @returns {[string, GameState][]} */
+function backfillList() {
+  const stats = data.stats;
+  const live = stats.tables || {};
+  const backfilled = (stats.bf && stats.bf.tables) || {};
+  /** @type {[string, GameState][]} */
+  const out = [];
+  for (const [code, table] of Object.entries(data.tables)) {
+    if (live[code] || backfilled[code] || !/^[a-z0-9]{1,12}$/.test(code)) continue;
+    const state = readState(table && table.state);
+    if (state) out.push([code, state]);
+  }
+  return out;
+}
+
+/**
+ * One backfill entry (stats/bf/tables/<code>), from what the old table's state still shows: dated by its earliest
+ * chat or call (else its last update), its rounds minus those recorded live, its people and AI players.
+ * @param {string} code
+ * @param {GameState} state
+ */
+function backfillEntry(code, state) {
+  const times = [
+    state.updatedAt,
+    ...asList(state.chat).map(message => message && message.at),
+    ...(Array.isArray(state.announcements) ? state.announcements : []).map(call => call && call.at),
+    state.announcement && state.announcement.at,
+    state.reaction && state.reaction.at,
+  ]
+    .map(num)
+    .filter(time => time && time > EARLIEST_TIME);
+  const people = state.seats.filter(seat => !seat.isAI);
+  const liveRounds = Object.values(data.stats.rounds || {}).filter(
+    round => round && round.dealt && round.dealt.code === code
+  ).length;
+  return {
+    at: times.length ? Math.min(.../** @type {number[]} */ (times)) : now(),
+    last: num(state.updatedAt) || (times.length ? Math.max(.../** @type {number[]} */ (times)) : now()),
+    rounds: Math.max(0, (num(state.round) || 0) - liveRounds),
+    humans: people.length,
+    ai: state.seats.length - people.length,
+    pids: people.map(seat => String(seat.playerId || '')).filter(pid => PLAYER_ID_PATTERN.test(pid)),
+  };
+}
+
+/** @param {[string, GameState][]} list @param {boolean} [quiet] */
+async function backfill(list, quiet) {
+  /** @type {Object<string, *>} */
+  const update = {};
+  for (const [code, state] of list) update['tables/' + code] = backfillEntry(code, state);
+  update.at = firebase.database.ServerValue.TIMESTAMP;
+  await db.ref('stats/bf').update(update);
+  if (!quiet)
+    alert(`Added ${list.length} table${list.length === 1 ? '' : 's'} from before stats were recorded.`);
+}
+
+/** Deletes idle tables after a confirm, backfilling them first so their stats are kept. */
+async function clean() {
+  const idle = idleTables();
+  if (!idle.length) return;
+  const lines = idle
+    .slice(0, 25)
+    .map(table => `${table.c} — ${table.last ? 'last active ' + formatDate(table.last) : 'never started'}`)
+    .join('\n');
+  if (
+    !confirm(
+      `Delete ${idle.length} table${idle.length > 1 ? 's' : ''}? Their links stop working. Stats are kept.\n\n${lines}${idle.length > 25 ? '\n…' : ''}`
+    )
+  )
+    return;
+  const codes = new Set(idle.map(table => table.c));
+  const notYetBackfilled = backfillList().filter(([code]) => codes.has(code));
+  if (notYetBackfilled.length) await backfill(notYetBackfilled, true);
+  /** @type {Object<string, null>} */
+  const update = {};
+  for (const code of codes) update[code] = null;
+  await db.ref('t').update(update);
+  alert(`Deleted ${codes.size} table${codes.size > 1 ? 's' : ''}.`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Controls
+// ---------------------------------------------------------------------------------------------------------------
+
+/** @param {HTMLElement} button */
+async function handleAction(button) {
+  const action = button.dataset.a;
+  try {
+    if (action === 'in') signIn();
+    else if (action === 'out') auth.signOut();
+    else if (action === 'refresh') load();
+    else if (action === 'view') {
+      period = /** @type {string} */ (button.dataset.v);
+      draw();
+    } else if (action === 'day') {
+      selectedDay = dayKey(+(/** @type {string} */ (button.dataset.d)));
+      openTable = '';
+      draw();
+      $('dayv').scrollIntoView({ block: 'start' });
+    } else if (action === 'dprev' || action === 'dnext') {
+      selectedDay = shiftDay(selectedDay, action === 'dprev' ? -1 : 1);
+      openTable = '';
+      draw();
+    } else if (action === 'dtoday') {
+      selectedDay = dayKey(now());
+      openTable = '';
+      draw();
+    } else if (action === 'topen') {
+      openTable = openTable === button.dataset.c ? '' : /** @type {string} */ (button.dataset.c);
+      draw();
+      if (openTable) $('det').scrollIntoView({ block: 'nearest' });
+    } else if (action === 'read') {
+      const id = /** @type {string} */ (button.dataset.id);
+      const markRead = !(data.admin.read || {})[id];
+      await db.ref('admin/read/' + id).set(markRead || null);
+      (data.admin.read = data.admin.read || {})[id] = markRead || undefined;
+      if (!markRead) delete data.admin.read[id];
+      draw();
+    } else if (action === 'del') {
+      const id = /** @type {string} */ (button.dataset.id);
+      if (!confirm('Delete this feedback for good?')) return;
+      await db.ref('feedback/' + id).remove();
+      await db.ref('admin/read/' + id).remove();
+      delete data.feedback[id];
+      draw();
+    } else if (action === 'bf') {
+      /** @type {HTMLButtonElement} */ (button).disabled = true;
+      await backfill(backfillList());
+      await load();
+    } else if (action === 'clean') {
+      /** @type {HTMLButtonElement} */ (button).disabled = true;
+      await clean();
+      await load();
+    } else if (action === 'me') {
+      const exclude = !(data.admin.me || {})[/** @type {string} */ (myPlayerId)];
+      await db.ref('admin/me/' + myPlayerId).set(exclude || null);
+      await load();
+    }
+  } catch (error) {
+    alert('That didn’t work: ' + /** @type {*} */ (error.message || error));
+  }
+}
+
+document.addEventListener('click', event => {
+  const button = /** @type {HTMLButtonElement|null} */ (
+    /** @type {HTMLElement} */ (event.target).closest('[data-a]')
+  );
+  if (button && !button.disabled) handleAction(button);
+});
+document.addEventListener('change', event => {
+  const input = /** @type {HTMLInputElement} */ (event.target);
+  if (input.id === 'dsel' && /^\d{4}-\d\d-\d\d$/.test(input.value)) {
+    selectedDay = input.value;
+    openTable = '';
+    draw();
+  }
+});
+document.addEventListener('keydown', event => {
+  const button = /** @type {HTMLElement|null} */ (
+    /** @type {HTMLElement} */ (event.target).closest &&
+      /** @type {HTMLElement} */ (event.target).closest('[role=button][data-a]')
+  );
+  if (button && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    handleAction(button);
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (
+    document.visibilityState === 'visible' &&
+    data &&
+    auth &&
+    auth.currentUser &&
+    now() - data.at > RELOAD_AFTER_MS
+  )
+    load();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Start: the Firebase compat global (app, auth, database) is the page's only global
+// ---------------------------------------------------------------------------------------------------------------
+
+firebase = /** @type {*} */ (window).firebase;
+if (!firebase || !firebase.auth) {
+  showMain(
+    '<div class="panel"><p class="msg">Couldn’t load Firebase — check the internet connection and reload.</p></div>'
+  );
+} else {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  auth = firebase.auth();
+  db = firebase.database();
+  // test hook: lets the local tests point at a fake database
+  const testHook = /** @type {*} */ (window).__adminTest;
+  if (testHook) testHook(firebase);
+  db.ref('.info/serverTimeOffset').on('value', (/** @type {*} */ snapshot) => {
+    serverOffset = snapshot.val() || 0;
+  });
+  auth
+    .getRedirectResult()
+    .catch((/** @type {*} */ error) => signInView('Sign-in failed: ' + (error.message || error.code)));
+  auth.onAuthStateChanged((/** @type {*} */ user) => {
+    if (!user) {
+      data = null;
+      signInView();
+      return;
+    }
+    $('who').textContent = user.email || '';
+    $('out').hidden = $('refresh').hidden = false;
+    showMain('<p class="note">Loading…</p>');
+    load();
+  });
+}

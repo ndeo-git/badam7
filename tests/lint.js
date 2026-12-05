@@ -34,7 +34,7 @@ for (const f of PURE) {
   for (const w of ['document', 'window', 'localStorage', 'navigator', 'firebase', 'Date.now', 'Math.random', 'setTimeout', 'setInterval'])
     if (new RegExp('\\b' + w.replace('.', '\\.') + '\\b').test(code)) fail(`${rel(f)}: uses ${w} (engine and model must stay pure)`);
 }
-try { execFileSync(path.join(BIN, 'prettier'), ['--check', ...REWRITTEN], { cwd: ROOT, stdio: 'pipe' }); } catch (e) { fail('Prettier: not formatted:\n' + e.stdout.toString()); }
+try { execFileSync(path.join(BIN, 'prettier'), ['--check', ...REWRITTEN], { cwd: ROOT, stdio: 'pipe' }); } catch (e) { fail('Prettier: not formatted:\n' + e.stdout.toString() + e.stderr.toString()); }
 // TypeScript can't follow imports with ?v=, so it checks a copy with the queries removed (same lines, same columns)
 const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lint-'));
 for (const f of js) { const t = path.join(TMP, rel(f)); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, fs.readFileSync(f, 'utf8').replace(/\?v=[A-Za-z0-9.]+'/g, "'")); }
