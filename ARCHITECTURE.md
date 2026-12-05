@@ -211,6 +211,24 @@ Unchanged: `phase`, `seats`, `hands`, `turn`, `scores`, `round`, `chat` (`{w, t,
    who are away or out of time (Classic), and passes for pages without a Pass button (`engine/round.js`
    `turnDeadline`, `moveForTurn`).
 
+## How each phone draws
+
+- **Clock:** `now()` is server time. Compare the host's timestamps only with `now()`, or better, use ids. Phones'
+  clocks can be minutes off.
+- **Moves settle:** `flashMove()` starts the local effects of a move. `live()` is false until they've settled, and
+  everything about the next turn waits for it. `tickUI()` runs every 100 ms (chips, countdown).
+- **Shows:** the end-of-round show (`startRoundShow`, `reveal`, `closeShow`, `stopShow`) runs separately on each
+  phone, only if that phone saw the round end. Tap to skip; the scores panel waits for it.
+- **Sounds:** every sound goes through `playTones()`, which respects 🔊 and drops sounds that come late because the
+  browser had audio locked.
+- **Scrolling:** after a deal the page scrolls the board into view, once the fonts have loaded (at most 1.5 s).
+- **Layers (z-index):** show 38, confetti and `#fx` 39, header and emoji line 40, chat panel 41, messages `#tops` 42.
+  Anything drawn over the board goes in `#fx`; inside the felt it can end up under the cards.
+- **Timings:**
+  - a disconnected person's turn: the AI plays after 8 s, or after 1.4 s once they've been gone 30 s;
+  - a table untouched for 12 h counts as closed.
+- **Honour system:** hands are hidden only by the UI. Every phone receives the whole state until the server-side game.
+
 ## Host lease and takeover
 
 - Every phone runs `checkLease()` every 5 s, a Firebase transaction on `t/<code>/host` that decides with
