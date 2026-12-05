@@ -1,0 +1,354 @@
+// @ts-check
+/**
+ * view.js — what the screens need to know about the game state, computed the same way on every phone: my seat,
+ * names, who is online, hints, the match progress line, the limit-bust tease, card and name markup.
+ * Read-only: nothing here changes the state (only the host's engine does).
+ *
+ * Depends on: session.js, storage.js, engine (lookups), model/settings.js, ui/dom.js.
+ * Never put here: Firebase code, event handlers.
+ */
+
+import { session } from '../session.js?v=A.15';
+import { storage } from '../storage.js?v=A.15';
+import {
+  SUITS,
+  SUIT_SYMBOL,
+  RANK_LABEL,
+  CARD_PATTERN,
+  parseCard,
+  isRedSuit,
+} from '../engine/cards.js?v=A.15';
+import { seatOfPlayer, nameOfSeat, legalMoves } from '../engine/round.js?v=A.15';
+import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.15';
+import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.15';
+import { escapeHtml, andList } from './dom.js?v=A.15';
+
+/** @typedef {import('../model/schema.js').GameState} GameState */
+/** @typedef {import('../model/schema.js').Seat} Seat */
+/** @typedef {import('../model/schema.js').Card} Card */
+
+/** The state this phone draws. Callers check it's there first. */
+export const game = () => /** @type {GameState} */ (session.gameState);
+
+/** @returns {number} My seat, or -1 when I'm watching. */
+export const mySeat = () => (session.gameState ? seatOfPlayer(session.gameState, session.playerId) : -1);
+
+/** @param {number} seat */
+export const nameOf = seat => nameOfSeat(game(), seat);
+
+/** @param {number} seat @returns {Card[]} */
+export const movesOf = seat => legalMoves(game(), seat);
+
+/** AI players never go away; people are "up" when online (my own seat always is). @param {Seat} seat */
+export const isPresent = seat =>
+  !!seat.isAI || session.online.has(seat.playerId) || seat.playerId === session.playerId;
+
+/** The table's settings, defaults filled in. */
+export const tableSettings = () => settingsOf(session.gameState);
+
+/** The game length in force. */
+export const gameLength = () => lengthOf(session.gameState);
+
+export { isMatchOn, isGameOverShown, seatIndexById, AI_LEVELS, AI_LEVEL_NAMES, MAX_SEATS };
+
+/**
+ * Do playable cards glow? The table decides; when the host allows it, each player may override it on their phone.
+ * @returns {boolean}
+ */
+export function hintsOn() {
+  const settings = tableSettings();
+  const mine = settings.playersCanChangeHints ? storage.get('sl.hints') : null;
+  if (mine === '1') return true;
+  if (mine === '0') return false;
+  return settings.hints !== false;
+}
+
+/** Seat colours, the same on every phone. */
+export const SEAT_COLORS = [
+  '#e8590c',
+  '#1c7ed6',
+  '#2f9e44',
+  '#ae3ec9',
+  '#f59f00',
+  '#0c8599',
+  '#d6336c',
+  '#5c7cfa',
+];
+/** @param {number} seat */
+export const seatColor = seat => SEAT_COLORS[seat % 8];
+
+/**
+ * Changes on every play or pass. The history is capped at 8, so its length alone can't tell moves apart.
+ * @returns {string}
+ */
+export function moveKey() {
+  const state = game();
+  const last = (state.history || []).slice(-1)[0];
+  return [
+    state.round,
+    state.moveCount || 0,
+    (state.history || []).length,
+    last ? last.seat + String(last.card) : '',
+  ].join(':');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cards
+// ---------------------------------------------------------------------------------------------------------------
+
+/** @param {Card} card */
+export const cardText = card => RANK_LABEL[parseCard(card).rank] + SUIT_SYMBOL[parseCard(card).suit];
+
+/**
+ * A card in a hand.
+ * @param {Card} card
+ * @param {string} [className]
+ */
+export function cardHtml(card, className = '') {
+  const { rank, suit } = parseCard(card);
+  return `<span class="cd ${isRedSuit(suit) ? 'r' : ''} ${className}" data-c="${card}"><b>${RANK_LABEL[rank]}</b><i>${SUIT_SYMBOL[suit]}</i></span>`;
+}
+
+/** A small card label on a player chip. @param {Card} card */
+export const cardLabel = card =>
+  `<u class="${isRedSuit(parseCard(card).suit) ? 'rd' : ''}">${cardText(card)}</u>`;
+
+/** Mini cards (cards left in hand on the round screens). @param {Card[]} cards */
+export const miniCards = cards =>
+  cards
+    .map(card => `<span class="mini ${isRedSuit(parseCard(card).suit) ? 'rd' : ''}">${cardText(card)}</span>`)
+    .join('');
+
+/**
+ * A hand sorted by suit, then rank; malformed cards are left out.
+ * @param {Card[]|undefined} hand
+ * @returns {Card[]}
+ */
+export const sortedHand = hand =>
+  (hand || [])
+    .filter(card => CARD_PATTERN.test(card))
+    .slice()
+    .sort(
+      (a, b) =>
+        SUITS.indexOf(parseCard(a).suit) - SUITS.indexOf(parseCard(b).suit) ||
+        parseCard(a).rank - parseCard(b).rank
+    );
+
+export { CARD_PATTERN, SUITS, SUIT_SYMBOL, RANK_LABEL, parseCard, isRedSuit };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Names and tags
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The level an AI player plays. @param {Seat} seat */
+export const aiLevelOfSeat = seat => aiLevelOf(game(), seat);
+
+/**
+ * The AI tag next to a name: "AI · Hard". AI players from before A.8 with no table level get a plain "AI".
+ * @param {Seat} seat
+ */
+export function aiTag(seat) {
+  if (!seat.isAI) return '';
+  const showLevel = seat.aiLevel || (game().settings && game().settings.aiLevel);
+  return `<span class="tag">AI${showLevel ? ' · ' + AI_LEVEL_NAMES[aiLevelOfSeat(seat)] : ''}</span>`;
+}
+
+/**
+ * A name in the standings and on the podium: without "(AI)", with an AI tag, and "(you)" for me.
+ * @param {{name: string, isAI?: boolean, playerId?: string}} row
+ */
+export const standingName = row =>
+  escapeHtml(String(row.name).replace(/ \(AI\)$/, '')) +
+  (row.isAI ? ' <span class="tag">AI</span>' : '') +
+  (row.playerId === session.playerId ? ' (you)' : '');
+
+/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. @param {number} n */
+export const ordinal = n =>
+  n +
+  (n % 10 === 1 && n % 100 !== 11
+    ? 'st'
+    : n % 10 === 2 && n % 100 !== 12
+      ? 'nd'
+      : n % 10 === 3 && n % 100 !== 13
+        ? 'rd'
+        : 'th');
+
+/** The creator's name for the stand-in notes. */
+export function creatorName() {
+  const state = game();
+  const seat = state.creatorId ? seatOfPlayer(state, state.creatorId) : -1;
+  return seat >= 0 ? nameOf(seat) : state.creatorName || 'the host';
+}
+
+/** Did this phone create the table? (Before A.13 tables had no creator: then it's whoever opened it with the flag.) */
+export const iAmCreator = () =>
+  !!session.gameState &&
+  (session.gameState.creatorId
+    ? session.gameState.creatorId === session.playerId
+    : storage.get('sl.host.' + session.tableCode) === '1');
+
+// ---------------------------------------------------------------------------------------------------------------
+// Match progress and the limit-bust tease
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The match's progress: "Round 3 of 5", "Limit 150 · highest: Kaka 118", or who is in the sudden death.
+ * Empty for an open-ended game, before round 1, and on the game-over screen. An older host (no finishedRounds)
+ * shows nothing, because it doesn't play lengths.
+ * @returns {string} HTML.
+ */
+export function progressText() {
+  const state = game();
+  if (!state.round || state.finishedRounds == null || isGameOverShown(state)) return '';
+  if (state.suddenDeathSeats && state.suddenDeathSeats.length) {
+    const tied = state.suddenDeathSeats.map(seatId => seatIndexById(state, seatId)).filter(seat => seat >= 0);
+    return 'Sudden death: ' + tied.map(seat => escapeHtml(nameOf(seat))).join(' vs ');
+  }
+  const length = gameLength();
+  if (length.type === 'rounds') {
+    const playing = state.phase === 'play' && state.suddenDeathRound !== state.round;
+    return playing
+      ? `Round ${Math.min(state.finishedRounds + 1, length.value)} of ${length.value}`
+      : `${state.finishedRounds} of ${length.value} rounds played`;
+  }
+  if (length.type === 'pts') {
+    const highest = state.scores.reduce(
+      (best, total, seat) => ((total || 0) > (state.scores[best] || 0) ? seat : best),
+      0
+    );
+    return `Limit ${length.value} · highest: ${escapeHtml(nameOf(highest))} ${state.scores[highest] || 0}`;
+  }
+  return '';
+}
+
+/**
+ * Who crossed the points limit this round, while the round's results show (the host records it at the round end).
+ * @returns {import('../model/schema.js').LimitBust|null}
+ */
+export function limitBust() {
+  const state = session.gameState;
+  const bust = state && state.limitBust;
+  return bust &&
+    bust.round === state.round &&
+    state.phase === 'over' &&
+    Array.isArray(bust.busters) &&
+    bust.busters.length
+    ? bust
+    : null;
+}
+
+/**
+ * Is this seat (or standings row) one of the busters?
+ * @param {import('../model/schema.js').LimitBust|null} bust
+ * @param {{seatId?: string, playerId?: string}|undefined} who
+ */
+export const isBuster = (bust, who) =>
+  !!bust &&
+  bust.busters.some(
+    buster => !!who && ((!!buster.seatId && buster.seatId === who.seatId) || buster.playerId === who.playerId)
+  );
+
+/**
+ * "💥 Kaka busted the limit — 152 points! 😜" (A.11); "You" on the buster's own phone. Plain text.
+ * @returns {string}
+ */
+export function limitBustText() {
+  const bust = limitBust();
+  if (!bust) return '';
+  const me = mySeat();
+  const mySeatId = me >= 0 ? game().seats[me].seatId : null;
+  const busters = bust.busters.slice(0, 8);
+  const names = busters.map((buster, index) =>
+    mySeatId && buster.seatId === mySeatId ? (index ? 'you' : 'You') : String(buster.name || '?')
+  );
+  return `💥 ${andList(names)} busted the limit — ${andList(busters.map(buster => String(+buster.total || 0)))} points! 😜`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lines shared by several screens
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The settings summary: "Hints off · AI: Easy, Hard · 45 s timer · 5 rounds". Plain text. */
+export function settingsSummary() {
+  const settings = tableSettings();
+  const aiSeats = game().seats.filter(seat => seat.isAI);
+  const levels = [...new Set(aiSeats.map(aiLevelOfSeat))];
+  const length = gameLength();
+  let lengthWords = 'Limit ' + length.value;
+  if (length.type === 'open') lengthWords = 'Open-ended';
+  else if (length.type === 'rounds') lengthWords = length.value + ' round' + (length.value > 1 ? 's' : '');
+  return [
+    'Hints ' + (settings.hints ? 'on' : 'off'),
+    aiSeats.length
+      ? 'AI: ' +
+        AI_LEVELS.filter(level => levels.includes(level))
+          .map(level => AI_LEVEL_NAMES[level])
+          .join(', ')
+      : '',
+    settings.turnTimerSeconds ? settings.turnTimerSeconds + ' s timer' : 'No timer',
+    lengthWords,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * Who hosts, always shown in the lobby and on the round-end screen (A.13); it explains a stand-in to both sides.
+ * @returns {string} HTML.
+ */
+export function hostLine() {
+  const state = session.gameState;
+  if (!state) return '';
+  const hostName = session.isHost ? 'You' : state.hostName ? escapeHtml(state.hostName) : '';
+  if (!hostName) return '';
+  const creator = escapeHtml(creatorName());
+  if (session.isHost && state.creatorId && state.creatorId !== session.playerId) {
+    const when = state.phase === 'play' ? ', at the end of the round' : '';
+    return `<p class="hostl">Host: <b>You</b>, for now — ${creator}’s phone went quiet. The table goes back to ${creator} as soon as ${creator} is back${when}.</p>`;
+  }
+  if (
+    !session.isHost &&
+    state.creatorId === session.playerId &&
+    state.hostId &&
+    state.hostId !== session.playerId
+  ) {
+    const when = state.phase === 'play' ? 'at the end of this round' : 'in a moment';
+    return `<p class="hostl">Host: <b>${hostName}</b>, while you were away. You’ll get the table back ${when}.</p>`;
+  }
+  return `<p class="hostl">Host: <b>${hostName}</b></p>`;
+}
+
+/** The settings summary line, with Edit for the host. */
+export const summaryLine = () =>
+  `<p class="sum">⚙ ${escapeHtml(settingsSummary())}${session.isHost ? ' <button type="button" class="lnk" data-a="gear">Edit</button>' : ''}</p>`;
+
+/** The host's End match / End game button during a match (End game crowns a champion in open-ended games). */
+export function endMatchButton() {
+  if (!session.isHost || !isMatchOn(game())) return '';
+  const state = game();
+  const openGame = gameLength().type === 'open' && !(state.suddenDeathSeats && state.suddenDeathSeats.length);
+  return `<button class="x" data-a="endm">${openGame ? 'End game' : 'End match'}</button>`;
+}
+
+/**
+ * "Take a seat" for someone without one. During a match it becomes "Ask to take a seat": the host decides which
+ * seat and how many points.
+ * @returns {string} HTML.
+ */
+export function takeSeatButton() {
+  const state = game();
+  if (mySeat() >= 0) return '';
+  if ((state.waitingSeats || []).some(waiting => waiting.playerId === session.playerId)) {
+    return '<p class="note">You’ll be seated when the next round is dealt.</p>';
+  }
+  if (
+    (state.hostQuestions || []).some(
+      question => question.type === 'join' && question.playerId === session.playerId
+    )
+  ) {
+    return '<p class="note">Waiting for the host to seat you…</p>';
+  }
+  const duringMatch = isMatchOn(state);
+  const full = !duringMatch && state.seats.length >= MAX_SEATS;
+  return `<button data-a="join" ${full ? 'disabled' : ''}>${duringMatch ? 'Ask to take a seat' : 'Take a seat'}</button>`;
+}

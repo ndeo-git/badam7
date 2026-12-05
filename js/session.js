@@ -1,0 +1,47 @@
+// @ts-check
+/**
+ * session.js — this phone's view of the table while the page is open: who I am, the game state I draw, whether I'm
+ * the host, who is online. One shared object, so the sync and UI modules read the same values; nothing here is
+ * stored anywhere.
+ *
+ * Depends on: storage.js. Never put here: functions with behaviour (they live in sync/ and ui/).
+ */
+
+import { storage, loadPlayerId } from './storage.js?v=A.15';
+
+/** @typedef {import('./model/schema.js').GameState} GameState */
+
+export const session = {
+  /** This phone's player id (also the key of its seat). */
+  playerId: loadPlayerId(Math.random),
+  /** The name typed at the top. */
+  nick: storage.get('sl.nick') || '',
+  /** The table code from the link, '' on the landing page. */
+  tableCode: '',
+  /** @type {GameState|null} What this phone draws. On the host it's the working copy the engine changes. */
+  gameState: null,
+  /** @type {GameState|null} The latest state from Firebase (the host keeps it to step down to). */
+  remoteState: null,
+  /** This phone runs the engine and writes the state. */
+  isHost: false,
+  /** A state has arrived (or this phone hosts): effects and sounds may play from now on, not for old news. */
+  hasState: false,
+  /** @type {Set<string>} Player ids online at the table. */
+  online: new Set(),
+  /** @type {Object<string, {nick?: string, v?: number, ver?: string, at?: number}>} Presence per player id. */
+  presence: {},
+  /** @type {string|null} A tap sent to the host and not yet confirmed: the card code, or 'pass'. */
+  pendingTap: null,
+  /** Server time (the phone's clock corrected by Firebase's offset); replaced once connected. */
+  serverNow: () => Date.now(),
+  /** Firebase handles, set when the table opens. */
+  db: /** @type {*} */ (null),
+  tableRef: /** @type {*} */ (null),
+  hostRef: /** @type {*} */ (null),
+  actionsRef: /** @type {*} */ (null),
+  /** Newer version found by the host's update check ('' = none). */
+  newVersion: '',
+};
+
+/** @returns {number} Server time in ms. */
+export const now = () => session.serverNow();

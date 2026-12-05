@@ -12,7 +12,7 @@ let bad = 0; const fail = m => { bad++; console.log('FAIL ' + m); };
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const js = walk(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')), rel = f => path.relative(ROOT, f);
 // files that have had their readability pass (the rest are verbatim moves, rewritten in later steps)
-const REWRITTEN = js.filter(f => /[/\\](engine|model|sync)[/\\]|version\.js$/.test(f));
+const REWRITTEN = js.filter(f => !f.endsWith('app.js')); // every module (app.js was the temporary pre-split script)
 const PURE = js.filter(f => /[/\\](engine|model)[/\\]/.test(f)); // no DOM, Firebase, clock or randomness
 
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), VERSION = (html.match(/VER='([^']+)'/) || [])[1];
@@ -39,7 +39,7 @@ try { execFileSync(path.join(BIN, 'prettier'), ['--check', ...REWRITTEN], { cwd:
 const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lint-'));
 for (const f of js) { const t = path.join(TMP, rel(f)); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, fs.readFileSync(f, 'utf8').replace(/\?v=[A-Za-z0-9.]+'/g, "'")); }
 try {
-  execFileSync(path.join(BIN, 'tsc'), ['--noEmit', '--allowJs', '--checkJs', '--target', 'es2020', '--module', 'es2020', '--moduleResolution', 'bundler', '--lib', 'es2020,dom', '--skipLibCheck', ...REWRITTEN.map(f => path.join(TMP, rel(f)))], { cwd: TMP, stdio: 'pipe' });
+  execFileSync(path.join(BIN, 'tsc'), ['--noEmit', '--allowJs', '--checkJs', '--target', 'es2020', '--module', 'es2020', '--moduleResolution', 'bundler', '--lib', 'es2020,dom,dom.iterable', '--skipLibCheck', ...REWRITTEN.map(f => path.join(TMP, rel(f)))], { cwd: TMP, stdio: 'pipe' });
 } catch (e) { fail('TypeScript (JSDoc types):\n' + e.stdout.toString().split('\n').slice(0, 40).join('\n')); }
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(bad ? `lint: ${bad} problem(s)` : `lint: ${js.length} modules, version ${VERSION}, all checks passed`);

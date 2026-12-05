@@ -1,0 +1,73 @@
+// @ts-check
+/**
+ * main.js — starts the game page: reads the Firebase library (the page's only global, loaded from the CDN by
+ * <script> tags), connects, wires the controls, and opens the table from the link (or the landing page).
+ *
+ * Module map (see ARCHITECTURE.md): model/ (state shape, settings) · engine/ (rules, AI; pure) · sync/ (Firebase,
+ * host lease, stats) · ui/ (screens, sounds, controls) · session.js (this phone's view) · storage.js.
+ * Never put here: anything but wiring.
+ */
+
+import { session } from './session.js?v=A.15';
+import { connectFirebase } from './sync/firebase.js?v=A.15';
+import { recordVisit } from './sync/stats.js?v=A.15';
+import { tableCodeFrom } from './sync/table.js?v=A.15';
+import {
+  screen,
+  useServerTimestamp,
+  openTable,
+  startHostLoop,
+  startVersionChecks,
+  checkForNewVersion,
+} from './sync/connection.js?v=A.15';
+import { byId, toast } from './ui/dom.js?v=A.15';
+import { unlockAudioOnTap } from './ui/sound.js?v=A.15';
+import { tickUI } from './ui/board.js?v=A.15';
+import { render, renderHooks, showLanding, showInvite, showClosed } from './ui/render.js?v=A.15';
+import { wireControls } from './ui/controls.js?v=A.15';
+import { submitFeedback } from './ui/social.js?v=A.15';
+import { storage } from './storage.js?v=A.15';
+
+/** How often chips, the countdown and the turn label refresh. */
+const UI_TICK_MS = 100;
+
+session.tableCode = tableCodeFrom(location.search);
+screen.render = render;
+screen.toast = toast;
+screen.netStatus = text => {
+  byId('net').textContent = text;
+};
+screen.showInvite = showInvite;
+screen.showClosed = showClosed;
+renderHooks.onRoundEnd = checkForNewVersion;
+
+// timers in the same order as before the split (same-moment timers run in the order they were started)
+startHostLoop();
+setInterval(tickUI, UI_TICK_MS);
+startVersionChecks();
+
+wireControls();
+unlockAudioOnTap();
+
+const firebase = /** @type {*} */ (window).firebase;
+if (!firebase) {
+  session.gameState = null;
+  byId('status').textContent = 'Couldn’t load the game’s connection code — check your internet and reload.';
+} else {
+  const connection = connectFirebase(firebase);
+  session.db = connection.db;
+  session.serverNow = connection.serverNow;
+  useServerTimestamp(connection.serverTimestamp);
+  byId('fbf').addEventListener('submit', event => {
+    event.preventDefault();
+    submitFeedback(connection.serverTimestamp);
+  });
+  recordVisit(
+    { db: session.db, serverTimestamp: connection.serverTimestamp },
+    session.playerId,
+    storage,
+    new Date().toISOString().slice(0, 10)
+  );
+  if (!session.tableCode) showLanding();
+  else openTable();
+}
