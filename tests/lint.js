@@ -12,7 +12,8 @@ let bad = 0; const fail = m => { bad++; console.log('FAIL ' + m); };
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const js = walk(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')), rel = f => path.relative(ROOT, f);
 // files that have had their readability pass (the rest are verbatim moves, rewritten in later steps)
-const REWRITTEN = js.filter(f => /[/\\](engine|model)[/\\]/.test(f));
+const REWRITTEN = js.filter(f => /[/\\](engine|model|sync)[/\\]|version\.js$/.test(f));
+const PURE = js.filter(f => /[/\\](engine|model)[/\\]/.test(f)); // no DOM, Firebase, clock or randomness
 
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), VERSION = (html.match(/VER='([^']+)'/) || [])[1];
 if (!VERSION) fail('index.html has no VER marker');
@@ -28,7 +29,7 @@ for (const f of js) {
   if (/\.at\(|structuredClone|Object\.hasOwn|replaceAll\(/.test(text)) fail(`${rel(f)}: uses an API newer than Safari 14`);
   if (!/^\/\/ @ts-check/m.test(text.split('\n').slice(0, 3).join('\n')) && REWRITTEN.includes(f)) fail(`${rel(f)}: no // @ts-check at the top`);
 }
-for (const f of REWRITTEN) {
+for (const f of PURE) {
   const code = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   for (const w of ['document', 'window', 'localStorage', 'navigator', 'firebase', 'Date.now', 'Math.random', 'setTimeout', 'setInterval'])
     if (new RegExp('\\b' + w.replace('.', '\\.') + '\\b').test(code)) fail(`${rel(f)}: uses ${w} (engine and model must stay pure)`);

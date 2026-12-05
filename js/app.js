@@ -4,6 +4,12 @@ import { fromStored, toStored, SAVED_SETTINGS, ACTION, ACTION_DATA, LOG_ENTRY } 
 import { AI_LEVELS, validSavedSettings } from './model/settings.js?v=A.15';
 import { SETTLE_MS, turnDeadline, moveForTurn } from './engine/round.js?v=A.15';
 import { leaveSeat as engineLeaveSeat } from './engine/match.js?v=A.15';
+import { VERSION, PAGE_PROTOCOL } from './version.js?v=A.15';
+import { connectFirebase } from './sync/firebase.js?v=A.15';
+import { writeStat, newRoundStatsId, recordRoundDealt, recordRoundFinished, recordTableCreated, recordVisit, appendTableLog, sendFeedback } from './sync/stats.js?v=A.15';
+import { LEASE_CHECK_MS, HOST_WRITE_STALE_MS, HOST_LOOP_MS, WAKE_GAP_MS, WAKE_HOLD_MS, nextLease, creatorHandBack } from './sync/host.js?v=A.15';
+import { isNewerVersion, fetchLiveVersion } from './sync/updates.js?v=A.15';
+import { TABLE_CLOSED_AFTER_MS, tableCodeFrom, newTableCode, tableRefs, parseStoredState, writeStoredState, announcePresence, sendAction } from './sync/table.js?v=A.15';
 import { REACTION_EMOJI, ACCEPTED_EMOJI, newGameState, applyPlayerAction, applyQueuedAction, applyHostControl, takeOverAsHost } from './engine/actions.js?v=A.15';
 {
 const SU=['S','H','C','D'],SYM={S:'♠',H:'♥',D:'♦',C:'♣'},RN=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
@@ -32,7 +38,7 @@ const nameOf=i=>S.seats[i]?S.seats[i].name:'?';
 
 /* ---- UI helpers on the stored state S (the UI still reads stored keys; they go away in step d) ---- */
 /* per-table event log for the admin's Day view (A.14): host only, fire-and-forget, outside the state so moves stay small */
-function tlog(o){if(!isHost||!base)return;try{base.child('log').push({...o,at:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})}catch(e){}}
+function tlog(entry){if(isHost&&base)appendTableLog(base,entry,TS)}
 const SETTLE=SETTLE_MS;
 const LENS=[['open',0],['rounds',3],['rounds',5],['rounds',7],['rounds',10],['pts',100],['pts',150],['pts',200],['pts',300]];
 const LR={rounds:[1,50,1],pts:[50,1000,10]};/* custom game length: min, max, step */
@@ -56,12 +62,12 @@ const standings=()=>S.seats.map((x,i)=>i).sort((a,b)=>(S.scores[a]||0)-(S.scores
 const AIL=AI_LEVELS;
 /* ---- bridge to the engine (step b): the engine works on readable names (js/model/schema.js); S stays in the stored
    form until the UI moves out, so each engine call converts S, runs, and converts back ---- */
-const engineEnv={now:()=>now(),random:()=>Math.random(),emit:engineEvent,newRoundStatsId:()=>db?db.ref('stats/rounds').push().key:null};
+const engineEnv={now:()=>now(),random:()=>Math.random(),emit:engineEvent,newRoundStatsId:()=>newRoundStatsId(statsSink)};
 function runEngine(fn){const g=fromStored(S);const r=fn(g);S=toStored(g);return r}
 function engineEvent(ev){
- if(ev.type==='roundDealt')stat('rounds/'+ev.roundStatsId+'/dealt',{at:TS(),code,round:ev.round,n:ev.players,humans:ev.humans,ai:ev.players-ev.humans,v:VER});
- else if(ev.type==='roundFinished')stat('rounds/'+ev.roundStatsId+'/done',{at:TS(),ms:ev.durationMs,n:ev.players,humans:ev.humans,ai:ev.players-ev.humans,aiWon:ev.aiWon,v:VER});
- else if(ev.type==='log')tlog(toStored(ev.entry,LOG_ENTRY));
+ if(ev.type==='roundDealt')recordRoundDealt(statsSink,ev,code);
+ else if(ev.type==='roundFinished')recordRoundFinished(statsSink,ev);
+ else if(ev.type==='log')tlog(ev.entry);
  else if(ev.type==='notice')toast(ev.text);
  else if(ev.type==='settingsChanged')saveSet(ev.settings)}
 const SETTING_FIELD={hints:'hints',hintOv:'playersCanChangeHints',len:'length',think:'aiThinkSeconds',timer:'turnTimerSeconds',ai:'aiLevel'};
@@ -72,19 +78,17 @@ function hostDo(a,v){if(!isHost||!S)return;if(runEngine(g=>applyHostControl(g,a,
 function leaveSeat(k){runEngine(g=>engineLeaveSeat(g,k,engineEnv))}
 /* ---- networking: Firebase Realtime Database. One device is host (runs the rules); if it goes quiet, another player takes over. ---- */
 /* Paste your Firebase web config here (Firebase console → Project settings → Your apps → Web app). */
-const FIREBASE_CONFIG={apiKey:"AIzaSyB-AgTdLsovWlfc8xIvSJGMA6azeXGHWF0",authDomain:"badam7-90b56.firebaseapp.com",databaseURL:"https://badam7-90b56-default-rtdb.firebaseio.com",projectId:"badam7-90b56",storageBucket:"badam7-90b56.firebasestorage.app",messagingSenderId:"160409091789",appId:"1:160409091789:web:7506c82ca66aae3a747384"};
-let code=(new URLSearchParams(location.search).get('t')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);
-let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,offset=0,loaded=false,hostV=null,hostOk=0;
-const PV=2,VER='A.15';let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
-const now=()=>Date.now()+offset;
+/* the Firebase config lives in js/sync/firebase.js */
+let code=tableCodeFrom(location.search);
+let db=null,base=null,hostRef=null,actsRef=null,remoteS=null,loaded=false,hostV=null,hostOk=0;
+const PV=PAGE_PROTOCOL,VER=VERSION;let onV={};/* VER: shown to the admin with feedback and stats *//* page version in presence: pages older than 2 have no Pass button, so the host still passes for them */
+let serverNow=()=>Date.now();const now=()=>serverNow();/* server time once connected */
 const netStatus=t=>{$('net').textContent=t};
 /* ---- anonymous stats (Phase A.6): write-once entries that players can't read back. Failures are ignored, so the game never waits on them ---- */
 const TS=()=>firebase.database.ServerValue.TIMESTAMP;
-function stat(p,v){try{if(db)db.ref('stats/'+p).set(v).catch(()=>{})}catch(e){}}
-function visit(){if(!/^p[a-z0-9]{1,12}$/.test(pid))return;const day=new Date().toISOString().slice(0,10),ok=(k,v)=>()=>ls.set(k,v);
- try{if(ls.get('sl.st.p')!=='1')db.ref('stats/players/'+pid).set({at:TS(),v:VER}).then(ok('sl.st.p','1'),()=>{});
-  if(ls.get('sl.st.d')!==day)db.ref('stats/visits/'+day+'/'+pid).set(TS()).then(ok('sl.st.d',day),()=>{})}catch(e){}}
-function commit(){render();if(!isHost||!base)return;if(now()-hostOk>15000){hostTick();return}S.upd=now();base.child('state').set(JSON.stringify(S)).catch(()=>toast('Could not save — check your connection'))}
+const statsSink={get db(){return db},serverTimestamp:TS};
+function visit(){recordVisit(statsSink,pid,ls,new Date().toISOString().slice(0,10))}
+function commit(){render();if(!isHost||!base)return;if(now()-hostOk>HOST_WRITE_STALE_MS){hostTick();return}S.upd=now();writeStoredState(base,S).catch(()=>toast('Could not save — check your connection'))}
 function wantHost(){if(!online.has(pid))return false;if(ls.get('sl.host.'+code)==='1')return true;const i=seatOf(pid);return i>=0&&!S.seats[i].bot}
 /* Phase A.13: the table's creator (S.owner) gets the table back. A stand-in host hands it back between rounds once the creator
    has been back for 10 s (the creator's phone pings t/<code>/own while it isn't host). In the lobby nothing is urgent, so others
@@ -94,55 +98,52 @@ const imOwner=()=>S&&(S.owner?S.owner===pid:ls.get('sl.host.'+code)==='1');
 const ownName=()=>{const i=S.owner?seatOf(S.owner):-1;return i>=0?nameOf(i):S.ownN||'the host'};
 function handBack(){const o=S.owner;commit();hostRef.transaction(cur=>cur&&cur.k===pid?{k:o,at:now()}:undefined,(err,ok,snap)=>{const v=snap&&snap.val();if(!err&&v&&v.k!==pid&&isHost)stepDown()},false)}
 function hostTick(){if(!hostRef||!loaded)return;
- if(S&&!isHost&&imOwner()&&S.owner)base.child('own').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});/* "I'm back" */
- if(isHost&&S&&S.owner&&S.owner!==pid){const back=online.has(S.owner)&&now()-ownAt<12000;ownSince=back?ownSince||now():0;if(back&&now()-ownSince>=10000&&S.phase!=='play'){handBack();return}}else ownSince=0;
- const L=S&&S.phase==='lobby'?90000:20000;
- hostRef.transaction(cur=>{const t=now();if(cur&&cur.k===pid)return{k:pid,at:t};if(!wantHost())return;const own=imOwner();
-  if(cur?t-(cur.at||0)>(own?20000:L):own||L===20000||emptySince&&now()-emptySince>=L)return{k:pid,at:t};return},(err,ok,snap)=>{if(err)return;const v=snap&&snap.val(),am=!!v&&v.k===pid;if(am)hostOk=now();if(am&&!isHost)becomeHost();else if(!am&&isHost)stepDown()},false)}
+ if(S&&!isHost&&imOwner()&&S.owner)base.child('own').set(TS()).catch(()=>{});/* "I'm back" */
+ if(isHost&&S&&S.owner&&S.owner!==pid){const h=creatorHandBack({creatorOnline:online.has(S.owner),creatorPingAt:ownAt,backSince:ownSince,roundInProgress:S.phase==='play',now:now()});ownSince=h.backSince;if(h.handBack){handBack();return}}else ownSince=0;
+ hostRef.transaction(cur=>nextLease(cur,{playerId:pid,mayHost:wantHost(),isCreator:!!imOwner()},!!S&&S.phase==='lobby',emptySince,now()),(err,ok,snap)=>{if(err)return;const v=snap&&snap.val(),am=!!v&&v.k===pid;if(am)hostOk=now();if(am&&!isHost)becomeHost();else if(!am&&isHost)stepDown()},false)}
 function onQueued(snap){const a=snap.val()||{};snap.ref.remove();if(!isHost)return;if(runEngine(g=>applyQueuedAction(g,fromStored(a,ACTION),engineEnv)))commit()}
 function becomeHost(){isHost=true;got=true;netStatus('');let saved={};try{saved=JSON.parse(ls.get('sl.set')||'{}')||{}}catch(e){}
- S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):toStored(newGameState(validSavedSettings(fromStored(saved,SAVED_SETTINGS)),ls.get('sl.setup.'+code)==='1'));if(!remoteS)stat('tables/'+code,{at:TS(),v:VER});
+ S=remoteS&&Array.isArray(remoteS.seats)?clone(remoteS):toStored(newGameState(validSavedSettings(fromStored(saved,SAVED_SETTINGS)),ls.get('sl.setup.'+code)==='1'));if(!remoteS)recordTableCreated(statsSink,code);
  runEngine(g=>takeOverAsHost(g,{playerId:pid,nick},engineEnv));
  hostRef.onDisconnect().remove();actsRef.on('child_added',onQueued);
  if(ls.get('sl.autoseat.'+code)==='1'){ls.set('sl.autoseat.'+code,'');if(seatOf(pid)<0)apply(pid,'join',{nick})}
  keepAwake();commit();verCheck()}
 function stepDown(){isHost=false;actsRef.off('child_added',onQueued);try{hostRef.onDisconnect().cancel()}catch(e){}if(remoteS)S=remoteS;render()}
-function startTable(){base=db.ref('t/'+code);hostRef=base.child('host');actsRef=base.child('acts');S=fresh();render();showInvite();netStatus('Connecting…');
- const me=base.child('online/'+pid);
- db.ref('.info/connected').on('value',s=>{if(s.val()===true){me.onDisconnect().remove();me.set({nick:nick||'',v:PV,ver:VER,at:firebase.database.ServerValue.TIMESTAMP});netStatus(hostV?'':'Opening the table…');setTimeout(hostTick,300)}else netStatus('Reconnecting…')});
+function startTable(){const refs=tableRefs(db,code);base=refs.table;hostRef=refs.host;actsRef=refs.actions;S=fresh();render();showInvite();netStatus('Connecting…');
+ db.ref('.info/connected').on('value',s=>{if(s.val()===true){announcePresence(base,pid,nick,TS);netStatus(hostV?'':'Opening the table…');setTimeout(hostTick,300)}else netStatus('Reconnecting…')});
  base.child('online').on('value',s=>{onV=s.val()||{};online=new Set(Object.keys(onV));if(!isHost)render()});
  hostRef.on('value',s=>{hostV=s.val();emptySince=hostV?0:emptySince||now();if(isHost){if(hostV&&hostV.k!==pid)stepDown();return}netStatus(hostV?'':(loaded&&S.seats.length?(S.phase==='lobby'&&!imOwner()?'The host stepped away — if they’re not back in about a minute and a half, someone takes over…':'The host stepped away — someone will take over in a few seconds…'):'Waiting for the host to open the table…'))});
  base.child('own').on('value',s=>{ownAt=+s.val()||0});
- base.child('state').on('value',snap=>{const v=snap.val();let st=null;try{st=typeof v==='string'?JSON.parse(v):null}catch(e){}if(st&&!Array.isArray(st.seats))st=null;remoteS=st;
+ base.child('state').on('value',snap=>{const st=parseStoredState(snap.val());remoteS=st;
   const first=!loaded;loaded=true;
   if(first&&!st&&ls.get('sl.host.'+code)!=='1'){closed('This table doesn’t exist yet, or it has closed.');return}
-  if(first&&st&&now()-(st.upd||0)>12*3600e3&&ls.get('sl.host.'+code)!=='1'){closed('This table has closed.');return}
+  if(first&&st&&now()-(st.upd||0)>TABLE_CLOSED_AFTER_MS&&ls.get('sl.host.'+code)!=='1'){closed('This table has closed.');return}
   if(first)hostTick();
   if(!isHost&&st){S=st;got=true;if(pend&&(S.phase!=='play'||S.turn!==seatOf(pid)))pend=null;render()}});
- setInterval(hostTick,5000)}
+ setInterval(hostTick,LEASE_CHECK_MS)}
 function closed(msg){$('me').classList.remove('mine');document.querySelector('.felt').classList.remove('mine');$('chT').innerHTML=$('chB').innerHTML='';isHost=false;stopShow();try{base.child('online/'+pid).remove()}catch(e){}base.off();S=null;$('invite').hidden=true;$('status').textContent=msg;
  $('mid').innerHTML='<div class="panel"><p>Ask the host for a fresh link, or start your own table.</p><div class="btns"><button data-a="host">Start a new table</button></div></div>'}
 async function keepAwake(){if(keepAwake.on)return;keepAwake.on=1;const req=async()=>{try{if(navigator.wakeLock)await navigator.wakeLock.request('screen')}catch(e){}};await req();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')req()})}
 function showInvite(){const link=location.origin+location.pathname+'?t='+code;$('invite').hidden=false;$('ilink').textContent=link;
  $('wa').href='https://wa.me/?text='+encodeURIComponent('Satti Lavani! 🃏 Tap to join our table, type your name and take a seat: '+link)}
 function goTable(c,seat,fresh){ls.set('sl.host.'+c,'1');if(fresh)ls.set('sl.setup.'+c,'1');/* a new table starts on the setup screen */ls.set('sl.lasthost',c);if(seat)ls.set('sl.autoseat.'+c,'1');location.href=location.pathname+'?t='+c}
-const newCode=()=>Math.random().toString(36).slice(2,8);
-function quit(then){if(S&&base){if(isHost){leaveSeat(pid);commit();hostRef.remove()}else if(seatOf(pid)>=0)actsRef.push({k:pid,t:'leave',d:{},nick});base.child('online/'+pid).remove()}
+const newCode=()=>newTableCode(Math.random);
+function quit(then){if(S&&base){if(isHost){leaveSeat(pid);commit();hostRef.remove()}else if(seatOf(pid)>=0)sendAction(actsRef,{playerId:pid,type:'leave',data:{},nick});base.child('online/'+pid).remove()}
  ls.set('sl.host.'+code,'');if(ls.get('sl.lasthost')===code)ls.set('sl.lasthost','');setTimeout(then,700)}
 function leaveTable(){quit(()=>{location.href=location.pathname})}
 function newTable(){const seated=!S||seatOf(pid)>=0||!S.seats.length;quit(()=>goTable(newCode(),seated,true))}
 function landing(){const last=ls.get('sl.lasthost');$('status').textContent='Start a table, then share the link on WhatsApp';
  $('mid').innerHTML=`<div class="panel"><h2>Host a game</h2><p>Start a table on this phone or computer, then send the invite link to the family. Nobody needs an account.</p><div class="btns"><button data-a="host">Start a new table</button>${last?`<button class="alt" data-a="reopen">Reopen my last table</button>`:''}</div><p class="note">Got a link from someone? Just open it — it brings you straight to their table.</p></div>`}
 const awayT={};let tickAt=0,hold=0;
-setInterval(()=>{const t=now();if(t-tickAt>3000)hold=t+2500;tickAt=t;/* just woke up: let queued taps arrive before any timeout */
- if(!isHost||!S||S.phase!=='play'||t<hold||t-hostOk>15000)return;const i=S.turn,x=S.seats[i];if(!x)return;
+setInterval(()=>{const t=now();if(t-tickAt>WAKE_GAP_MS)hold=t+WAKE_HOLD_MS;tickAt=t;/* just woke up: let queued taps arrive before any timeout */
+ if(!isHost||!S||S.phase!=='play'||t<hold||t-hostOk>HOST_WRITE_STALE_MS)return;const i=S.turn,x=S.seats[i];if(!x)return;
  const away=!x.bot&&!online.has(x.k)&&x.k!==myKey;if(away)awayT[x.k]=awayT[x.k]||t;else delete awayT[x.k];
  const d=turnDeadline(fromStored(S),{isAway:away,awayForMs:away?t-awayT[x.k]:0,isMe:x.k===myKey,pageProtocol:(onV[x.k]||{}).v});
- if(t-S.turnAt<d.dueMs)return;if(runEngine(g=>moveForTurn(g,d.reason,engineEnv)))commit()},250);
+ if(t-S.turnAt<d.dueMs)return;if(runEngine(g=>moveForTurn(g,d.reason,engineEnv)))commit()},HOST_LOOP_MS);
 
 /* ---- player actions ---- */
 function act(t,d){if(isHost){apply(pid,t,{...d,nick});pend=null;commit();return}
- if(!actsRef){toast('Not connected yet — hang on a moment');pend=null;render();return}actsRef.push({k:pid,t,d:d||{},nick}).catch(()=>toast('Could not send — check your connection'))}
+ if(!actsRef){toast('Not connected yet — hang on a moment');pend=null;render();return}sendAction(actsRef,{playerId:pid,type:t,data:fromStored(d||{},ACTION_DATA),nick}).catch(()=>toast('Could not send — check your connection'))}
 
 /* ---- render ---- */
 const card=(c,cls='')=>{const{r,s}=pc(c);return`<span class="cd ${red(s)?'r':''} ${cls}" data-c="${c}"><b>${RN[r]}</b><i>${SYM[s]}</i></span>`};
@@ -327,8 +328,8 @@ function lenSet(t,v,now){const[mn,mx]=LR[t];v=Math.max(mn,Math.min(mx,Math.round
  clearTimeout(lenSet.t);lenSet.t=setTimeout(()=>{const d=lenDraft;lenDraft=null;if(d)hostDo('set',{f:'len',v:d})},now?0:450)}
 /* the host's page checks for a newer release; the banner shows between rounds only */
 let newVer='';
-const vkey=v=>{const m=String(v||'').match(/^([A-Z])\.(\d+)$/);return m?[m[1],+m[2]]:null},vNewer=(a,b)=>{const x=vkey(a),y=vkey(b);return!!x&&!!y&&(x[0]>y[0]||x[0]===y[0]&&x[1]>y[1])};
-function verCheck(){if(!isHost||!window.fetch||verCheck.busy)return;verCheck.busy=1;fetch(location.pathname+'?vc='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/VER='([^']+)'/);if(m&&vNewer(m[1],VER)&&m[1]!==newVer){newVer=m[1];render()}}).catch(()=>{}).finally(()=>{verCheck.busy=0})}
+const vNewer=isNewerVersion;
+function verCheck(){if(!isHost||!window.fetch||verCheck.busy)return;verCheck.busy=1;fetchLiveVersion(location.pathname,Date.now()).then(live=>{if(live&&isNewerVersion(live,VER)&&live!==newVer){newVer=live;render()}}).catch(()=>{}).finally(()=>{verCheck.busy=0})}
 setInterval(()=>{if(isHost&&S&&S.phase!=='play')verCheck()},300000);
 const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
 function updBanner(){const el=$('updb'),on=isHost&&S&&S.phase!=='play'&&!fin();
@@ -461,9 +462,9 @@ document.addEventListener('change',e=>{const t=e.target;if(t.classList&&t.classL
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('lenv')){e.target.blur()}});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.a==='play'){e.preventDefault();onAct(e.target)}});
 $('fbf').addEventListener('submit',e=>{e.preventDefault();if(!fbR){toast('Tap a star first — 1 to 5');return}if(!db){toast('Not connected — try again in a moment');return}
- const b=$('fbsend'),d={r:fbR,msg:$('fbm').value.trim().slice(0,1000),code:(code||'').slice(0,12),dev:device().slice(0,120),v:VER,at:TS()},nm=$('fbn').value.trim().slice(0,40);if(nm)d.name=nm;b.disabled=true;
- db.ref('feedback').push(d).then(()=>{toast('Thank you! Nikhil will read it 🙏');$('fbm').value='';fbR=0;fbStars();fbOpen(false)},()=>toast('Couldn’t send — check your connection and try again')).finally(()=>{b.disabled=false})});
+ const b=$('fbsend'),d={r:fbR,msg:$('fbm').value.trim().slice(0,1000),code:(code||'').slice(0,12),dev:device().slice(0,120)},nm=$('fbn').value.trim().slice(0,40);if(nm)d.name=nm;b.disabled=true;
+ sendFeedback(db,d,TS).then(()=>{toast('Thank you! Nikhil will read it 🙏');$('fbm').value='';fbR=0;fbStars();fbOpen(false)},()=>toast('Couldn’t send — check your connection and try again')).finally(()=>{b.disabled=false})});
 $('chat').addEventListener('submit',e=>{e.preventDefault();const t=$('msg').value.trim();if(!t)return;act('ch',{text:t});$('msg').value='';$('msg').blur();$('chatpanel').hidden=true});
-if(!window.firebase||!FIREBASE_CONFIG){S=null;$('status').textContent=FIREBASE_CONFIG?'Couldn’t load the game’s connection code — check your internet and reload.':'Setup needed: paste your Firebase config into index.html.'}
-else{firebase.initializeApp(FIREBASE_CONFIG);db=firebase.database();visit();db.ref('.info/serverTimeOffset').on('value',s=>{offset=s.val()||0});if(!code)landing();else startTable()}
+if(!window.firebase){S=null;$('status').textContent='Couldn’t load the game’s connection code — check your internet and reload.'}
+else{const fb=connectFirebase(firebase);db=fb.db;serverNow=fb.serverNow;visit();if(!code)landing();else startTable()}
 }
