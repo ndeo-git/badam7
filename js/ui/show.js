@@ -258,6 +258,7 @@ export function checkChampion() {
   if (over.how === 'won') startChampionShow();
 }
 
+/** The champion show: fanfare, confetti twice, the champion's name and the podium; it closes itself after a while. */
 function startChampionShow() {
   const over = /** @type {import('../model/schema.js').MatchOver} */ (game().matchOver);
   const champion = over.standings[0];

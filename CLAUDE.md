@@ -3,8 +3,63 @@
 Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लावणी, a.k.a. Badam 7 / Sevens) with family and relatives over WhatsApp links. No accounts for players.
 
 - Live site: https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root)
-- Everything is in one file: `index.html` (HTML + CSS + JS, no build step). Keep it that way unless asked.
+- Native ES modules, no build step (since A.15): `index.html` (markup), `styles.css`, `js/**` (see "Code layout" below and ARCHITECTURE.md). GitHub Pages serves the repo as it is.
 - Deploy = commit and push to `main`. Pages updates in ~1–2 minutes. The link must never change.
+
+## Code layout (since A.15)
+
+Full map, data layout, the life of a move and the host lease: **ARCHITECTURE.md**.
+
+### Where things live
+
+- **Rules, scoring, match, seats:** `js/engine/round.js`, `match.js`, `actions.js`
+- **Cards:** `js/engine/cards.js`
+- **AI:** `js/engine/ai.js`
+- **State shape and the stored-key ↔ readable-name mapping:** `js/model/schema.js`
+- **Settings, game length, rounds estimate:** `js/model/settings.js`
+- **Firebase, host lease, table, stats and log:** `js/sync/*`
+- **Following the table and running the host:** `js/sync/connection.js`
+- **Screens:** `js/ui/render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, chat, notices, prompts, feedback), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers)
+- **Styles:** `styles.css`
+- **Entry points:** `js/main.js` (game), `js/admin/admin.js` (admin)
+- **Version:** `js/version.js`, the `VER='…'` marker in index.html, and every `?v=`
+
+### Module rules
+
+- **Engine and model are pure:** no DOM, Firebase, storage, timers, `Date.now()` or `Math.random()`. Time, random numbers and side effects come in through `env` (`now`, `random`, `emit`, `newRoundStatsId`).
+- **Sync never draws:** it reaches the screen through the `screen` hooks in `connection.js`.
+- **UI never writes Firebase:** it calls sync (`sendRequest`, `hostControl`, `rename`, `leaveTable`).
+- **`main.js` only wires;** it is the only reader of the Firebase global.
+- **Stored keys never change.** Code uses readable names; `fromStored()` / `toStored()` in `js/model/schema.js` is the only translation. Unknown keys pass through, so newer and older pages lose nothing. A new field needs an entry there, and a default wherever it's read.
+- **Every import and asset carries `?v=<version>`,** so a phone always loads one matching set. Releasing means replacing the version everywhere (index.html, admin.html, `js/`). `tests/lint.js` checks they agree.
+- **No inline event handlers:** all taps go through `controls.js` (admin: `admin.js`). Nothing else on `window` except the Firebase global and the admin test hook `__adminTest`.
+
+### Readability standard
+
+- **Every file** opens with a header comment: what it does, what it depends on, and what must never go in it.
+- **Every top-level function** has JSDoc: what it does, its inputs and outputs, and why (rule reasons, edge cases). `tests/lint.js` checks this.
+- **Comments explain why,** not what.
+- **Descriptive names** (`gameState`, `weights`, `score`), and named constants for timings and limits (e.g. `TAKEOVER_GRACE_MS`).
+- **One statement per line,** short single-purpose functions under section headings. Prettier formats (`.prettierrc.json`, dev-only): `tests/node_modules/.bin/prettier --write js styles.css`.
+- **Light type safety:** `// @ts-check` with JSDoc types in every module; TypeScript checks them in `tests/lint.js`. Nothing is compiled.
+
+### Supported browsers
+
+- **Pages:** ES2020 only (Safari 14+, Chrome 90+, recent Firefox and Samsung Internet). No top-level await, class fields, `??=`, `.at()`, `structuredClone` or `Object.hasOwn`. `tests/lint.js` parses every module as ES2020.
+- **Tests:** Node 22.12+ (they load the modules with `require`).
+
+### Rollback
+
+`a14-baseline` is a git tag on the last single-file release (A.14, 47b8750). To go back if A.15 misbehaves at a game night:
+
+- **Fastest:**
+  ```
+  git revert --no-edit a14-baseline..HEAD
+  git push
+  ```
+  This adds commits that undo A.15; the history is kept. Phones pick it up within 10 minutes, or with `?v=2`.
+- **Or:** `git checkout a14-baseline -- index.html admin.html tests`, delete `styles.css`, `js/` and `ARCHITECTURE.md`, then commit and push.
+- **After either:** tell everyone to reload. Phones on A.15 see A.14 as older, so the update banner won't prompt them. Stored data needs nothing: the format never changed.
 
 ## Game rules (this family's house rules)
 
@@ -31,7 +86,7 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
   - `online/<pid>`: presence `{nick, v, at}`, with `onDisconnect().remove()`. `v` is the page version (`PV`, now 2); the host passes for players on pages older than 2, which have no Pass button.
   - `host`: `{k: pid, at}`, the host lease.
   - `log/<push id>`: the table's event log for the admin's Day view (A.14), written only by the host, never read by players: `host`, `deal`, `round`, `match`, `reset` entries with server time.
-- **Host-authoritative.** One browser is the host. It runs the engine (`apply`, `play`, `pass`, `deal`, bots/AI) and writes `state`. Everyone else only renders `state` and pushes actions.
+- **Host-authoritative.** One browser is the host. It runs the engine (`js/engine/`: `applyQueuedAction`, `playCard`, `passTurn`, `dealRound`, the AI) and writes `state`. Everyone else only renders `state` and pushes actions.
 - **Host election:** every client runs a transaction on `host` every 5 s. You keep the lease by refreshing `at`, and you may claim it if it is empty or older than 20 s and you are a seated, online human (or the table creator). `hostOk` guards against a stale host writing after it wakes up from the background.
   - Since A.13: in the lobby, others wait 90 s (an empty lease counts from when they saw it empty), because a phone switching to WhatsApp drops its connection and the lease is removed at once. The creator (`S.owner`) can always claim an empty or stale lease, and a stand-in host hands the table back between rounds once the creator has been back 10 s (the creator's phone writes `t/<code>/own` every 5 s while it isn't host).
 - Player identity is `pid` in localStorage. Names are free text (`nick`).
@@ -53,9 +108,9 @@ Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लाव�
 ### How each phone renders
 
 - `now()` is server time. Compare host timestamps only with `now()`, or better, use ids.
-- `flashMove()` starts the local effects of a move. `live()` is false until they have settled, and everything about the next turn waits for it. `tickUI()` runs every 100 ms (chips, countdown).
-- Sounds: every one goes through `tones()`, which respects 🔊 and drops sounds that are late because the browser had audio locked. Saved per phone: `sl.bell` (sound) and `sl.hints` (own hint choice).
-- End-of-round show: `startShow`, `reveal`, `closeShow`, `stopShow`. It runs separately on each phone, only if that phone saw the round end. Tap to skip; the scores panel waits for it.
+- (Names below are in `js/ui/`.) `flashMove()` starts the local effects of a move. `live()` is false until they have settled, and everything about the next turn waits for it. `tickUI()` runs every 100 ms (chips, countdown).
+- Sounds: every one goes through `playTones()` (`js/ui/sound.js`), which respects 🔊 and drops sounds that are late because the browser had audio locked. Saved per phone: `sl.bell` (sound) and `sl.hints` (own hint choice).
+- End-of-round show (`js/ui/show.js`): `startRoundShow`, `reveal`, `closeShow`, `stopShow`. It runs separately on each phone, only if that phone saw the round end. Tap to skip; the scores panel waits for it.
 - Layers (z-index): show 38, confetti and `#fx` 39, header and emoji line 40, chat panel 41, messages `#tops` 42.
 - The page scrolls the board into view after a deal, but only once the fonts have loaded (max 1.5 s).
 
@@ -380,6 +435,33 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 
 **As built:** the opened table's detail shows under the day's table, not inside it; below 640 px each table is a small card. Starting a table doesn't count as a host change. Firebase may return the logged lists as numbered objects; admin.html reads both. While testing, the `game` test's "host leaves mid-round" step timed out now and then: if Kaka took over before the test wrote its prepared endgame, the whole round had to be played, which didn't fit in 60 s. That step now has the normal time limit.
 
+### Phase A.15 — modules and readability (done, not yet pushed)
+
+**Goal:** behaviour-neutral. index.html (116 KB, one dense script) split into native ES modules (engine / sync / ui / styles) and made readable. No gameplay, UI or data-format changes. Commits, each passing every check:
+- step 0 (tests only): 6a954a7, 9300be2;
+- a1 (CSS moved verbatim): 02ed9bd;
+- a2 (CSS formatted): 01ebb56;
+- b1 (script moved verbatim to `js/app.js`): d59a485;
+- b2 (engine): 49ac619;
+- c (sync): de7861f;
+- d (UI): 8202349;
+- e (admin): 5034c0a;
+- f (docs and finish): see the changelog.
+
+**Proof it changes nothing.** Before any change: `git tag a14-baseline`, then the baseline was recorded from the A.14 page. After every step:
+- the rules tests (84) and every e2e scenario (153 checks), including both mixed-version directions (an A.14 host with two new players, a new host with two A.14 players);
+- the replay: a seeded, frozen-clock AI match. All 176 state writes are identical to A.14's, including every random draw and timestamp;
+- the 9 screenshots (lobby, setup, ⚙ panel, turn with hints on and off, PASS stamp, round show, champion, admin Day view): identical;
+- `ai-sim`: byte-identical for the fixed seeds, plus `--estimate` at the end;
+- the escaping test (`xss`) and lint.
+
+**What isn't byte-identical (all harmless):**
+- **Key order in the stored JSON string.** A.14 never compares stored strings; every page parses them.
+- **AI player ids** (`'bot' + time`) use the server-corrected clock instead of the phone's raw clock. They only need to be unique.
+- **The update check's version marker** is now an HTML comment in index.html.
+
+**Not possible as separate verbatim commits:** steps c and d. That code shares mutable variables with the page, which ES modules can't share. The whole script had already moved verbatim in b1, and each later step is held to identical replay, screens and simulator output instead.
+
 ### Phase B — cards and players
 
 5. Player icon: last card played, cards left and a proportional mini fan.
@@ -408,6 +490,7 @@ An AI's level can't change mid-match. Removing or adding an AI during a match (r
 
 Newest first. Add an entry after every change.
 
+- 2026-12-05: Phase A.15 (COMMIT, not yet pushed): index.html split into native ES modules (`styles.css`, `js/model`, `js/engine`, `js/sync`, `js/ui`, `js/main.js`, `js/admin/admin.js`), readable with JSDoc and `// @ts-check`; one stored-key ↔ readable-name mapping (`js/model/schema.js`); pure engine (clock, random and side effects passed in); admin on the shared modules; ARCHITECTURE.md. New checks: `replay`, `shots`, `xss` scenarios, `tests/compare.js`, `tests/lint.js`, `tests/check.sh`; mixed tests both ways with two players. Replay states, screenshots and ai-sim output identical to A.14. Tag `a14-baseline` = the last single-file release.
 - 2026-12-04: Phase A.14 (240be16): admin Day view (pick a date; every table active that day with created time, rounds, players, round times, match result, host changes; click for the timeline and current state); daily Activity bars open that day; the host writes a per-table event log `t/<code>/log`.
 - 2026-12-04: Phase A.14 (admin Day view, per-table event log) planned.
 - 2026-12-04: Phase A.13 (1b2507b): fixes the missing Deal button after the host switches apps: the creator gets the table back, the lobby waits 90 s before another player takes over, "Host: <name>" line and stand-in explanations; 😈 replaces 🔥. e2e `takeover`.
@@ -447,12 +530,19 @@ Newest first. Add an entry after every change.
 - Keep the old state readable: add new state fields with defaults, because tables in progress may hold the older shape.
 - **Test locally before pushing.** The tests live in `tests/` (run `npm i` there once; needs Google Chrome):
   - `node tests/rules.test.js`: the rules, offline, with targaryen.
-  - `node tests/ai-sim.js --estimate`: the rounds-per-points-limit table (`EST`) in `index.html`; rerun it if the AI changes.
+  - `node tests/ai-sim.js --estimate`: the rounds-per-points-limit table (`ROUNDS_ESTIMATE` in `js/model/settings.js`); rerun it if the AI changes.
   - `node tests/ai-sim.js [rounds]`: AI tournament (Easy / Normal / Hard), about 6 s; exits 1 if the levels aren't clearly ordered or an AI move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small, and fewer rounds can't separate it from Normal.
-  - `node tests/e2e.js [game feedback admin match seats aiseats takeover settings mixed]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one; update its commit in `e2e.js` after each release. Screenshots go to `tests/out/`.
+  - `sh tests/check.sh [--estimate]`: everything below in one go (about 10 minutes): the rules, every e2e scenario, `compare.js` and `lint.js`. Run it after every change.
+  - `node tests/lint.js`: module checks: every `?v=` matches the version, ES2020 syntax, engine purity, `// @ts-check` and JSDoc on every top-level function, Prettier formatting, TypeScript JSDoc types.
+  - `node tests/compare.js [save] [--estimate]`: compares this run's outputs with `tests/out/baseline/`:
+    - the replay's states, parsed (key order ignored);
+    - the 9 screenshots, pixel by pixel (16+ changed pixels in a 16×16 area count; scattered anti-aliasing and gradient dithering don't);
+    - the `ai-sim` output, byte for byte.
+    `save` records a new baseline. Re-record it from the previous release when a change is meant to look or behave differently.
+  - `node tests/e2e.js [game feedback admin match seats aiseats takeover settings mixed replay shots xss]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase in node that checks every read and write against `database.rules.json`. `mixed` plays the previous page (from git) against the new one, both directions with two players each; update its commit in `e2e.js` after each release. `replay` plays a seeded 3-round AI match with a frozen clock and records every state write. `shots` captures 9 screens at 390×844. `xss` checks player-typed text on every screen stays text. At most 4 scenarios run at once (`E2E_JOBS`), and `DEBUG=1` shows the pages' console errors. Screenshots go to `tests/out/`.
   - Firebase's own emulator needs Java, which isn't installed.
 - Test tips: cards bob, so use real pointer taps in automated tests. Card codes are `13S`, not `KS`. Deals are random, so rerun a test that missed a branch. Check 3 and 8 players on short (640 px) and tall (844 px) screens, and reduced motion.
-- **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page; save the old `index.html` from git. Keep writing old fields that older pages read.
+- **Mixed versions:** some phones will still have the previous page. Test a new host with an old page and an old host with a new page (`e2e.js mixed`). Keep writing old fields that older pages read.
 - After pushing, check that the live page matches the repo, then ask everyone to reload, host first.
 - GitHub Pages lets browsers keep a page for up to 10 minutes (`max-age=600`), so a normal reload right after a push can still show the old page. Tell people to wait 10 minutes, press ⌘⇧R on a laptop, or add `?v=2` to the link.
 - After pushing, ask Nikhil to test a real game with family before starting the next phase.

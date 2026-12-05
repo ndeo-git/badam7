@@ -222,6 +222,10 @@ let announcementsReady = false;
 /** Notices arriving together are spaced out. */
 const NOTICE_GAP_MS = 700;
 
+/**
+ * Shows calls this phone hasn't shown yet (not the ones already there when the page opened), once the card that
+ * caused them has landed, spaced out when several arrive together.
+ */
 export function checkAnnouncements() {
   if (!session.hasState) return;
   const state = game();
@@ -410,6 +414,7 @@ let aiSeatQuestion = null;
 export function askAboutAiSeat(question) {
   aiSeatQuestion = question;
 }
+/** The host's open AI-seat question, or null. */
 export const currentAiSeatQuestion = () => aiSeatQuestion;
 
 /** The AI-seat question, or '' when there's none (or it no longer applies). */
@@ -539,6 +544,10 @@ export function drawHostPrompt() {
 /** Players whose presence carries no version are on a page before A.10. */
 const OLDEST_KNOWN_VERSION = 'A.9';
 
+/**
+ * For the host, between rounds only (never mid-round): "New version available — tap to reload", and who is still
+ * on an older page.
+ */
 export function drawUpdateBanner() {
   const banner = byId('updb');
   const state = session.gameState;

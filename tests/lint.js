@@ -34,6 +34,19 @@ for (const f of PURE) {
   for (const w of ['document', 'window', 'localStorage', 'navigator', 'firebase', 'Date.now', 'Math.random', 'setTimeout', 'setInterval'])
     if (new RegExp('\\b' + w.replace('.', '\\.') + '\\b').test(code)) fail(`${rel(f)}: uses ${w} (engine and model must stay pure)`);
 }
+// every top-level function (declarations and functions assigned to constants) has a JSDoc comment
+for (const f of REWRITTEN) {
+  const text = fs.readFileSync(f, 'utf8'), comments = [];
+  const ast = acorn.parse(text, { ecmaVersion: 2020, sourceType: 'module', onComment: (block, value, start, end) => { if (block && value.startsWith('*')) comments.push(end); } });
+  const documented = node => comments.some(end => end <= node.start && !/\S/.test(text.slice(end, node.start).replace(/^\s*export\s*/, '')));
+  for (let node of ast.body) {
+    const outer = node;
+    if (node.type === 'ExportNamedDeclaration' && node.declaration) node = node.declaration;
+    const fn = node.type === 'FunctionDeclaration' ? node.id.name
+      : node.type === 'VariableDeclaration' && node.declarations.length === 1 && /Function/.test((node.declarations[0].init || {}).type) ? node.declarations[0].id.name : null;
+    if (fn && !documented(outer)) fail(`${rel(f)}: function ${fn} has no JSDoc comment`);
+  }
+}
 try { execFileSync(path.join(BIN, 'prettier'), ['--check', ...REWRITTEN], { cwd: ROOT, stdio: 'pipe' }); } catch (e) { fail('Prettier: not formatted:\n' + e.stdout.toString() + e.stderr.toString()); }
 // TypeScript can't follow imports with ?v=, so it checks a copy with the queries removed (same lines, same columns)
 const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lint-'));

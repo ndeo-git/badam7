@@ -39,6 +39,7 @@ const CUSTOM_START = { rounds: 12, pts: 250 };
 /** Steps are sent after this pause, so holding + doesn't write on every step. */
 const SEND_DELAY_MS = 450;
 
+/** Is the ⚙ panel open? */
 export const isPanelOpen = () => panelOpen;
 
 /** The custom value shown: the draft, else the table's, else the starting value. @param {CustomLengthType} type */
@@ -208,6 +209,7 @@ function myRows() {
   return hints + sound + vibration;
 }
 
+/** The ⚙ panel: table settings above my own for the host; my own (and a summary of the table's) for others. */
 function panelHtml() {
   const hostView = session.isHost && session.gameState;
   const tableNote =

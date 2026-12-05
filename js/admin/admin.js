@@ -45,10 +45,13 @@ let loading = false;
 let selectedDay = '';
 let openTable = '';
 
+/** Server time (the device clock corrected by Firebase's offset), for "ago" and the active-tables check. */
 const now = () => Date.now() + serverOffset;
+/** Replaces the page's main area. */
 const showMain = (/** @type {string} */ html) => {
   $('main').innerHTML = html;
 };
+/** Two digits: 7 → '07'. */
 const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -712,6 +715,7 @@ function dayDetail(table) {
   return `<div class="cols"><div><h3>Timeline</h3>${timeline}${olderPage}</div><div><h3>Current state</h3>${now0}</div></div>`;
 }
 
+/** The Day view panel: date picker, one row per active table, and the opened table's detail. */
 function dayView() {
   if (!selectedDay) selectedDay = dayKey(now());
   const tables = dayData(selectedDay);
@@ -730,6 +734,7 @@ function dayView() {
 // Active tables, inbox, upkeep
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Tables with someone online right now, most recently active first. Opening one joins it as a watcher. */
 function activeTables() {
   const time = now();
   const rows = [];
@@ -761,6 +766,7 @@ function activeTables() {
   return `<section class="panel"><h2>Active tables right now <span class="note">(${rows.length})</span></h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>Table</th><th class="n">Online</th><th>Seated</th><th>Now</th><th>Last move</th></tr></thead><tbody>${body}</tbody></table></div><p class="note">Opening a table link joins it as a watcher, and everyone there sees you online.</p>` : '<p class="empty">Nobody is playing right now.</p>'}</section>`;
 }
 
+/** The feedback inbox, newest first, with read marks and delete. */
 function inbox() {
   const read = (data.admin && data.admin.read) || {};
   const list = Object.entries(data.feedback)
@@ -820,6 +826,7 @@ function upkeep(m) {
  <p><b>This device</b> — ${me ? (mine ? 'excluded from player counts.' : 'counted as a player when it opens the game.') : 'hasn’t opened the game yet.'} ${me ? `<button type="button" class="alt sm" data-a="me">${mine ? 'Count this device again' : 'Exclude this device'}</button>` : ''}<br><span class="note">Exclude each phone and computer you play on. It only affects player counts; tables and rounds you play still count. ${excludedCount} device${excludedCount === 1 ? '' : 's'} excluded.</span></p></section>`;
 }
 
+/** Draws the whole admin page from the loaded data. */
 function draw() {
   const m = model();
   const returning = Object.values(m.days).filter(days => days.size >= 2).length;
