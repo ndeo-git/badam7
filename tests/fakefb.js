@@ -18,6 +18,7 @@ class FakeFB {
   db(auth) { const d = targaryen.database(RULES, this.data); return auth ? d.as(auth) : d; }
   canRead(auth, p) { return this.db(auth).read('/' + norm(p)).allowed; }
   get(p) { return clone(getAt(this.data, p)); }
+  record(re) { this.rec = re; this.recorded = []; } // keep every value written to paths matching re (replay test)
   put(p, v) { // test helper: write without rules
     const ks = parts(p); if (!ks.length) { this.data = clone(v) || {}; return this.broadcast(); }
     let o = this.data; for (const k of ks.slice(0, -1)) { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }
@@ -29,6 +30,7 @@ class FakeFB {
     if (!res.allowed) { this.denied.push({ who: ctx.name, kind, path: norm(p), value: v, info: res.info }); return false; }
     this.data = clone(res.newDatabase.snapshot('/').val()) || {};
     this.log.push({ who: ctx.name, kind, path: norm(p) });
+    if (this.rec && this.rec.test(norm(p))) this.recorded.push({ path: norm(p), v: this.get(p) }); // record(): what was written, in order
     this.broadcast(); return true;
   }
   broadcast() { for (const ctx of this.pages) for (const l of ctx.L.values()) this.deliver(ctx, l); }
