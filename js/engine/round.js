@@ -1,35 +1,25 @@
 // @ts-check
 /**
- * round.js — one round: dealing, playing a card, passing, the Sure / Not-sure calls, and when the host must move
- * for a player (AI think time, turn timer, people who are away).
+ * round.js — one round, for any game: dealing, playing a card, passing, turns and the move history, and when the
+ * host must move for a player (AI think time, turn timer, people who are away). The game's own rules come from the
+ * game module in env.game (see game.js).
  *
  * Every function here changes the GameState it's given (only the host runs them) and reaches the outside world
  * only through `env`: the clock, the random numbers and `emit` for stats, log entries and notices. That keeps the
  * engine runnable in Node tests and, later, on a server.
  *
- * Depends on: cards.js, ai.js, match.js (round end and seats; the two import each other, functions only),
- * model/settings.js. Used by: engine/actions.js, sync (the host).
+ * Depends on: cards.js, match.js (round end and seats; the two import each other, functions only),
+ * model/settings.js, and the game module passed in env. Used by: engine/actions.js, sync (the host).
  * Never put here: DOM, Firebase, Date.now(), Math.random(), localStorage.
  */
 
-import {
-  CARD_PATTERN,
-  RANK_LABEL,
-  SUIT_SYMBOL,
-  OPENING_CARD,
-  fitsPiles,
-  emptyPiles,
-  fullDeck,
-  shuffle,
-  canGoOutAlone,
-} from './cards.js?v=A.15';
-import { pickCard } from './ai.js?v=A.15';
+import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.15';
 import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.15';
 import { settingsOf } from '../model/settings.js?v=A.15';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Card} Card */
-/** @typedef {import('./ai.js').AiView} AiView */
+/** @typedef {import('./game.js').GameModule} GameModule */
 
 /**
  * What the engine may use from the outside world. The page passes the real clock and Math.random; tests pass
@@ -39,6 +29,7 @@ import { settingsOf } from '../model/settings.js?v=A.15';
  * @property {() => number} random     Like Math.random.
  * @property {(event: EngineEvent) => void} emit  Stats, log entries and notices. Performed at once, in order.
  * @property {() => string|null} newRoundStatsId  A fresh id for this round's stats, or null when offline.
+ * @property {GameModule} game        The table's game.
  */
 
 /**
@@ -58,9 +49,6 @@ export const SETTLE_MS = { play: 1600, pass: 1200 };
 
 /** Only the last few moves are kept for the "Recent" line and the AI; the move count is what tells moves apart. */
 const HISTORY_LENGTH = 8;
-
-/** Only the last few calls are kept; each phone shows each call id once. */
-const ANNOUNCEMENTS_KEPT = 8;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Looking things up
@@ -84,43 +72,22 @@ export const seatNames = gameState => gameState.seats.map(seat => String(seat.na
 export const humanCount = gameState => gameState.seats.filter(seat => !seat.isAI).length;
 
 /**
- * Is this card a legal play right now? Malformed codes from the network are never legal.
- * @param {GameState} gameState
- * @param {Card} card
- */
-export function isLegalMove(gameState, card) {
-  if (!CARD_PATTERN.test(card)) return false;
-  return fitsPiles(card, gameState.piles, !!gameState.isFirstMove);
-}
-
-/** @param {GameState} gameState @param {number} seat @returns {Card[]} The cards this seat may play now. */
-export const legalMoves = (gameState, seat) =>
-  (gameState.hands[seat] || []).filter(card => isLegalMove(gameState, card));
-
-/**
- * What a player at this seat may see. AI players get only this, never other hands.
+ * The cards this seat may play now (the game's rules); empty means the seat must pass.
  * @param {GameState} gameState
  * @param {number} seat
- * @returns {AiView}
+ * @param {GameModule} game
+ * @returns {Card[]}
  */
-export function aiViewFor(gameState, seat) {
-  return {
-    me: seat,
-    piles: gameState.piles,
-    isFirstMove: !!gameState.isFirstMove,
-    cardsLeft: gameState.hands.map(hand => (hand || []).length),
-    calls: gameState.calls || {},
-    history: (gameState.history || []).slice(),
-  };
-}
+export const legalMoves = (gameState, seat, game) => game.legalMoves(gameState, seat);
 
 // ---------------------------------------------------------------------------------------------------------------
 // Moves
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Plays a card for a seat. Refuses (returns false) a card the seat doesn't hold or that doesn't fit, so a bad
- * message from the network can't change the game. Playing the last card ends the round.
+ * Plays a card for a seat. The game refuses (false) a card the seat doesn't hold or that isn't legal, so a bad
+ * message from the network can't change the game. When the play ends the round, the round is scored; otherwise
+ * the next turn is set up and the game makes its calls.
  * @param {GameState} gameState
  * @param {number} seat
  * @param {Card} card
@@ -128,23 +95,18 @@ export function aiViewFor(gameState, seat) {
  * @returns {boolean} Whether the card was played.
  */
 export function playCard(gameState, seat, card, env) {
-  const hand = gameState.hands[seat];
-  const position = hand.indexOf(card);
-  if (position < 0 || !isLegalMove(gameState, card)) return false;
-  hand.splice(position, 1);
+  if (!env.game.playCard(gameState, seat, card)) return false;
   const rank = parseInt(card, 10);
   const suit = /** @type {'S'|'H'|'C'|'D'} */ (card.slice(-1));
-  const pile = gameState.piles[suit];
-  gameState.piles[suit] = pile ? [Math.min(pile[0], rank), Math.max(pile[1], rank)] : [7, 7];
-  gameState.isFirstMove = false;
   gameState.lastMove = { seat, card };
   gameState.statusLine = nameOfSeat(gameState, seat) + ' played ' + RANK_LABEL[rank] + SUIT_SYMBOL[suit];
   recordMove(gameState, seat, card);
-  if (!hand.length) {
-    endRound(gameState, seat, env);
+  const winner = env.game.roundWinner(gameState, seat);
+  if (winner >= 0) {
+    endRound(gameState, winner, env);
   } else {
     startNextTurn(gameState, seat, SETTLE_MS.play, env);
-    makeCalls(gameState, env);
+    env.game.updateCalls(gameState, env);
   }
   return true;
 }
@@ -184,55 +146,10 @@ function recordMove(gameState, seat, card) {
  * @param {EngineEnv} env
  */
 function startNextTurn(gameState, seat, settleMs, env) {
-  gameState.turn = (seat + 1) % gameState.seats.length;
+  gameState.turn = env.game.nextSeat
+    ? env.game.nextSeat(gameState, seat)
+    : (seat + 1) % gameState.seats.length;
   gameState.turnStartsAt = env.now() + settleMs;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Sure / Not-sure calls (A.5)
-// ---------------------------------------------------------------------------------------------------------------
-
-/**
- * Can this seat go out on its own? Malformed cards are ignored.
- * @param {GameState} gameState
- * @param {number} seat
- */
-export const isSure = (gameState, seat) =>
-  canGoOutAlone(
-    (gameState.hands[seat] || []).filter(card => CARD_PATTERN.test(card)),
-    gameState.piles
-  );
-
-/**
- * The game makes everyone's calls, after every play: on reaching 2 cards and again at 1 card, and out of turn
- * when someone's play unblocks a Not-sure player ("now SURE"). Sure never turns back into Not sure, so only that
- * one change is announced out of turn.
- * @param {GameState} gameState
- * @param {EngineEnv} env
- */
-export function makeCalls(gameState, env) {
-  gameState.calls = gameState.calls || {};
-  gameState.announcements = Array.isArray(gameState.announcements) ? gameState.announcements : [];
-  gameState.seats.forEach((_, seat) => {
-    const cardsLeft = (gameState.hands[seat] || []).length;
-    if (cardsLeft < 1 || cardsLeft > 2) return;
-    const call = /** @type {'sure'|'unsure'} */ (isSure(gameState, seat) ? 'sure' : 'unsure');
-    const previous = gameState.calls[seat];
-    const isNewCount = !previous || previous.cardsLeft !== cardsLeft;
-    if (!isNewCount && previous.call === call) return;
-    gameState.calls[seat] = { call, cardsLeft };
-    if (!isNewCount && call !== 'sure') return;
-    const announcement = {
-      id: [gameState.round, gameState.moveCount || 0, seat, cardsLeft, call].join('-'),
-      seat,
-      call,
-      cardsLeft,
-      outOfTurn: !isNewCount,
-      at: env.now(),
-    };
-    gameState.announcement = announcement; // the latest alone, for pages before A.5
-    gameState.announcements = gameState.announcements.concat([announcement]).slice(-ANNOUNCEMENTS_KEPT);
-  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -240,14 +157,15 @@ export function makeCalls(gameState, env) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Clears the board for a new round (or for the lobby).
+ * Clears the board for a new round (or for the lobby): the hands, the move history and the calls here, the game's
+ * own table (piles, a trick …) in the game module.
  * @param {GameState} gameState
+ * @param {GameModule} game
  */
-export function clearBoard(gameState) {
+export function clearBoard(gameState, game) {
   gameState.hands = [];
-  gameState.piles = emptyPiles();
+  game.clearBoard(gameState);
   gameState.lastMove = null;
-  gameState.isFirstMove = true;
   gameState.lastCardBySeat = {};
   gameState.history = [];
   gameState.calls = {};
@@ -256,26 +174,24 @@ export function clearBoard(gameState) {
 }
 
 /**
- * Deals a round: seats anyone waiting for a seat, shuffles, deals the whole deck round-robin, and gives the first
- * turn to whoever holds 7♥. Needs 3–8 seats. A round dealt while first place is tied is the sudden-death round.
+ * Deals a round: seats anyone waiting for a seat, then (with enough players for the game) shuffles, deals, and
+ * gives the first turn to whoever the game says. A round dealt while first place is tied is the sudden-death round.
  * @param {GameState} gameState
  * @param {EngineEnv} env
  */
 export function dealRound(gameState, env) {
   seatWaitingPlayers(gameState, env);
   const players = gameState.seats.length;
-  if (players < 3 || players > 8) return;
-  const deck = fullDeck();
-  shuffle(deck, env.random);
-  clearBoard(gameState);
-  gameState.hands = gameState.seats.map(() => []);
-  deck.forEach((card, index) => gameState.hands[index % players].push(card));
+  if (players < env.game.players.min || players > env.game.players.max) return;
+  const deck = env.game.newDeck(env.random);
+  clearBoard(gameState, env.game);
+  gameState.hands = env.game.dealHands(deck, players);
   while (gameState.scores.length < players) gameState.scores.push(0);
   gameState.phase = 'play';
   gameState.round++;
   gameState.suddenDeathRound =
     gameState.suddenDeathSeats && gameState.suddenDeathSeats.length ? gameState.round : 0;
-  gameState.turn = gameState.hands.findIndex(hand => hand.includes(OPENING_CARD));
+  gameState.turn = env.game.firstTurn(gameState);
   gameState.turnStartsAt = env.now();
   // this round's stats id lives in the state, so a new host can still record the round's end
   gameState.roundStats = null;
@@ -294,7 +210,7 @@ export function dealRound(gameState, env) {
     (gameState.suddenDeathRound ? 'Sudden death' : 'Round ' + ((gameState.finishedRounds || 0) + 1)) +
     ' — ' +
     nameOfSeat(gameState, gameState.turn) +
-    ' opens with 7♥';
+    env.game.openingText(gameState);
   env.emit({
     type: 'log',
     entry: {
@@ -331,12 +247,13 @@ const PASS_BUTTON_PROTOCOL = 2;
  * @param {number} seatInfo.awayForMs
  * @param {boolean} seatInfo.isMe         The seat belongs to this phone's player.
  * @param {number|undefined} seatInfo.pageProtocol  The player's page protocol (presence `v`).
+ * @param {GameModule} game
  * @returns {{dueMs: number, reason: ''|'away'|'time'|'old'}}
  */
-export function turnDeadline(gameState, { isAway, awayForMs, isMe, pageProtocol }) {
+export function turnDeadline(gameState, { isAway, awayForMs, isMe, pageProtocol }, game) {
   const seat = gameState.turn;
   const player = gameState.seats[seat];
-  const canPlay = legalMoves(gameState, seat).length > 0;
+  const canPlay = game.legalMoves(gameState, seat).length > 0;
   const settings = settingsOf(gameState);
   if (player.isAI) {
     const goingOut = canPlay && gameState.hands[seat].length === 1;
@@ -363,13 +280,9 @@ export function turnDeadline(gameState, { isAway, awayForMs, isMe, pageProtocol 
 export function moveForTurn(gameState, reason, env) {
   const seat = gameState.turn;
   const player = gameState.seats[seat];
-  if (legalMoves(gameState, seat).length > 0) {
-    const card = pickCard(
-      player.isAI ? aiLevelOf(gameState, player) : 'classic',
-      gameState.hands[seat],
-      aiViewFor(gameState, seat),
-      env.random
-    );
+  if (env.game.legalMoves(gameState, seat).length > 0) {
+    const style = player.isAI ? aiLevelOf(gameState, player) : 'classic';
+    const card = env.game.ai.pick(style, gameState, seat, env.random);
     if (!card || !playCard(gameState, seat, card, env)) return false;
     if (reason === 'away') gameState.statusLine += ' (AI stood in)';
   } else {

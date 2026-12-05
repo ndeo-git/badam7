@@ -8,13 +8,13 @@
  * the limit. Ties for first: most rounds won, then fewer points in the last round, then a sudden-death round whose
  * points don't count towards the totals.
  *
- * Depends on: round.js (the board; the two import each other, functions only), model/settings.js.
+ * Depends on: round.js (the board; the two import each other, functions only), model/settings.js, and the game
+ * module in env (the round's points).
  * Used by: round.js, actions.js, sync (the host).
  * Never put here: DOM, Firebase, Date.now(), Math.random(), localStorage.
  */
 
 import { clearBoard, nameOfSeat, seatNames, humanCount, seatOfPlayer } from './round.js?v=A.15';
-import { cardPoints } from './cards.js?v=A.15';
 import { settingsOf, lengthOf, AI_LEVELS } from '../model/settings.js?v=A.15';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
@@ -285,9 +285,7 @@ export function endRound(gameState, winner, env) {
   }
   gameState.phase = 'over';
   gameState.winner = winner;
-  gameState.lastRoundPoints = gameState.hands.map(hand =>
-    hand.reduce((sum, card) => sum + cardPoints(card), 0)
-  );
+  gameState.lastRoundPoints = env.game.roundPoints(gameState);
   gameState.statusLine = nameOfSeat(gameState, winner) + ' finished first!';
   gameState.limitBust = null;
   const isSuddenDeath =
@@ -485,7 +483,7 @@ export function finishMatch(gameState, how, champion, tieBreak, env) {
 export function endMatch(gameState, early, env) {
   if (!isMatchOn(gameState)) return;
   if (gameState.phase === 'play') {
-    clearBoard(gameState);
+    clearBoard(gameState, env.game);
     gameState.phase = 'lobby';
   }
   if (!gameState.finishedRounds) {
@@ -506,7 +504,7 @@ export function endMatch(gameState, early, env) {
  */
 export function startNewGame(gameState, env) {
   gameState.phase = 'lobby';
-  clearBoard(gameState);
+  clearBoard(gameState, env.game);
   seatWaitingPlayers(gameState, env);
   const joiners = (gameState.hostQuestions || []).filter(
     question =>

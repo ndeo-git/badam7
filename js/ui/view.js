@@ -18,7 +18,8 @@ import {
   parseCard,
   isRedSuit,
 } from '../engine/cards.js?v=A.15';
-import { seatOfPlayer, nameOfSeat, legalMoves } from '../engine/round.js?v=A.15';
+import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.15';
+import { gameFor } from '../games/index.js?v=A.15';
 import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.15';
 import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.15';
 import { escapeHtml, andList } from './dom.js?v=A.15';
@@ -37,7 +38,10 @@ export const mySeat = () => (session.gameState ? seatOfPlayer(session.gameState,
 export const nameOf = seat => nameOfSeat(game(), seat);
 
 /** @param {number} seat @returns {Card[]} */
-export const movesOf = seat => legalMoves(game(), seat);
+export const movesOf = seat => activeGame().legalMoves(game(), seat);
+
+/** The table's game module. */
+export const activeGame = () => gameFor(session.gameId);
 
 /** AI players never go away; people are "up" when online (my own seat always is). @param {Seat} seat */
 export const isPresent = seat =>

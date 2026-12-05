@@ -7,15 +7,15 @@
  * tests/ai-sim.js plays thousands of rounds with this same file; the weights were tuned there for the family's
  * scoring (fewest points left in hand). Changing any arithmetic here changes every simulated result.
  *
- * Depends on: cards.js. Used by: engine/round.js, tests/ai-sim.js.
+ * Depends on: ./rules.js. Used by: the Badam 7 module (./index.js), tests/ai-sim.js.
  * Never put here: DOM, Firebase, Date.now() or Math.random(). The random function is always passed in.
  */
 
-import { fitsPiles, growPiles, canGoOutAlone } from './cards.js?v=A.15';
+import { fitsPiles, growPiles, canGoOutAlone } from './rules.js?v=A.15';
 
-/** @typedef {import('../model/schema.js').Card} Card */
-/** @typedef {import('../model/schema.js').Piles} Piles */
-/** @typedef {import('../model/schema.js').AiStyle} AiStyle */
+/** @typedef {import('../../model/schema.js').Card} Card */
+/** @typedef {import('../../model/schema.js').Piles} Piles */
+/** @typedef {import('../../model/schema.js').AiStyle} AiStyle */
 
 /**
  * What one player may know when choosing a card.

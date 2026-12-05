@@ -33,11 +33,17 @@ js/main.js              the game page's entry point: reads the Firebase global o
 js/model/schema.js      JSDoc types (GameState, Seat, Move, Settings …) and the stored-key ↔ readable-name mapping
 js/model/settings.js    defaults, allowed values, game length, the rounds estimate
 
-js/engine/cards.js      cards, piles, which card fits, the deck, "can go out alone" (Sure)
-js/engine/ai.js         Easy / Normal / Hard / Classic; what an AI may see
-js/engine/round.js      dealing, playing, passing, the Sure / Not-sure calls, when the host moves for a player
-js/engine/match.js      round end and scoring, game length, standings, tie-breaks, sudden death, seats and prompts
+js/engine/game.js       the game-module interface (types only)
+js/engine/cards.js      playing cards for every game: codes, suits, ranks, labels, the 52-card deck, shuffling
+js/engine/round.js      a round for any game: dealing, playing, passing, turns, history, when the host moves for a player
+js/engine/match.js      round end and scoring totals, game length, standings, tie-breaks, sudden death, seats, prompts
 js/engine/actions.js    player requests and host controls, validated; taking over as host; a new table
+
+js/games/index.js       the games by id (GAMES, gameFor); tables without t/<code>/game are 'badam7'
+js/games/badam7/index.js  Badam 7 as a game module: deal, legal moves, play, round winner and points, Sure calls
+js/games/badam7/rules.js  piles, which card fits, how a pile grows, card points, "can go out alone"
+js/games/badam7/ai.js     Easy / Normal / Hard / Classic; what an AI may see
+js/games/badam7/view.js   the four suit piles in the middle of the table
 
 js/sync/firebase.js     the Firebase connection and the server clock
 js/sync/table.js        t/<code>: the state string, presence, the actions queue
@@ -54,6 +60,7 @@ js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the game-length stepper
 js/ui/social.js         reactions, chat, Sure / Not-sure notices, feedback, the host's seat prompts, update banner
 js/ui/render.js         render(): the whole screen and the middle panels (lobby, scores, standings)
+js/ui/game-views.js     each game's drawing for the middle of the table, by game id
 js/ui/controls.js       every tap, key and form (one delegated click handler; no inline handlers)
 
 js/admin/admin.js       the admin page (stats, Day view, active tables, inbox, upkeep)
@@ -66,6 +73,8 @@ js/package.json         {"type": "module"} so Node tests can load the modules; b
             model  ◄──────────────┐
               ▲                   │
 engine ───────┘                   │
+  ▲   (a game module comes in env.game; the engine never imports a game)
+games/<id> ──► engine/cards, model
   ▲                               │
 sync  (Firebase; no DOM) ─────────┤
   ▲     ▲                         │
@@ -74,7 +83,7 @@ main ──► everything (wiring only)
 admin ──► model, sync/firebase, sync/table, sync/stats, ui/dom
 ```
 
-- **engine** and **model** import only each other. `tests/lint.js` refuses DOM, Firebase, storage, timers, `Date.now`
+- **engine**, **model** and each game's rules (`js/games/<id>/`, except its `view.js`) import only each other. `tests/lint.js` refuses DOM, Firebase, storage, timers, `Date.now`
   and `Math.random` in them.
 - **sync** never draws. It reaches the screen through `screen` hooks in `connection.js` (render, toast, netStatus,
   showInvite, showClosed), which `main.js` fills in.
@@ -83,6 +92,60 @@ admin ──► model, sync/firebase, sync/table, sync/stats, ui/dom
 - The engine talks back through `env.emit(event)`: `roundDealt` and `roundFinished` (stats), `log` (event log),
   `notice` (a toast) and `settingsChanged` (remember the host's settings). `connection.js` performs each one at once,
   in order. The order matters: Firebase push ids draw random numbers.
+
+## Game modules (multi-game)
+
+The engine runs any game that implements `GameModule` (`js/engine/game.js`). A table stores its game id at
+`t/<code>/game`, written once by the table's first host. Tables without it (every table before the interface)
+are Badam 7, and an unknown id falls back to Badam 7, so a page never breaks on a newer page's game.
+
+| Hook | What the game decides | Badam 7 |
+|---|---|---|
+| `players` | how many seats can deal | 3–8 |
+| `newDeck(random)` / `dealHands(deck, n)` | the deck, the deal | 52 cards, round-robin |
+| `firstTurn(state)` / `openingText(state)` | who leads, the deal line | holder of 7♥, " opens with 7♥" |
+| `clearBoard(state)` | its own table | empty piles, 7♥ still to open |
+| `legalMoves(state, seat)` | what may be played (empty = pass) | fits a pile |
+| `playCard(state, seat, card)` | take the card from the hand and place it | onto its pile |
+| `nextSeat(state, seat)` (optional) | who plays next | the next seat (default) |
+| `roundWinner(state, seat)` | whether the play ended the round | the player who went out |
+| `roundPoints(state)` | each seat's points for the round (lowest total leads) | cards left, face value |
+| `updateCalls(state, env)` | game notices that follow from the state | Sure / Not sure |
+| `ai.pick(style, state, seat, random)` | the AI's card, from what the seat may see | Easy / Normal / Hard / Classic |
+| `settings` | the game's own settings | none yet |
+
+The engine owns everything else: turns and the move history, the settle time, passing, the timer and away players,
+round and match scoring totals, game length, standings and tie-breaks, sudden death, seats and prompts, and the AI
+framework (levels per AI player, Classic standing in for away people). The UI is shared too. Each game adds only
+its middle-of-the-table drawing (`js/games/<id>/view.js`, listed in `js/ui/game-views.js`).
+
+**Still Badam-7-flavoured, to generalise when the second game comes:**
+- the Sure / Not-sure wording on chips and in notices;
+- the "cards left in hand" panel on the round-end screen;
+- the AI-level descriptions;
+- the state fields `piles`, `isFirstMove` and `calls` live in the shared state shape (a game's own fields can be
+  added the same way, with defaults).
+
+### Sketch: a trick-taking game (5-3-2, 7-8)
+
+5-3-2 is for exactly 3 players, 7-8 for exactly 2. Both have trump, follow suit, a target number of tricks, and
+over/under carrying into the next round. As a module in `js/games/532/`:
+- `players: {min: 3, max: 3}`; `newDeck` builds the game's deck (fewer than 52 cards) and shuffles it;
+  `dealHands` deals the game's hand sizes.
+- New state fields, with defaults: `trump`, `trick` (the cards on the table this trick), `tricksWon` per seat,
+  `targets` per seat, and `carry` (over/under from the last round). Map them in `schema.js` like any field.
+- `firstTurn`: the dealer's left (or whoever the game says), after trump is chosen. Choosing trump is an extra
+  request type, validated in the module.
+- `legalMoves`: follow the led suit if you can, otherwise anything. Never empty, so nobody passes.
+- `playCard`: adds the card to `trick`. When the trick is complete, the module scores it and clears `trick`.
+- `nextSeat`: the next seat within a trick; the trick's winner after a full trick.
+- `roundWinner`: -1 until the hands are empty; then a seat for the round-end screen.
+- `roundPoints`: from tricks won against targets, including the carry.
+- `updateCalls`: nothing, or "needs 2 more tricks" style notices.
+- `ai.pick`: a trick-taking AI over the same AI framework.
+- `view.js`: draws the trick and the trump in the middle.
+- Hidden hands and trump calls need the server-side game, so each phone receives only its own view. Until then
+  hands are hidden only by the UI, as in Badam 7.
 
 ## Firebase data
 
@@ -93,6 +156,7 @@ admin ──► model, sync/firebase, sync/table, sync/stats, ui/dom
 | `t/<code>/online/<pid>` | each phone | every phone | presence `{nick, v, ver, at}`, removed on disconnect |
 | `t/<code>/host` | lease transaction | every phone | the host lease `{k, at}` |
 | `t/<code>/own` | the creator, when not host | the host | "I'm back" ping (server time) |
+| `t/<code>/game` | the table's first host | every phone | the game id (missing = `badam7`) |
 | `t/<code>/log/<push>` | host | admin | event log (host, deal, round, match, reset) |
 | `stats/…`, `feedback/…` | players (add once) | admin only | anonymous stats, feedback |
 | `admin/…` | admin | admin | excluded devices, read marks |
@@ -134,9 +198,10 @@ Unchanged: `phase`, `seats`, `hands`, `turn`, `scores`, `round`, `chat` (`{w, t,
    late tap can't count for a later turn. On the host it goes straight to the engine; elsewhere it's pushed to
    `t/<code>/acts`.
 3. **Host** (`onQueuedAction` → `engine/actions.js` `applyQueuedAction` → `applyPlayerAction` →
-   `engine/round.js` `playCard`): checked again (the rules live here). The card goes on its pile, the move is counted
-   and recorded, the next turn is set to start once the move has settled (`SETTLE_MS`), and the Sure / Not-sure
-   calls are made. A last card ends the round (`engine/match.js` `endRound`).
+   `engine/round.js` `playCard` → the game's `playCard`): checked again (the rules live in the game module). The card
+   goes on its pile, the move is counted and recorded, the next turn is set to start once the move has settled
+   (`SETTLE_MS`), and the game makes its calls (`updateCalls`: Sure / Not sure). If the game says the round is over
+   (`roundWinner`), it's scored (`engine/match.js` `endRound` with the game's `roundPoints`).
 4. **Save** (`saveState`): `toStored()` → one JSON string → `t/<code>/state`. The same `saveState` also redraws the
    host's own screen.
 5. **Every phone** (the state listener in `openTable`): `fromStored()` → `session.gameState` → `render()`.

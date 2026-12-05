@@ -19,7 +19,6 @@ import {
   passTurn,
   dealRound,
   clearBoard,
-  makeCalls,
 } from './round.js?v=A.15';
 import {
   MAX_SEATS,
@@ -37,7 +36,6 @@ import {
   startNewGame,
   answerHostQuestion,
 } from './match.js?v=A.15';
-import { emptyPiles } from './cards.js?v=A.15';
 import {
   AI_LEVELS,
   AI_LEVEL_NAMES,
@@ -82,14 +80,15 @@ export const cleanName = text =>
  * A brand-new table.
  * @param {Partial<Settings>} settings  The host's remembered settings, already validated.
  * @param {boolean} settingUp  Show the host the "Set up your table" screen first.
+ * @param {import('./game.js').GameModule} game  Sets up its own (empty) board.
  * @returns {GameState}
  */
-export function newGameState(settings, settingUp) {
-  return {
+export function newGameState(settings, settingUp, game) {
+  /** @type {GameState} */
+  const state = /** @type {*} */ ({
     phase: 'lobby',
     seats: [],
     hands: [],
-    piles: emptyPiles(),
     turn: 0,
     turnStartsAt: 0,
     isFirstMove: true,
@@ -108,7 +107,9 @@ export function newGameState(settings, settingUp) {
     moveCount: 0,
     settings: { ...DEFAULT_SETTINGS, ...settings },
     settingUp,
-  };
+  });
+  game.clearBoard(state);
+  return state;
 }
 
 /**
@@ -211,7 +212,7 @@ export function applyPlayerAction(gameState, playerId, type, data, env) {
     const staleTap = data.moveNumber != null && data.moveNumber !== (gameState.moveCount || 0);
     if (gameState.phase !== 'play' || seat < 0 || seat !== gameState.turn || staleTap) return;
     if (type === 'mv') playCard(gameState, seat, String(data.card), env);
-    else if (!legalMoves(gameState, seat).length) passTurn(gameState, seat, env);
+    else if (!legalMoves(gameState, seat, env.game).length) passTurn(gameState, seat, env);
   } else if (type === 'ch') {
     const text = String(data.text || '')
       .trim()
@@ -367,7 +368,7 @@ const HOST_CONTROLS = {
   lobby(gameState, _value, env) {
     if (isGameOverShown(gameState)) return false;
     gameState.phase = 'lobby';
-    clearBoard(gameState);
+    clearBoard(gameState, env.game);
     seatWaitingPlayers(gameState, env);
     gameState.statusLine = 'Back to the lobby';
   },
@@ -430,7 +431,7 @@ export function takeOverAsHost(gameState, { playerId, nick }, env) {
   if (gameState.matchOver && !isGameOverShown(gameState)) gameState.matchOver = null;
   if (gameState.phase === 'play') {
     gameState.turnStartsAt = env.now();
-    makeCalls(gameState, env);
+    env.game.updateCalls(gameState, env);
   }
   gameState.hostName = nick || 'Host';
   const previousHost = gameState.hostId;

@@ -39,6 +39,8 @@ export const session = {
   tableRef: /** @type {*} */ (null),
   hostRef: /** @type {*} */ (null),
   actionsRef: /** @type {*} */ (null),
+  /** The table's game (t/<code>/game); tables without one are Badam 7. */
+  gameId: 'badam7',
   /** Newer version found by the host's update check ('' = none). */
   newVersion: '',
 };

@@ -13,7 +13,7 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDi
 const js = walk(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')), rel = f => path.relative(ROOT, f);
 // files that have had their readability pass (the rest are verbatim moves, rewritten in later steps)
 const REWRITTEN = js.filter(f => !f.endsWith('app.js')); // every module (app.js was the temporary pre-split script)
-const PURE = js.filter(f => /[/\\](engine|model)[/\\]/.test(f)); // no DOM, Firebase, clock or randomness
+const PURE = js.filter(f => /[/\\](engine|model|games)[/\\]/.test(f) && !/[/\\]games[/\\][^/\\]+[/\\]view\.js$/.test(f)); // no DOM, Firebase, clock or randomness (a game's view.js draws)
 
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), VERSION = (html.match(/VER='([^']+)'/) || [])[1];
 if (!VERSION) fail('index.html has no VER marker');

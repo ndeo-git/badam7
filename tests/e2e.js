@@ -87,6 +87,7 @@ S.game = async () => {
   await addAI(h, 'easy'); await until(() => state(fb, code).seats.length === 3 && state(fb, code).seats[2].lvl === 'easy', 5000, 're-added at Easy');
   await until(async () => /AI: Easy/.test(await txt(p, '#mid .sum')), 5000, 'summary follows');
   ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === VER, 'table created stat', fb.get('stats/tables'));
+  ok(fb.get(`t/${code}/game`) === 'badam7', 'the table stores its game id (multi-game interface)', fb.get(`t/${code}/game`));
   await click(h, '[data-a=deal]');
   await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   const rs = state(fb, code).rs, r1 = () => fb.get('stats/rounds/' + rs.id) || {};

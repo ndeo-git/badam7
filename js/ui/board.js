@@ -25,6 +25,7 @@ import {
 import { isFinale, finaleMs } from './show.js?v=A.15';
 import { reactionBadges } from './social.js?v=A.15';
 import { render } from './render.js?v=A.15';
+import { gameView } from './game-views.js?v=A.15';
 import {
   game,
   mySeat,
@@ -124,30 +125,16 @@ export function flashMove() {
 let pilesKey = '';
 let animatedMoveKey = /** @type {string|null} */ (null);
 
-/** Draws the four suit piles: A at the top down to K, the 7s aligned, the last-played card outlined. */
+/**
+ * Draws the middle of the table: the game's own view (Badam 7: the four suit piles). It redraws only when the board
+ * changed.
+ */
 export function drawPiles() {
   const state = game();
   const key = JSON.stringify([state.piles, state.lastMove, state.round]);
   if (key === pilesKey) return;
   pilesKey = key;
-  const lastCard = state.lastMove && state.lastMove.card;
-  byId('board').innerHTML = SUITS.map(suit => {
-    const pile = state.piles[suit];
-    let html = `<span class="ph" style="--i:6">7${SUIT_SYMBOL[suit]}</span>`;
-    if (pile) {
-      for (let rank = pile[0]; rank <= pile[1]; rank++) {
-        const card = rank + suit;
-        const isLast = card === lastCard;
-        const label = RANK_LABEL[rank] + SUIT_SYMBOL[suit];
-        const outline = isLast ? ';--pc:' + seatColor(/** @type {*} */ (state.lastMove).seat) : '';
-        const nameTag = isLast
-          ? `<em class="who ${rank === pile[1] ? 'btm' : ''}">${escapeHtml(nameOf(/** @type {*} */ (state.lastMove).seat))}</em>`
-          : '';
-        html += `<span class="pc ${isRedSuit(suit) ? 'r' : ''} ${isLast ? 'hot' : ''}" data-c="${card}" style="--i:${rank - 1};z-index:${rank + 1}${outline}"><b>${label}</b><i>${label}</i>${nameTag}</span>`;
-      }
-    }
-    return `<div class="col" aria-label="${suit} pile"><div class="stack">${html}</div></div>`;
-  }).join('');
+  byId('board').innerHTML = gameView().centerHtml(state);
 }
 
 /** Starts the fly-in of a new move (not for the first state a phone sees, and not with reduced motion). */

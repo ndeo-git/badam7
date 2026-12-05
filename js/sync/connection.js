@@ -51,6 +51,7 @@ import {
   sendAction,
 } from './table.js?v=A.15';
 import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.15';
+import { gameFor, DEFAULT_GAME_ID } from '../games/index.js?v=A.15';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../engine/round.js').EngineEnv} EngineEnv */
@@ -90,6 +91,9 @@ const engineEnv = {
   random: () => Math.random(),
   emit: handleEngineEvent,
   newRoundStatsId: () => newRoundStatsId(statsSink),
+  get game() {
+    return gameFor(session.gameId);
+  },
 };
 
 /** @param {EngineEvent} event */
@@ -292,10 +296,18 @@ function becomeHost() {
     }
     session.gameState = newGameState(
       validSavedSettings(fromStored(saved, SAVED_SETTINGS)),
-      storage.get('sl.setup.' + session.tableCode) === '1'
+      storage.get('sl.setup.' + session.tableCode) === '1',
+      engineEnv.game
     );
   }
-  if (!remote) recordTableCreated(statsSink, session.tableCode);
+  if (!remote) {
+    recordTableCreated(statsSink, session.tableCode);
+    // the table's game, stored once beside the state (tables without it are Badam 7)
+    session.tableRef
+      .child('game')
+      .set(session.gameId)
+      .catch(() => {});
+  }
   takeOverAsHost(
     /** @type {GameState} */ (session.gameState),
     { playerId: session.playerId, nick: session.nick },
@@ -368,7 +380,7 @@ export function openTable() {
   session.tableRef = refs.table;
   session.hostRef = refs.host;
   session.actionsRef = refs.actions;
-  session.gameState = newGameState({}, false);
+  session.gameState = newGameState({}, false, engineEnv.game);
   screen.render();
   screen.showInvite();
   screen.netStatus('Connecting…');
@@ -412,6 +424,12 @@ export function openTable() {
         else status = 'The host stepped away — someone will take over in a few seconds…';
       }
       screen.netStatus(status);
+    }
+  );
+  session.tableRef.child('game').on(
+    'value',
+    /** @param {*} snapshot */ snapshot => {
+      session.gameId = gameFor(snapshot.val()).id || DEFAULT_GAME_ID;
     }
   );
   session.tableRef.child('own').on(
@@ -568,12 +586,16 @@ export function startHostLoop() {
       !player.isAI && !session.online.has(player.playerId) && player.playerId !== session.playerId;
     if (isAway) awaySince[player.playerId] = awaySince[player.playerId] || time;
     else delete awaySince[player.playerId];
-    const deadline = turnDeadline(state, {
-      isAway,
-      awayForMs: isAway ? time - awaySince[player.playerId] : 0,
-      isMe: player.playerId === session.playerId,
-      pageProtocol: (session.presence[player.playerId] || {}).v,
-    });
+    const deadline = turnDeadline(
+      state,
+      {
+        isAway,
+        awayForMs: isAway ? time - awaySince[player.playerId] : 0,
+        isMe: player.playerId === session.playerId,
+        pageProtocol: (session.presence[player.playerId] || {}).v,
+      },
+      engineEnv.game
+    );
     if (time - state.turnStartsAt < deadline.dueMs) return;
     if (moveForTurn(state, deadline.reason, engineEnv)) saveState();
   }, HOST_LOOP_MS);

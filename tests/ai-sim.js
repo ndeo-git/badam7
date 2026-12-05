@@ -1,4 +1,4 @@
-// Simulated tournaments between AI levels, using the page's own AI (js/engine/ai.js).
+// Simulated tournaments between AI levels, using the page's own Badam 7 AI (js/games/badam7/ai.js).
 // Run: node tests/ai-sim.js [rounds per player count, default 4000]
 //      node tests/ai-sim.js --estimate [matches]   (rounds until someone reaches a points limit, for index.html)
 //      node tests/ai-sim.js --calibrate [rounds]   (Normal's slip rate: where Normal sits between Easy and Hard)
@@ -6,8 +6,8 @@
 // Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
 const fs = require('fs'), path = require('path');
 // the page's own engine modules (ES modules, loaded with require(); Node 22.12 or newer)
-const { pickCard, HARD_WEIGHTS, AI_OPTIONS } = require('../js/engine/ai.js');
-const { fitsPiles, growPiles, canGoOutAlone } = require('../js/engine/cards.js');
+const { pickCard, HARD_WEIGHTS, AI_OPTIONS } = require('../js/games/badam7/ai.js');
+const { fitsPiles, growPiles, canGoOutAlone } = require('../js/games/badam7/rules.js');
 const { AI_LEVELS } = require('../js/model/settings.js');
 const AI = { pick: pickCard, sure: canGoOutAlone, fits: fitsPiles, grow: growPiles, HW: HARD_WEIGHTS, OPT: AI_OPTIONS }, AIL = AI_LEVELS;
 
