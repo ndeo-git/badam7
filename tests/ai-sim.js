@@ -1,14 +1,15 @@
-// Simulated tournaments between AI levels, using the AI block from index.html itself.
+// Simulated tournaments between AI levels, using the page's own AI (js/engine/ai.js).
 // Run: node tests/ai-sim.js [rounds per player count, default 4000]
 //      node tests/ai-sim.js --estimate [matches]   (rounds until someone reaches a points limit, for index.html)
 //      node tests/ai-sim.js --calibrate [rounds]   (Normal's slip rate: where Normal sits between Easy and Hard)
 //      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another; OBJ=pts to tune for points)
 // Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
 const fs = require('fs'), path = require('path');
-const html = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8'); // the page's script (Phase A.15 step b1)
-const block = html.slice(html.indexOf('/* ---- AI (Phase A.7)'), html.indexOf('/* ---- end AI ---- */'));
-if (!block.includes('const AI=')) throw new Error('AI block not found in js/app.js');
-const { AI, AIL } = new Function(block + ';return{AI,AIL}')();
+// the page's own engine modules (ES modules, loaded with require(); Node 22.12 or newer)
+const { pickCard, HARD_WEIGHTS, AI_OPTIONS } = require('../js/engine/ai.js');
+const { fitsPiles, growPiles, canGoOutAlone } = require('../js/engine/cards.js');
+const { AI_LEVELS } = require('../js/model/settings.js');
+const AI = { pick: pickCard, sure: canGoOutAlone, fits: fitsPiles, grow: growPiles, HW: HARD_WEIGHTS, OPT: AI_OPTIONS }, AIL = AI_LEVELS;
 
 // seeded random numbers, so every run with the same seed plays the same deals
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -25,13 +26,13 @@ function round(levels, rnd, W) {
   for (let steps = 0; steps < 2000; steps++) {
     const h = hands[turn], legal = h.filter(c => AI.fits(c, rows, first));
     if (legal.length) {
-      const view = { me: turn, rows, first, counts: hands.map(x => x.length), decl, hist: hist.slice(-8) };
+      const view = { me: turn, piles: rows, isFirstMove: first, cardsLeft: hands.map(x => x.length), calls: decl, history: hist.slice(-8) };
       const c = AI.pick(levels[turn], h, view, rnd, W);
       if (!legal.includes(c)) { ruleErrors++; return null; }
-      h.splice(h.indexOf(c), 1); rows = AI.grow(rows, c); first = false; hist.push({ i: turn, c });
+      h.splice(h.indexOf(c), 1); rows = AI.grow(rows, c); first = false; hist.push({ seat: turn, card: c });
       if (!h.length) return { winner: turn, pts: hands.map(x => x.reduce((a, c) => a + parseInt(c, 10), 0)) };
-      hands.forEach((x, i) => { if (x.length >= 1 && x.length <= 2) decl[i] = { s: AI.sure(x, rows) ? 'sure' : 'unsure', n: x.length }; });
-    } else hist.push({ i: turn, c: 'pass' });
+      hands.forEach((x, i) => { if (x.length >= 1 && x.length <= 2) decl[i] = { call: AI.sure(x, rows) ? 'sure' : 'unsure', cardsLeft: x.length }; });
+    } else hist.push({ seat: turn, card: 'pass' });
     turn = (turn + 1) % n;
   }
   ruleErrors++; return null; // a round that never ends is a bug

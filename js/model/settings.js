@@ -1,0 +1,166 @@
+// @ts-check
+/**
+ * settings.js — the table settings: defaults, allowed values, game length, and the "≈ N rounds" estimate.
+ *
+ * Depends on: nothing. Used by: engine (rules that depend on settings), ui (settings screens), admin.
+ * Never put here: localStorage, DOM or Firebase code. Callers read and write storage; this file only validates.
+ */
+
+/** @typedef {import('./schema.js').Settings} Settings */
+/** @typedef {import('./schema.js').GameLength} GameLength */
+/** @typedef {import('./schema.js').AiLevel} AiLevel */
+
+/** The AI levels a host can pick, weakest first. */
+export const AI_LEVELS = /** @type {AiLevel[]} */ (['easy', 'normal', 'hard']);
+
+/** How the levels are written on screen. */
+export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+
+/** AI think time choices, in seconds. */
+export const THINK_SECONDS = [1, 2, 3, 4, 5];
+
+/** Turn timer choices, in seconds; 0 = no timer. */
+export const TIMER_SECONDS = [0, 15, 20, 30, 45, 60];
+
+/**
+ * A new table's settings. Hints on and the 30 s timer are the family's choice (A.2); open-ended games are the
+ * natural way the family plays, so a fixed length is opt-in.
+ * @type {Settings}
+ */
+export const DEFAULT_SETTINGS = {
+  hints: true,
+  playersCanChangeHints: false,
+  aiThinkSeconds: 2,
+  turnTimerSeconds: 30,
+  aiLevel: 'normal',
+  length: { type: 'open', value: 0 },
+};
+
+/** The game-length presets, in the order the buttons show them. */
+export const LENGTH_PRESETS = /** @type {GameLength[]} */ ([
+  { type: 'open', value: 0 },
+  { type: 'rounds', value: 3 },
+  { type: 'rounds', value: 5 },
+  { type: 'rounds', value: 7 },
+  { type: 'rounds', value: 10 },
+  { type: 'pts', value: 100 },
+  { type: 'pts', value: 150 },
+  { type: 'pts', value: 200 },
+  { type: 'pts', value: 300 },
+]);
+
+/** Custom game length: smallest, largest and the − / + step, per type. */
+export const CUSTOM_LENGTH_RANGE = {
+  rounds: { min: 1, max: 50, step: 1 },
+  pts: { min: 50, max: 1000, step: 10 },
+};
+
+/**
+ * Is this a game length the host may choose? Custom values outside the range are refused, not clamped: the screen
+ * clamps what people type, so anything out of range here came from somewhere else.
+ * @param {*} length
+ * @returns {length is GameLength}
+ */
+export function isValidLength(length) {
+  if (!length || typeof length !== 'object') return false;
+  if (length.type === 'open') return true;
+  const range = CUSTOM_LENGTH_RANGE[/** @type {'rounds'|'pts'} */ (length.type)];
+  return !!range && Number.isInteger(length.value) && length.value >= range.min && length.value <= range.max;
+}
+
+/**
+ * The table's settings with every missing field filled in from the defaults. Older tables were saved before some
+ * settings existed, so nothing may assume a field is there.
+ * @param {{settings?: Partial<Settings>}|null} gameState
+ * @returns {Settings}
+ */
+export function settingsOf(gameState) {
+  return { ...DEFAULT_SETTINGS, ...((gameState && gameState.settings) || {}) };
+}
+
+/**
+ * The game length in force: an unknown or out-of-range value (e.g. a custom length an older host wrote) counts as
+ * open-ended, which is what an older host would play anyway.
+ * @param {{settings?: Partial<Settings>}|null} gameState
+ * @returns {GameLength}
+ */
+export function lengthOf(gameState) {
+  const length = settingsOf(gameState).length;
+  return isValidLength(length) ? length : { type: 'open', value: 0 };
+}
+
+/**
+ * Words for a game length, used in the "Locked until this match ends (now …)" note.
+ * @param {GameLength} length
+ * @returns {string}
+ */
+export function lengthText(length) {
+  if (length.type === 'rounds') return length.value + ' rounds';
+  if (length.type === 'pts') return 'points limit ' + length.value;
+  return 'open-ended';
+}
+
+/**
+ * Settings remembered on the host's phone, checked field by field. The phone may hold anything (an older page's
+ * values, a hand-edited value): each field is kept only if it's one of today's allowed values.
+ * @param {*} saved  Already in readable form (see schema.SAVED_SETTINGS).
+ * @returns {Partial<Settings>}
+ */
+export function validSavedSettings(saved) {
+  /** @type {Partial<Settings>} */
+  const valid = {};
+  if (!saved || typeof saved !== 'object') return valid;
+  if (typeof saved.hints === 'boolean') valid.hints = saved.hints;
+  if (typeof saved.playersCanChangeHints === 'boolean')
+    valid.playersCanChangeHints = saved.playersCanChangeHints;
+  if (THINK_SECONDS.includes(saved.aiThinkSeconds)) valid.aiThinkSeconds = saved.aiThinkSeconds;
+  if (TIMER_SECONDS.includes(saved.turnTimerSeconds)) valid.turnTimerSeconds = saved.turnTimerSeconds;
+  if (AI_LEVELS.includes(saved.aiLevel)) valid.aiLevel = saved.aiLevel;
+  if (isValidLength(saved.length)) {
+    valid.length = { type: saved.length.type, value: saved.length.type === 'open' ? 0 : saved.length.value };
+  }
+  return valid;
+}
+
+/**
+ * Rounds until someone reaches a points limit: the median of simulated matches with Normal AI players, for limits
+ * 50, 100 … 1000 and 3–8 players (node tests/ai-sim.js --estimate). Players can't read the stats, and the stats
+ * don't record points per round yet, so this table stands in for family numbers.
+ */
+export const ROUNDS_ESTIMATE = {
+  3: [5, 10, 16, 22, 28, 34, 40, 46, 52, 58, 64, 70, 76, 83, 89, 95, 101, 107, 114, 120],
+  4: [4, 9, 14, 19, 25, 30, 36, 41, 47, 53, 58, 64, 70, 75, 81, 87, 93, 99, 104, 110],
+  5: [4, 8, 13, 17, 22, 27, 32, 37, 41, 46, 51, 56, 61, 66, 71, 76, 81, 86, 91, 96],
+  6: [3, 7, 12, 16, 20, 25, 29, 34, 38, 43, 48, 52, 57, 61, 66, 71, 75, 80, 85, 89],
+  7: [3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 44, 48, 52, 56, 60, 65, 68, 73, 77, 81],
+  8: [3, 7, 10, 14, 18, 22, 26, 30, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 77],
+};
+
+/** The limits ROUNDS_ESTIMATE is measured at start at 50 and go up in steps of 50. */
+const ESTIMATE_LIMIT_STEP = 50;
+
+/**
+ * About how many rounds a points-limit match lasts, interpolated between the measured limits.
+ * @param {number} limit
+ * @param {number} players  Clamped to the 3–8 the table covers.
+ * @returns {number}  At least 1.
+ */
+export function estimateRounds(limit, players) {
+  const table = ROUNDS_ESTIMATE[/** @type {3} */ (Math.min(8, Math.max(3, players)))];
+  const position = Math.max(0, limit / ESTIMATE_LIMIT_STEP - 1);
+  const index = Math.min(table.length - 2, Math.floor(position));
+  const fraction = position - index;
+  return Math.max(1, Math.round(table[index] + (table[index + 1] - table[index]) * fraction));
+}
+
+/**
+ * The "≈ 14 rounds with 4 players" note next to a points limit. Before 3 people are seated the estimate assumes 4,
+ * the family's usual table.
+ * @param {number} limit
+ * @param {number} seatedPlayers
+ * @returns {string}
+ */
+export function estimateText(limit, seatedPlayers) {
+  const players = seatedPlayers >= 3 ? seatedPlayers : 4;
+  return `≈ ${estimateRounds(limit, players)} rounds with ${players} players`;
+}

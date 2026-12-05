@@ -23,6 +23,7 @@ async function open(fb, name, opt = {}) {
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
+  page.on('console', m => { if (process.env.DEBUG && (m.type() === 'error' || m.type() === 'warning')) console.log('  [' + name + '] ' + m.text().slice(0, 300)); }); // DEBUG=1 shows the page's console errors
   await page.route(ORIGIN + '/**', r => {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
@@ -688,7 +689,11 @@ S.mixed = async () => { // both directions: an A.14 host with two new players, t
 (async () => {
   browser = await chromium.launch({ executablePath: CHROME, headless: true });
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(S);
-  await Promise.all(names.map(async n => { const t = Date.now(); try { await S[n](); console.log(`${n}: finished in ${Math.round((Date.now() - t) / 1000)} s`); } catch (e) { fail++; console.log(`${n}: ERROR`, e.message); } }));
+  // at most E2E_JOBS scenarios at once (default 4), longest first: with everything at once the machine gets so busy that a
+  // host page's timers fall seconds behind and its "just woke up" pause kicks in, which stalls rounds at random
+  const LONG = ['takeover', 'match', 'mixed', 'game', 'seats'], queue = names.slice().sort((a, b) => (LONG.indexOf(b) + 1 || 0) - (LONG.indexOf(a) + 1 || 0) || 0).sort((a, b) => (LONG.includes(b) ? 1 : 0) - (LONG.includes(a) ? 1 : 0));
+  const run = async () => { while (queue.length) { const n = queue.shift(); const t = Date.now(); try { await S[n](); console.log(`${n}: finished in ${Math.round((Date.now() - t) / 1000)} s`); } catch (e) { fail++; console.log(`${n}: ERROR`, e.message); } } };
+  await Promise.all(Array.from({ length: +process.env.E2E_JOBS || 4 }, run));
   await browser.close();
   console.log(`e2e: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

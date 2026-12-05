@@ -1,0 +1,4 @@
+{
+  "//": "Lets Node tests import these files as ES modules. Browsers never fetch it.",
+  "type": "module"
+}

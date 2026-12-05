@@ -1,0 +1,454 @@
+// @ts-check
+/**
+ * actions.js — what players and the host can ask for, checked and applied to the game state: joining, playing,
+ * passing, chatting, reacting (from any phone, through the actions queue), and the host's own controls (AI seats,
+ * settings, dealing, new game, ending a match, answering prompts). Also how a phone takes over as host.
+ *
+ * Every request is validated here, because it may come from an older page or a bad network message: anything
+ * malformed or out of turn is ignored and changes nothing.
+ *
+ * Depends on: round.js, match.js, model/settings.js. Used by: sync (the host).
+ * Never put here: DOM, Firebase, Date.now(), Math.random(), localStorage.
+ */
+
+import {
+  seatOfPlayer,
+  nameOfSeat,
+  legalMoves,
+  playCard,
+  passTurn,
+  dealRound,
+  clearBoard,
+  makeCalls,
+} from './round.js?v=A.15';
+import {
+  MAX_SEATS,
+  newSeat,
+  newShortId,
+  addAiPlayer,
+  freeAiName,
+  seatIndexById,
+  removeSeat,
+  leaveSeat,
+  seatWaitingPlayers,
+  isMatchOn,
+  isGameOverShown,
+  endMatch,
+  startNewGame,
+  answerHostQuestion,
+} from './match.js?v=A.15';
+import { emptyPiles } from './cards.js?v=A.15';
+import {
+  AI_LEVELS,
+  AI_LEVEL_NAMES,
+  DEFAULT_SETTINGS,
+  THINK_SECONDS,
+  TIMER_SECONDS,
+  LENGTH_PRESETS,
+  isValidLength,
+  settingsOf,
+} from '../model/settings.js?v=A.15';
+
+/** @typedef {import('../model/schema.js').GameState} GameState */
+/** @typedef {import('../model/schema.js').Settings} Settings */
+/** @typedef {import('./round.js').EngineEnv} EngineEnv */
+
+/** The reactions in the emoji line, in order. */
+export const REACTION_EMOJI = ['😂', '👏', '😤', '🙏', '😈', '😱'];
+/** Reactions the host accepts: the emoji line, plus 🔥, which older pages still send (it was replaced by 😈 in A.13). */
+export const ACCEPTED_EMOJI = REACTION_EMOJI.concat(['🔥']);
+
+/** Names are cut to this length. */
+const NAME_LENGTH = 18;
+/** Chat messages are cut to this length, and only the latest are kept. */
+const CHAT_MESSAGE_LENGTH = 200;
+const CHAT_KEPT = 40;
+const REACTIONS_KEPT = 8;
+const QUESTIONS_KEPT = 6;
+/** A reaction id sent by a phone must look like one; otherwise the host makes its own. */
+const REACTION_ID_PATTERN = /^[a-z0-9]{4,12}$/;
+
+/**
+ * Player-typed text as stored: trimmed and short. (It's escaped when drawn, never here.)
+ * @param {*} text
+ * @returns {string}
+ */
+export const cleanName = text =>
+  String(text || '')
+    .trim()
+    .slice(0, NAME_LENGTH);
+
+/**
+ * A brand-new table.
+ * @param {Partial<Settings>} settings  The host's remembered settings, already validated.
+ * @param {boolean} settingUp  Show the host the "Set up your table" screen first.
+ * @returns {GameState}
+ */
+export function newGameState(settings, settingUp) {
+  return {
+    phase: 'lobby',
+    seats: [],
+    hands: [],
+    piles: emptyPiles(),
+    turn: 0,
+    turnStartsAt: 0,
+    isFirstMove: true,
+    lastMove: null,
+    statusLine: '',
+    scores: [],
+    lastRoundPoints: [],
+    round: 0,
+    lastCardBySeat: {},
+    history: [],
+    seq: {},
+    chat: [],
+    reaction: null,
+    hostName: '',
+    announcements: [],
+    moveCount: 0,
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+    settingUp,
+  };
+}
+
+/**
+ * The creator's name for "Kaka's phone went quiet": their seat's name, or the name saved when they hosted.
+ * @param {GameState} gameState
+ */
+export function creatorNameOf(gameState) {
+  const index = gameState.creatorId ? seatOfPlayer(gameState, gameState.creatorId) : -1;
+  return index >= 0 ? nameOfSeat(gameState, index) : gameState.creatorName || 'the host';
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Player actions (from any phone)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * A player asks for a seat. Before round 1 they just sit down. During a match:
+ * - the original player of an AI-held seat gets it back, with its points (mid-round, with its hand);
+ * - a player whose seat the host removed this match gets it back (mid-round: at the next deal);
+ * - anyone else waits for the host's decision (a prompt).
+ * Nobody can sit down mid-round or on a round-end screen, because a new seat changes the deal.
+ * @param {GameState} gameState
+ * @param {string} playerId
+ * @param {string} typedName
+ * @param {EngineEnv} env
+ */
+function joinTable(gameState, playerId, typedName, env) {
+  if (seatOfPlayer(gameState, playerId) >= 0) return;
+  const name = cleanName(typedName) || 'Player';
+  gameState.hostQuestions = Array.isArray(gameState.hostQuestions) ? gameState.hostQuestions : [];
+  gameState.waitingSeats = Array.isArray(gameState.waitingSeats) ? gameState.waitingSeats : [];
+  const heldByAi = gameState.seats.findIndex(
+    seat => seat.isAI && seat.formerPlayer && seat.formerPlayer.playerId === playerId
+  );
+  if (heldByAi >= 0) {
+    const seat = gameState.seats[heldByAi];
+    seat.playerId = playerId;
+    seat.isAI = false;
+    seat.name = cleanName(typedName) || /** @type {*} */ (seat.formerPlayer).name;
+    delete seat.formerPlayer;
+    gameState.hostQuestions = gameState.hostQuestions.filter(
+      question => question.seatId !== seat.seatId && question.playerId !== playerId
+    );
+    if (gameState.phase === 'play' && gameState.turn === heldByAi) gameState.turnStartsAt = env.now();
+    gameState.statusLine = seat.name + ' is back';
+    return;
+  }
+  const removed = gameState.removedSeats && gameState.removedSeats[playerId];
+  if (removed && isMatchOn(gameState)) {
+    if (gameState.seats.length + gameState.waitingSeats.length >= MAX_SEATS) return;
+    delete (/** @type {*} */ (gameState.removedSeats)[playerId]);
+    gameState.hostQuestions = gameState.hostQuestions.filter(question => question.playerId !== playerId);
+    if (gameState.phase === 'play') {
+      gameState.waitingSeats.push({ ...removed, playerId, name });
+    } else {
+      const seat = newSeat(playerId, name, env);
+      seat.seatId = removed.seatId || seat.seatId;
+      seat.record = removed.record || seat.record;
+      gameState.seats.push(seat);
+      gameState.scores.push(removed.score || 0);
+    }
+    gameState.statusLine = name + ' is back';
+    return;
+  }
+  if (gameState.waitingSeats.some(waiting => waiting.playerId === playerId)) return;
+  if (isMatchOn(gameState)) {
+    // the host decides
+    if (!gameState.hostQuestions.some(question => question.playerId === playerId)) {
+      gameState.hostQuestions = gameState.hostQuestions
+        .concat([{ id: newShortId(env), type: 'join', playerId, name }])
+        .slice(-QUESTIONS_KEPT);
+    }
+    return;
+  }
+  const roundEndShowing = gameState.phase === 'over' && !isGameOverShown(gameState);
+  if (gameState.phase === 'play' || roundEndShowing || gameState.seats.length >= MAX_SEATS) return;
+  gameState.seats.push(newSeat(playerId, name, env));
+  gameState.scores.push(0);
+}
+
+/**
+ * A player's request, checked and applied.
+ * - join: see joinTable.
+ * - mv (play a card) and pass: only the seat on turn, only during play, and only if the move number matches the
+ *   one the player saw, so a late tap can't count for a later turn. A pass from someone who can play is ignored
+ *   (you must play if you can).
+ * - ch (chat) and rx (reaction): anyone, seated or not.
+ * @param {GameState} gameState
+ * @param {string} playerId
+ * @param {string} type  'join' | 'mv' | 'pass' | 'ch' | 'rx' (the codes stored in the actions queue).
+ * @param {{card?: string, moveNumber?: number, text?: string, emoji?: string, id?: string, nick?: string}} data
+ * @param {EngineEnv} env
+ */
+export function applyPlayerAction(gameState, playerId, type, data, env) {
+  const seat = seatOfPlayer(gameState, playerId);
+  const author = seat >= 0 ? nameOfSeat(gameState, seat) : cleanName(data.nick) || 'Guest';
+  if (type === 'join') {
+    joinTable(gameState, playerId, /** @type {string} */ (data.nick), env);
+  } else if (type === 'mv' || type === 'pass') {
+    const staleTap = data.moveNumber != null && data.moveNumber !== (gameState.moveCount || 0);
+    if (gameState.phase !== 'play' || seat < 0 || seat !== gameState.turn || staleTap) return;
+    if (type === 'mv') playCard(gameState, seat, String(data.card), env);
+    else if (!legalMoves(gameState, seat).length) passTurn(gameState, seat, env);
+  } else if (type === 'ch') {
+    const text = String(data.text || '')
+      .trim()
+      .slice(0, CHAT_MESSAGE_LENGTH);
+    if (!text) return;
+    gameState.chat.push({ author, text, at: env.now() });
+    if (gameState.chat.length > CHAT_KEPT) gameState.chat.splice(0, gameState.chat.length - CHAT_KEPT);
+  } else if (type === 'rx') {
+    if (!ACCEPTED_EMOJI.includes(/** @type {string} */ (data.emoji))) return;
+    const id = REACTION_ID_PATTERN.test(/** @type {string} */ (data.id))
+      ? /** @type {string} */ (data.id)
+      : env.random().toString(36).slice(2, 10);
+    const emoji = /** @type {string} */ (data.emoji);
+    gameState.reaction = { author, emoji, at: env.now(), id }; // the latest alone, for pages before A.4
+    gameState.reactions = (Array.isArray(gameState.reactions) ? gameState.reactions : [])
+      .concat([{ id, playerId, author, emoji }])
+      .slice(-REACTIONS_KEPT);
+  }
+}
+
+/**
+ * One entry from the actions queue (t/<code>/acts), as the host receives it. Renames and leaving are handled here;
+ * the rest goes to applyPlayerAction. The player id and name are cleaned first: the queue is open to anyone.
+ * @param {GameState} gameState
+ * @param {{playerId?: *, type?: *, data?: *, nick?: *}} action
+ * @param {EngineEnv} env
+ * @returns {boolean} Whether the state should be saved.
+ */
+export function applyQueuedAction(gameState, action, env) {
+  const playerId = cleanName(action.playerId);
+  if (!playerId) return false;
+  const data = action.data && typeof action.data === 'object' ? action.data : {};
+  const nick = cleanName(action.nick);
+  if (action.type === 'nick') {
+    const seat = seatOfPlayer(gameState, playerId);
+    if (seat >= 0 && nick && !gameState.seats[seat].isAI) gameState.seats[seat].name = nick;
+  } else if (action.type === 'leave') {
+    leaveSeat(gameState, playerId, env);
+  } else if (['join', 'mv', 'pass', 'ch', 'rx'].includes(action.type)) {
+    applyPlayerAction(gameState, playerId, action.type, { ...data, nick }, env);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Host controls
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * What the host's controls need to know beyond the state.
+ * @typedef {object} HostContext
+ * @property {(playerId: string) => boolean} isOnline
+ * @property {string} myId  This phone's player id (the host is always "here").
+ */
+
+/**
+ * A table setting changed by the host. Hints apply at once, even mid-round; the game length only before round 1
+ * (it's locked during a match); the pace settings only between rounds. Values must be allowed ones.
+ * @param {GameState} gameState
+ * @param {{field: string, value: *}} change  field: hints | playersCanChangeHints | length | aiThinkSeconds |
+ *   turnTimerSeconds | aiLevel. A length is a preset index or a {type, value}; an AI level is an index.
+ * @param {EngineEnv} env
+ * @returns {boolean}
+ */
+function changeSetting(gameState, { field, value }, env) {
+  const settings = settingsOf(gameState);
+  if (field === 'hints' || field === 'playersCanChangeHints') {
+    gameState.settings = { ...settings, [field]: value === 1 };
+  } else if (field === 'length') {
+    if (gameState.round) return false; // locked once round 1 is dealt
+    let length = null;
+    if (value && typeof value === 'object')
+      length = { type: String(value.type), value: value.type === 'open' ? 0 : Math.round(+value.value) };
+    else if (LENGTH_PRESETS[value]) length = { ...LENGTH_PRESETS[value] };
+    if (!isValidLength(length)) return false;
+    gameState.settings = { ...settings, length };
+  } else if (gameState.phase === 'play') {
+    return false; // pace settings only between rounds
+  } else if (field === 'aiThinkSeconds' && THINK_SECONDS.includes(value)) {
+    gameState.settings = { ...settings, aiThinkSeconds: value };
+  } else if (field === 'turnTimerSeconds' && TIMER_SECONDS.includes(value)) {
+    gameState.settings = { ...settings, turnTimerSeconds: value };
+  } else if (field === 'aiLevel' && AI_LEVELS[value]) {
+    gameState.settings = { ...settings, aiLevel: AI_LEVELS[value] };
+  } else {
+    return false;
+  }
+  env.emit({ type: 'settingsChanged', settings: gameState.settings }); // the host's phone remembers them for its next table
+  return true;
+}
+
+/**
+ * The host's controls, by the code the buttons send. Each returns whether the state changed (and must be saved).
+ * During a match, adding or removing an AI player first asks the host (A.12); these are the answers.
+ * @type {Object<string, (gameState: GameState, value: *, env: EngineEnv, context: HostContext) => boolean|void>}
+ */
+const HOST_CONTROLS = {
+  /** Add AI player (before round 1 or after a match): at the level picked next to the button. */
+  bot(gameState, _value, env) {
+    if (gameState.seats.length >= MAX_SEATS || gameState.phase !== 'lobby' || isMatchOn(gameState))
+      return false;
+    addAiPlayer(gameState, settingsOf(gameState).aiLevel, 0, env);
+  },
+  /** Replace an AI player mid-match: a new AI at another level takes the seat and keeps its points and record. */
+  airep(gameState, value, env) {
+    if (!isMatchOn(gameState) || gameState.phase !== 'lobby' || !value || !AI_LEVELS.includes(value.level))
+      return false;
+    const index = seatIndexById(gameState, value.seatId);
+    const seat = gameState.seats[index];
+    if (!seat || !seat.isAI) return false;
+    const oldName = seat.name;
+    seat.name = freeAiName(gameState);
+    seat.aiLevel = value.level;
+    seat.playerId = 'bot' + env.now();
+    const level = AI_LEVEL_NAMES[/** @type {'easy'} */ (value.level)];
+    gameState.statusLine = `${seat.name} (${level}) takes over ${oldName.replace(/ \(AI\)$/, '')}’s seat with ${gameState.scores[index] || 0} points`;
+  },
+  /** Add an AI player mid-match: it starts at the highest total, like any new seat. */
+  aiadd(gameState, _value, env) {
+    if (!isMatchOn(gameState) || gameState.phase !== 'lobby' || gameState.seats.length >= MAX_SEATS)
+      return false;
+    const highest = Math.max(0, ...gameState.scores);
+    addAiPlayer(gameState, settingsOf(gameState).aiLevel, highest, env);
+    gameState.statusLine =
+      nameOfSeat(gameState, gameState.seats.length - 1) + ' joins with ' + highest + ' points';
+  },
+  /** End the match (standings marked ended early), then remove the AI (Remove prompt) or seat the new AI (Add prompt). */
+  aiend(gameState, value, env) {
+    if (!isMatchOn(gameState) || gameState.phase !== 'lobby') return false;
+    endMatch(gameState, true, env);
+    if (value && value.seatId) {
+      const index = seatIndexById(gameState, value.seatId);
+      if (index >= 0 && gameState.seats[index].isAI) {
+        gameState.seats.splice(index, 1);
+        gameState.scores.splice(index, 1);
+      }
+    } else if (gameState.seats.length < MAX_SEATS) {
+      addAiPlayer(gameState, settingsOf(gameState).aiLevel, 0, env);
+    }
+  },
+  rm: (gameState, index, env) => removeSeat(gameState, index, env),
+  deal(gameState, _value, env) {
+    if (isGameOverShown(gameState)) return false;
+    dealRound(gameState, env);
+  },
+  set: (gameState, change, env) => changeSetting(gameState, change, env),
+  setupok(gameState) {
+    gameState.settingUp = false;
+  },
+  /** Stop round / Change players: back to the lobby. People waiting for a seat sit down. */
+  lobby(gameState, _value, env) {
+    if (isGameOverShown(gameState)) return false;
+    gameState.phase = 'lobby';
+    clearBoard(gameState);
+    seatWaitingPlayers(gameState, env);
+    gameState.statusLine = 'Back to the lobby';
+  },
+  reset: (gameState, _value, env) => startNewGame(gameState, env),
+  tolobby: (gameState, _value, env) => startNewGame(gameState, env),
+  /** Play again: same players and settings, scores at 0; deals at once only if every seated person is here. */
+  again(gameState, _value, env, context) {
+    startNewGame(gameState, env);
+    const everyoneHere = gameState.seats.every(
+      seat => seat.isAI || context.isOnline(seat.playerId) || seat.playerId === context.myId
+    );
+    if (gameState.seats.length >= 3 && everyoneHere) {
+      dealRound(gameState, env);
+    } else {
+      gameState.statusLine = 'Not everyone is here — back in the lobby';
+      env.emit({ type: 'notice', text: gameState.statusLine });
+    }
+  },
+  endm: (gameState, _value, env) => endMatch(gameState, false, env),
+  ask(gameState, value, env) {
+    answerHostQuestion(gameState, String(value.id), String(value.choice), env);
+  },
+};
+
+/**
+ * Applies one of the host's controls.
+ * @param {GameState} gameState
+ * @param {string} control  The button's code (data-a), e.g. 'deal', 'set', 'rm'.
+ * @param {*} value
+ * @param {EngineEnv} env
+ * @param {HostContext} context
+ * @returns {boolean} Whether the state changed and must be saved.
+ */
+export function applyHostControl(gameState, control, value, env, context) {
+  const handler = HOST_CONTROLS[control];
+  if (!handler) return false;
+  return handler(gameState, value, env, context) !== false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Taking over as host
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * This phone has just become the host: fill in anything an older host left out, restart the turn clock (the old
+ * host's timers are gone), redo the Sure / Not-sure calls (this also corrects wrong manual calls from pages before
+ * A.5), and record who hosts and why. The first host of a table without a creator counts as its creator.
+ * @param {GameState} gameState
+ * @param {{playerId: string, nick: string}} me
+ * @param {EngineEnv} env
+ */
+export function takeOverAsHost(gameState, { playerId, nick }, env) {
+  gameState.chat = gameState.chat || [];
+  gameState.settings = settingsOf(gameState);
+  gameState.announcements = Array.isArray(gameState.announcements) ? gameState.announcements : [];
+  gameState.seats.forEach(seat => {
+    if (!seat.seatId) seat.seatId = newShortId(env);
+  });
+  if (gameState.finishedRounds == null) gameState.finishedRounds = gameState.round;
+  if (gameState.matchOver && !isGameOverShown(gameState)) gameState.matchOver = null;
+  if (gameState.phase === 'play') {
+    gameState.turnStartsAt = env.now();
+    makeCalls(gameState, env);
+  }
+  gameState.hostName = nick || 'Host';
+  const previousHost = gameState.hostId;
+  const brandNew = !gameState.creatorId && !gameState.seats.length && !gameState.round;
+  if (!gameState.creatorId) gameState.creatorId = playerId;
+  let reason = 'claim';
+  if (brandNew) reason = 'new';
+  else if (gameState.creatorId !== playerId) reason = 'standin';
+  else if (previousHost && previousHost !== playerId) reason = 'back';
+  env.emit({ type: 'log', entry: { kind: 'host', name: nick || 'Host', reason } });
+  if (gameState.creatorId === playerId) gameState.creatorName = nick || gameState.creatorName || '';
+  gameState.hostId = playerId;
+  if (gameState.creatorId !== playerId && gameState.seats.length) {
+    env.emit({
+      type: 'notice',
+      text: 'You’re hosting for now — ' + creatorNameOf(gameState) + '’s phone went quiet',
+    });
+  } else if (gameState.creatorId === playerId && previousHost && previousHost !== playerId) {
+    env.emit({ type: 'notice', text: 'You’re hosting again' });
+  }
+}
