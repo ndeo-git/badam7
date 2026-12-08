@@ -218,6 +218,24 @@ export const ACTION = { k: 'playerId', t: 'type', d: ['data', ACTION_DATA], nick
 /** The game length on its own (settings, log entries). */
 export { GAME_LENGTH };
 
+/**
+ * One feedback entry, feedback/<push id> (A.6; the four-choice rating, source, game and rounds since A.16). Pages
+ * before A.16 send stars (r) and always a message; the rules accept both.
+ */
+export const FEEDBACK = {
+  r: 'stars',
+  q: 'rating',
+  msg: 'text',
+  name: 'name',
+  code: 'tableCode',
+  dev: 'device',
+  src: 'source',
+  g: 'gameId',
+  rd: 'rounds',
+  v: 'version',
+  at: 'at',
+};
+
 /** The host's settings remembered on the phone (localStorage 'sl.set'): stored with the same short keys. */
 export const SAVED_SETTINGS = SETTINGS;
 

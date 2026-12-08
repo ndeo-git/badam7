@@ -10,9 +10,9 @@
  * engine/round.js (SETTLE_MS). Never put here: Firebase code or game rules.
  */
 
-import { session, now } from '../session.js?v=A.15';
-import { SETTLE_MS } from '../engine/round.js?v=A.15';
-import { byId, escapeHtml, reducedMotion, vibrate, toast } from './dom.js?v=A.15';
+import { session, now } from '../session.js?v=A.16';
+import { SETTLE_MS } from '../engine/round.js?v=A.16';
+import { byId, escapeHtml, reducedMotion, vibrate, toast } from './dom.js?v=A.16';
 import {
   yourTurnChime,
   myPlaySound,
@@ -21,11 +21,11 @@ import {
   otherPassSound,
   timerTick,
   ding,
-} from './sound.js?v=A.15';
-import { isFinale, finaleMs } from './show.js?v=A.15';
-import { reactionBadges } from './social.js?v=A.15';
-import { render } from './render.js?v=A.15';
-import { gameView } from './game-views.js?v=A.15';
+} from './sound.js?v=A.16';
+import { isFinale, finaleMs } from './show.js?v=A.16';
+import { reactionBadges } from './social.js?v=A.16';
+import { render } from './render.js?v=A.16';
+import { gameView } from './game-views.js?v=A.16';
 import {
   game,
   mySeat,
@@ -47,7 +47,7 @@ import {
   CARD_PATTERN,
   parseCard,
   isRedSuit,
-} from './view.js?v=A.15';
+} from './view.js?v=A.16';
 
 /** The countdown (number and shrinking ring) shows only in the last 15 s of a turn (A.2). */
 const COUNTDOWN_MS = 15000;

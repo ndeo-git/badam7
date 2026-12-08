@@ -11,17 +11,17 @@
  * Never put here: game rules or Firebase calls.
  */
 
-import { session } from '../session.js?v=A.15';
-import { storage } from '../storage.js?v=A.15';
-import { VERSION } from '../version.js?v=A.15';
-import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.15';
-import { newTableCode } from '../sync/table.js?v=A.15';
-import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.15';
-import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.15';
-import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.15';
-import { live } from './board.js?v=A.15';
-import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.15';
-import { render } from './render.js?v=A.15';
+import { session } from '../session.js?v=A.16';
+import { storage } from '../storage.js?v=A.16';
+import { VERSION } from '../version.js?v=A.16';
+import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.16';
+import { newTableCode } from '../sync/table.js?v=A.16';
+import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.16';
+import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.16';
+import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.16';
+import { live } from './board.js?v=A.16';
+import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.16';
+import { render } from './render.js?v=A.16';
 import {
   setSettingsPanel,
   isPanelOpen,
@@ -31,16 +31,9 @@ import {
   stepLength,
   setLength,
   CUSTOM_LENGTH_RANGE,
-} from './settings-panel.js?v=A.15';
-import {
-  sendReaction,
-  toggleChat,
-  openFeedback,
-  setStars,
-  submitFeedback,
-  askAboutAiSeat,
-  currentAiSeatQuestion,
-} from './social.js?v=A.15';
+} from './settings-panel.js?v=A.16';
+import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.16';
+import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.16';
 import {
   game,
   mySeat,
@@ -51,7 +44,7 @@ import {
   gameLength,
   CARD_PATTERN,
   AI_LEVELS,
-} from './view.js?v=A.15';
+} from './view.js?v=A.16';
 
 /** The settings buttons' codes (data-f) and the engine's names for them. */
 const SETTING_FIELDS = {
@@ -316,13 +309,30 @@ export function handleAction(button, event) {
       byId('chatpanel').hidden = true;
       break;
     case 'fb':
-      openFeedback(byId('fbpanel').hidden);
+      // the header button toggles the panel; the round-end link opens it as source 'round'
+      openFeedback(
+        button.id === 'fbb' ? byId('fbpanel').hidden : true,
+        button.dataset.src || 'menu',
+        closeSettings
+      );
       break;
     case 'fbx':
       openFeedback(false);
       break;
     case 'fbr':
-      setStars(+(/** @type {string} */ (button.dataset.v)));
+      setPanelRating(/** @type {string} */ (button.dataset.v));
+      break;
+    case 'fbcard':
+      sendFromCard(
+        /** @type {string} */ (button.dataset.src),
+        /** @type {string} */ (button.dataset.v),
+        feedbackTimestamp,
+        render
+      );
+      break;
+    case 'fbcardx':
+      dismissCard(/** @type {string} */ (button.dataset.src));
+      render();
       break;
     default:
       // deal, lobby, reset, tolobby, again: host controls without a value
@@ -347,6 +357,18 @@ function answerAiSeatQuestion(choice) {
   else if (choice === 'hi') hostControl('aiadd');
   else if (choice === 'end') hostControl('aiend', { seatId });
   else render();
+}
+
+/** Opening feedback closes ⚙. */
+const closeSettings = () => {
+  if (isPanelOpen()) setSettingsPanel(false);
+};
+
+/** The server time placeholder for feedback writes (set by main.js once connected). @type {() => object} */
+let feedbackTimestamp = () => ({});
+/** @param {() => object} timestamp */
+export function setFeedbackTimestamp(timestamp) {
+  feedbackTimestamp = timestamp;
 }
 
 /** @type {{wait?: number, repeat?: number}} */
@@ -401,6 +423,10 @@ export function wireControls() {
       clearInterval(holdTimers.repeat);
     })
   );
+  document.addEventListener('input', event => {
+    const box = /** @type {HTMLTextAreaElement} */ (event.target);
+    if (box.classList && box.classList.contains('fbtext')) setDraftText(box.value);
+  });
   document.addEventListener('change', event => {
     const input = /** @type {HTMLInputElement} */ (event.target);
     const type = /** @type {'rounds'|'pts'} */ (input.dataset && input.dataset.t);

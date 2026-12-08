@@ -26,18 +26,21 @@ const firstDiff = (a, b, p = '') => {
   return null;
 };
 
+/** --allow-header: ignore the header strip (a release that changes only the header, e.g. A.16's labelled button). */
+const HEADER_PX = process.argv.includes('--allow-header') ? 104 : 0; // device pixels (52 CSS px at 2×)
+
 async function pixelDiff(page, fa, fb, fd) {
   const url = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
-  const r = await page.evaluate(async ([a, b]) => {
+  const r = await page.evaluate(async ([a, b, skip]) => {
     const load = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = s; });
     const [x, y] = await Promise.all([load(a), load(b)]);
     if (x.width !== y.width || x.height !== y.height) return { size: `${x.width}×${x.height} vs ${y.width}×${y.height}` };
     const c = document.createElement('canvas'); c.width = x.width; c.height = x.height; const g = c.getContext('2d');
     g.drawImage(x, 0, 0); const A = g.getImageData(0, 0, c.width, c.height).data; g.drawImage(y, 0, 0); const B = g.getImageData(0, 0, c.width, c.height);
-    let n = 0, tiny = 0; const D = B.data, blocks = {}; for (let i = 0; i < A.length; i += 4) { const d = Math.abs(A[i] - D[i]) + Math.abs(A[i + 1] - D[i + 1]) + Math.abs(A[i + 2] - D[i + 2]); if (d > 24) { n++; D[i] = 255; D[i + 1] = 0; D[i + 2] = 255; const p = i / 4, k = ((p / c.width | 0) >> 4) * 1e5 + ((p % c.width) >> 4); blocks[k] = (blocks[k] || 0) + 1; } else if (d) tiny++; }
+    let n = 0, tiny = 0; const D = B.data, blocks = {}; for (let i = skip * c.width * 4; i < A.length; i += 4) { const d = Math.abs(A[i] - D[i]) + Math.abs(A[i + 1] - D[i + 1]) + Math.abs(A[i + 2] - D[i + 2]); if (d > 24) { n++; D[i] = 255; D[i + 1] = 0; D[i + 2] = 255; const p = i / 4, k = ((p / c.width | 0) >> 4) * 1e5 + ((p % c.width) >> 4); blocks[k] = (blocks[k] || 0) + 1; } else if (d) tiny++; }
     const areas = Object.values(blocks).filter(v => v >= 16).length;
     g.putImageData(B, 0, 0); return { n, areas, tiny, total: A.length / 4, png: areas ? c.toDataURL() : '' };
-  }, [url(fa), url(fb)]);
+  }, [url(fa), url(fb), HEADER_PX]);
   if (r.png) fs.writeFileSync(fd, Buffer.from(r.png.split(',')[1], 'base64'));
   return r;
 }

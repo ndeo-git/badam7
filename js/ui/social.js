@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * social.js — everything between people at the table: flying reactions (A.4), chat, the Sure / Not-sure notices
- * (A.5), feedback (⭐), the host's seat prompts (A.9, A.12) and the "new version" banner (A.10).
+ * (A.5), the host's seat prompts (A.9, A.12) and the "new version" banner (A.10). Feedback: ui/feedback.js.
  *
  * New reactions and notices are told apart by their ids, never by comparing the host's clock with this phone's
  * (phones' clocks can be minutes off).
@@ -10,17 +10,15 @@
  * Never put here: game rules; host decisions go through controls.js.
  */
 
-import { session } from '../session.js?v=A.15';
-import { VERSION } from '../version.js?v=A.15';
-import { isNewerVersion } from '../sync/updates.js?v=A.15';
-import { sendFeedback } from '../sync/stats.js?v=A.15';
-import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.15';
-import { standings, seatIndexById, MAX_SEATS } from '../engine/match.js?v=A.15';
-import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.15';
-import { ding, sureDing } from './sound.js?v=A.15';
-import { drawChips, flashEndsAt } from './board.js?v=A.15';
-import { isFinale, showOpen } from './show.js?v=A.15';
-import { setSettingsPanel, isPanelOpen } from './settings-panel.js?v=A.15';
+import { session } from '../session.js?v=A.16';
+import { VERSION } from '../version.js?v=A.16';
+import { isNewerVersion } from '../sync/updates.js?v=A.16';
+import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.16';
+import { standings, seatIndexById, MAX_SEATS } from '../engine/match.js?v=A.16';
+import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.16';
+import { ding, sureDing } from './sound.js?v=A.16';
+import { drawChips, flashEndsAt } from './board.js?v=A.16';
+import { isFinale, showOpen } from './show.js?v=A.16';
 import {
   game,
   mySeat,
@@ -31,7 +29,7 @@ import {
   tableSettings,
   AI_LEVELS,
   AI_LEVEL_NAMES,
-} from './view.js?v=A.15';
+} from './view.js?v=A.16';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reactions (A.4): fly from the sender's chip to the middle of the board, with a trail and the sender's name
@@ -307,96 +305,6 @@ export function toggleChat() {
   byId('unread').textContent = '';
   const log = byId('chatlog');
   log.scrollTop = log.scrollHeight;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Feedback (⭐, A.6)
-// ---------------------------------------------------------------------------------------------------------------
-
-let stars = 0;
-
-/** @param {number} value */
-export function setStars(value) {
-  stars = value;
-  document.querySelectorAll('#fbs button').forEach(button => {
-    const starValue = +(/** @type {HTMLElement} */ (button).dataset.v);
-    button.textContent = starValue <= stars ? '★' : '☆';
-    button.classList.toggle('on', starValue <= stars);
-    button.setAttribute('aria-checked', String(starValue === stars));
-  });
-}
-
-/** @param {boolean} open */
-export function openFeedback(open) {
-  byId('fbpanel').hidden = !open;
-  byId('fbb').setAttribute('aria-expanded', String(open));
-  if (open) {
-    byId('chatpanel').hidden = true;
-    if (isPanelOpen()) setSettingsPanel(false);
-  }
-}
-
-/** A short device summary for feedback ("iPhone · Safari · 390×844"), never the full user agent. */
-function deviceSummary() {
-  const agent = navigator.userAgent;
-  const iPad = /iPad/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
-  let system = 'Other';
-  if (/iPhone/.test(agent)) system = 'iPhone';
-  else if (iPad) system = 'iPad';
-  else if (/Android/.test(agent)) system = 'Android';
-  else if (/Windows/.test(agent)) system = 'Windows';
-  else if (/CrOS/.test(agent)) system = 'ChromeOS';
-  else if (/Mac OS X/.test(agent)) system = 'Mac';
-  else if (/Linux/.test(agent)) system = 'Linux';
-  let browser = 'Other';
-  if (/; wv\)|FBAN|FBAV|Instagram|WhatsApp/.test(agent)) browser = 'in-app';
-  else if (/EdgA?\/|EdgiOS/.test(agent)) browser = 'Edge';
-  else if (/SamsungBrowser/.test(agent)) browser = 'Samsung';
-  else if (/OPR\/|OPiOS/.test(agent)) browser = 'Opera';
-  else if (/CriOS|Chrome\//.test(agent)) browser = 'Chrome';
-  else if (/FxiOS|Firefox\//.test(agent)) browser = 'Firefox';
-  else if (/Safari\//.test(agent)) browser = 'Safari';
-  return `${system} · ${browser} · ${screen.width}×${screen.height}`;
-}
-
-/**
- * Sends the feedback form: stars are required; the message, table code and device are attached; the name is
- * optional.
- * @param {() => object} serverTimestamp
- */
-export function submitFeedback(serverTimestamp) {
-  if (!stars) {
-    toast('Tap a star first — 1 to 5');
-    return;
-  }
-  if (!session.db) {
-    toast('Not connected — try again in a moment');
-    return;
-  }
-  const button = /** @type {HTMLButtonElement} */ (byId('fbsend'));
-  /** @type {{r: number, msg: string, code: string, dev: string, name?: string}} */
-  const feedback = {
-    r: stars,
-    msg: /** @type {HTMLTextAreaElement} */ (byId('fbm')).value.trim().slice(0, 1000),
-    code: (session.tableCode || '').slice(0, 12),
-    dev: deviceSummary().slice(0, 120),
-  };
-  const name = /** @type {HTMLInputElement} */ (byId('fbn')).value.trim().slice(0, 40);
-  if (name) feedback.name = name;
-  button.disabled = true;
-  sendFeedback(session.db, /** @type {*} */ (feedback), serverTimestamp)
-    .then(
-      () => {
-        toast('Thank you! Nikhil will read it 🙏');
-        /** @type {HTMLTextAreaElement} */ (byId('fbm')).value = '';
-        setStars(0);
-        openFeedback(false);
-      },
-      () => toast('Couldn’t send — check your connection and try again')
-    )
-    .finally(() => {
-      button.disabled = false;
-    });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

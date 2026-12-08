@@ -78,14 +78,18 @@
       ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
       "$id": {
         ".write": "!data.exists()",
-        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['r', 'msg', 'at', 'v'])",
+        ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['at', 'v']) && (newData.hasChild('r') || newData.hasChild('q'))",
         "r": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5 && newData.val() % 1 == 0" },
+        "q": { ".validate": "newData.isString() && (newData.val() == 'down' || newData.val() == 'ok' || newData.val() == 'up' || newData.val() == 'love')" },
         "msg": { ".validate": "newData.isString() && newData.val().length <= 1000" },
         "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
         "code": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{0,12}$/)" },
         "dev": { ".validate": "newData.isString() && newData.val().length <= 120" },
         "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
         "at": { ".validate": "newData.val() == now" },
+        "src": { ".validate": "newData.isString() && (newData.val() == 'menu' || newData.val() == 'round' || newData.val() == 'champ' || newData.val() == 'early')" },
+        "g": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,20}$/)" },
+        "rd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000 && newData.val() % 1 == 0" },
         "$other": { ".validate": false }
       }
     },

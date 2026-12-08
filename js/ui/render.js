@@ -7,9 +7,9 @@
  * Depends on: session.js, storage.js, ui/* modules. Never put here: Firebase code or game rules.
  */
 
-import { session } from '../session.js?v=A.15';
-import { storage } from '../storage.js?v=A.15';
-import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.15';
+import { session } from '../session.js?v=A.16';
+import { storage } from '../storage.js?v=A.16';
+import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.16';
 import {
   drawPiles,
   animateNewMove,
@@ -20,7 +20,7 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
-} from './board.js?v=A.15';
+} from './board.js?v=A.16';
 import {
   syncShowWithState,
   showRunning,
@@ -29,7 +29,7 @@ import {
   podiumHtml,
   TIE_BREAK_TEXT,
   stopShow,
-} from './show.js?v=A.15';
+} from './show.js?v=A.16';
 import {
   checkReactions,
   checkAnnouncements,
@@ -37,8 +37,9 @@ import {
   drawChatLog,
   drawHostPrompt,
   drawUpdateBanner,
-} from './social.js?v=A.15';
-import { drawSettingsPanel, setupPanel } from './settings-panel.js?v=A.15';
+} from './social.js?v=A.16';
+import { drawSettingsPanel, setupPanel } from './settings-panel.js?v=A.16';
+import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.16';
 import {
   game,
   mySeat,
@@ -67,7 +68,7 @@ import {
   cardText,
   isRedSuit,
   parseCard,
-} from './view.js?v=A.15';
+} from './view.js?v=A.16';
 
 /** Hooks the page sets up (main.js): the host's update check when a round ends. */
 export const renderHooks = { onRoundEnd: () => {} };
@@ -309,7 +310,7 @@ function roundScoresPanel(me) {
     `<div class="panel"><h2>${title}</h2>${hostLine()}${summaryLine()}${progress ? `<p class="prog">${progress}</p>` : ''}${tieNote}` +
     `<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${isSuddenDeathRound ? 'This round' : 'Total'}</th>${isSuddenDeathRound ? '<th class="n">Total</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>` +
     `${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}\n  <h2 class="lefth">Cards left in hand</h2><div class="left">${leftovers}</div>\n  ` +
-    `${hostButtons}<div class="btns">${me < 0 ? takeSeatButton() : ''}${tableButtons(me)}</div></div>`
+    `${hostButtons}<div class="btns">${me < 0 ? takeSeatButton() : ''}${tableButtons(me)}</div>${roundEndFeedback()}</div>`
   );
 }
 
@@ -348,7 +349,7 @@ function finalStandingsPanel(me) {
     ? '<div class="btns"><button data-a="again">Play again</button><button class="alt" data-a="tolobby">Back to lobby</button></div><p class="note">Both start a new game with everyone at 0. Play again keeps the players and settings and deals at once if everyone is here.</p>'
     : '<p class="note">Waiting for the host to start the next game.</p>';
   return (
-    `<div class="panel"><h2>${title}</h2><p class="note">${subtitle}</p>${won ? podiumHtml(rows) : ''}${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}\n ` +
+    `<div class="panel"><h2>${title}</h2><p class="note">${subtitle}</p>${won ? podiumHtml(rows) : ''}${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}${matchEndFeedback()}\n ` +
     `<table><thead><tr><th>#</th><th>Player</th><th class="n">Total</th><th class="n">Won</th><th class="n">Avg</th><th class="n">Worst</th></tr></thead><tbody>${table}</tbody></table>\n ` +
     `<p class="note">Won = rounds won · Avg = average points per round · Worst = most points in one round</p>\n ${hostButtons}\n ` +
     `<div class="btns">${me < 0 ? takeSeatButton() : ''}${tableButtons(me)}</div></div>`
@@ -369,7 +370,7 @@ function duringRoundButtons(me) {
   return `${standIn ? hostLine() : ''}<div class="btns">${hostButtons}${me >= 0 ? '<button class="x" data-a="leave">Leave table</button>' : ''}</div>`;
 }
 
-/** Picks and draws the middle panel; never rebuilds it while the host is typing a number in it. @param {number} me */
+/** Picks and draws the middle panel; never rebuilds it while someone is typing in it. @param {number} me */
 function drawMiddle(me) {
   const state = game();
   let html = '';
@@ -382,7 +383,11 @@ function drawMiddle(me) {
   else html = duringRoundButtons(me);
   const middle = byId('mid');
   const focused = document.activeElement;
-  const typing = focused && middle.contains(focused) && focused.classList.contains('lenv');
+  // never while someone types a number (game length) or a feedback card's text
+  const typing =
+    focused &&
+    middle.contains(focused) &&
+    (focused.classList.contains('lenv') || focused.classList.contains('fbtext'));
   if (html !== middleHtml && !typing) {
     middleHtml = html;
     middle.innerHTML = html;

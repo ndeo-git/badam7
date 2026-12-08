@@ -58,7 +58,8 @@ js/ui/view.js           what the screens need to know about the state (read-only
 js/ui/board.js          piles, player chips, hand, turn bar, countdown, fly-in, PASS stamp
 js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the game-length stepper
-js/ui/social.js         reactions, chat, Sure / Not-sure notices, feedback, the host's seat prompts, update banner
+js/ui/social.js         reactions, chat, Sure / Not-sure notices, the host's seat prompts, update banner
+js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)
 js/ui/render.js         render(): the whole screen and the middle panels (lobby, scores, standings)
 js/ui/game-views.js     each game's drawing for the middle of the table, by game id
 js/ui/controls.js       every tap, key and form (one delegated click handler; no inline handlers)
@@ -167,7 +168,8 @@ over/under carrying into the next round. As a module in `js/games/532/`:
 | `t/<code>/own` | the creator, when not host | the host | "I'm back" ping (server time) |
 | `t/<code>/game` | the table's first host | every phone, before anything else | the game id (missing = `badam7`; unknown = ask to reload) |
 | `t/<code>/log/<push>` | host | admin | event log (host, deal, round, match, reset) |
-| `stats/…`, `feedback/…` | players (add once) | admin only | anonymous stats, feedback |
+| `stats/…` | players (add once) | admin only | anonymous stats |
+| `feedback/<push>` | players (add once) | admin only | `{q or r, msg, name, code, dev, src, g, rd, v, at}` (see below) |
 | `admin/…` | admin | admin | excluded devices, read marks |
 
 The rules live in `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) and in the Firebase console.
@@ -192,6 +194,10 @@ page doesn't know pass through untouched, so a newer or older page's fields surv
 | `wait` | `waitingSeats` | | `gone` | `removedSeats` |
 | `setup` | `settingUp` | | `bust` | `limitBust` (`l` → `busters`) |
 | `owner` / `ownN` / `hostK` | `creatorId` / `creatorName` / `hostId` | | | |
+
+Feedback (`FEEDBACK`): `q` → `rating` (`down` / `ok` / `up` / `love`, A.16), `r` → `stars` (1–5, pages before
+A.16), `msg` → `text`, `code` → `tableCode`, `dev` → `device`, `src` → `source` (`menu` / `round` / `champ` / `early`),
+`g` → `gameId`, `rd` → `rounds` (finished this match), `v` → `version`. The rules want `at`, `v` and one of `q` or `r`.
 
 Seats: `k` → `playerId`, `bot` → `isAI`, `lvl` → `aiLevel`, `sid` → `seatId`, `m` → `record` (`w` → `roundsWon`,
 `rp` → `roundPoints`), `was` → `formerPlayer`. Settings: `hintOv` → `playersCanChangeHints`, `think` →
@@ -237,6 +243,22 @@ Unchanged: `phase`, `seats`, `hands`, `turn`, `scores`, `round`, `chat` (`{w, t,
   - a disconnected person's turn: the AI plays after 8 s, or after 1.4 s once they've been gone 30 s;
   - a table untouched for 12 h counts as closed.
 - **Honour system:** hands are hidden only by the UI. Every phone receives the whole state until the server-side game.
+
+## Feedback (A.16)
+
+- **Where:**
+  - **The header's "📝 Feedback" panel:** any time, for anyone.
+  - **"Enjoying the app?" card:**
+    - on the round scores screen, for someone who has never sent feedback from this phone: once per browser
+      session, from the end of round 2;
+    - on the final standings: once per match, after a champion, or after a match ended early with at least 2
+      finished rounds.
+  - **A quiet "📝 Feedback" link:** on the round scores screen otherwise.
+- **Who:** only seated people get the card or the link. Watchers don't, and AI players have no phone. Nothing ever
+  appears during a turn: these screens only show between rounds.
+- **Sending:** one tap on a rating sends it, with any text typed first.
+- **Remembered on the phone:** `sl.fb.sent` (has given feedback), `sl.fb.match` (the match already asked about),
+  and `sl.fb.session` in sessionStorage (asked this session).
 
 ## Host lease and takeover
 

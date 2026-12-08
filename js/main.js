@@ -8,10 +8,10 @@
  * Never put here: anything but wiring.
  */
 
-import { session } from './session.js?v=A.15';
-import { connectFirebase } from './sync/firebase.js?v=A.15';
-import { recordVisit } from './sync/stats.js?v=A.15';
-import { tableCodeFrom } from './sync/table.js?v=A.15';
+import { session } from './session.js?v=A.16';
+import { connectFirebase } from './sync/firebase.js?v=A.16';
+import { recordVisit } from './sync/stats.js?v=A.16';
+import { tableCodeFrom } from './sync/table.js?v=A.16';
 import {
   screen,
   useServerTimestamp,
@@ -19,10 +19,10 @@ import {
   startHostLoop,
   startVersionChecks,
   checkForNewVersion,
-} from './sync/connection.js?v=A.15';
-import { byId, toast } from './ui/dom.js?v=A.15';
-import { unlockAudioOnTap } from './ui/sound.js?v=A.15';
-import { tickUI } from './ui/board.js?v=A.15';
+} from './sync/connection.js?v=A.16';
+import { byId, toast } from './ui/dom.js?v=A.16';
+import { unlockAudioOnTap } from './ui/sound.js?v=A.16';
+import { tickUI } from './ui/board.js?v=A.16';
 import {
   render,
   renderHooks,
@@ -30,10 +30,11 @@ import {
   showInvite,
   showClosed,
   showNewerGame,
-} from './ui/render.js?v=A.15';
-import { wireControls } from './ui/controls.js?v=A.15';
-import { submitFeedback } from './ui/social.js?v=A.15';
-import { storage } from './storage.js?v=A.15';
+} from './ui/render.js?v=A.16';
+import { wireControls } from './ui/controls.js?v=A.16';
+import { submitFeedback } from './ui/feedback.js?v=A.16';
+import { setFeedbackTimestamp } from './ui/controls.js?v=A.16';
+import { storage } from './storage.js?v=A.16';
 
 /** How often chips, the countdown and the turn label refresh. */
 const UI_TICK_MS = 100;
@@ -66,6 +67,7 @@ if (!firebase) {
   session.db = connection.db;
   session.serverNow = connection.serverNow;
   useServerTimestamp(connection.serverTimestamp);
+  setFeedbackTimestamp(connection.serverTimestamp);
   byId('fbf').addEventListener('submit', event => {
     event.preventDefault();
     submitFeedback(connection.serverTimestamp);

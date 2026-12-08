@@ -8,9 +8,9 @@
  * Never put here: game rules (they're in ./index.js and ./rules.js).
  */
 
-import { SUITS, SUIT_SYMBOL, RANK_LABEL, isRedSuit } from '../../engine/cards.js?v=A.15';
-import { escapeHtml } from '../../ui/dom.js?v=A.15';
-import { seatColor, nameOf } from '../../ui/view.js?v=A.15';
+import { SUITS, SUIT_SYMBOL, RANK_LABEL, isRedSuit } from '../../engine/cards.js?v=A.16';
+import { escapeHtml } from '../../ui/dom.js?v=A.16';
+import { seatColor, nameOf } from '../../ui/view.js?v=A.16';
 
 /** @typedef {import('../../model/schema.js').GameState} GameState */
 

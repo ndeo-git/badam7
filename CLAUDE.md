@@ -3,8 +3,7 @@
 Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लावणी, a.k.a. Badam 7 / Sevens) with family and
 relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.15 (modules, game-module interface, modulepreload). Committed, not yet pushed; the live
-  site runs A.14.
+- **Current version:** A.16 (discoverable feedback). Committed, not yet pushed; the live site runs A.15.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -44,7 +43,7 @@ relatives over WhatsApp links. No accounts for players.
 | Settings, game length, rounds estimate | `js/model/settings.js` |
 | Firebase, host lease, table data, stats and log, update check | `js/sync/*` |
 | Following a table, running the host | `js/sync/connection.js` |
-| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, chat, notices, prompts, feedback), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
+| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, chat, notices, prompts), `feedback.js` (the 📝 Feedback panel and card), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
 | Entry points | `js/main.js` (game), `js/admin/admin.js` (admin) |
 | Version | `js/version.js`, the `VER='…'` marker in index.html, every `?v=` |
 | Database rules | `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) |
@@ -107,14 +106,16 @@ relatives over WhatsApp links. No accounts for players.
       in `e2e.js` after each release;
     - `replay`: a seeded 3-round AI match with a frozen clock, recording every state write;
     - `shots`: 9 screens at 390×844;
-    - `xss`: player-typed text stays text on every screen.
+    - `xss`: player-typed text stays text on every screen;
+    - `fbplaces`: where the feedback card and link appear and how often (A.16).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
     - `ai-sim` output, byte for byte.
 
     A change meant to look or behave differently re-records the baseline: `node tests/compare.js save`. Record it
-    from the previous release first, then compare.
+    from the previous release first, then compare. `--allow-header` ignores the header strip, for a release that
+    changes only the header on the existing screens.
   - `node tests/lint.js`: versions and preload lists, ES2020, engine purity, headers and JSDoc, Prettier,
     TypeScript. `--fix-preloads` rewrites the preload lists.
 - **The AI on its own:**
@@ -131,6 +132,8 @@ relatives over WhatsApp links. No accounts for players.
 
 ## How to deploy
 
+0. **Rules first:** if `database.rules.json` changed, publish the rules in the Firebase console before pushing
+   (see Firebase below). New rules must accept both the old and the new pages.
 1. **Bump the version:** replace the old version with the new one everywhere, in index.html (the `VER` marker, every
    `?v=`), admin.html, `js/version.js` and every import in `js/`. Then run `node tests/lint.js --fix-preloads`.
    Phones only see a newer version if it reads as `A.<number>` higher.
@@ -212,7 +215,7 @@ Done phases and their detailed plans: CHANGELOG.md.
 - **A.15 — Module refactor and readability** (done, not yet pushed). With the game-module interface and
   modulepreload.
 
-- **A.16 — Discoverable feedback**
+- **A.16 — Discoverable feedback** (done, not yet pushed)
   - **Labelling:** the feedback entry is labelled everywhere: an icon plus the word "Feedback", never a bare star.
   - **Champion screen:** an "Enjoying the app?" card, subline "Rate the app, not your score 🙂".
     - One tap: 👎 👌 👍 ❤️ (Needs work / OK / Good / Love it), and an optional "What should we improve?" text.

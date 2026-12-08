@@ -8,7 +8,7 @@
  */
 
 /** Shown to the admin with feedback and stats; compared by the "New version available" check. */
-export const VERSION = 'A.15';
+export const VERSION = 'A.16';
 
 /**
  * The page protocol in presence (`v`). Pages older than 2 have no Pass button, so a host passes for them.

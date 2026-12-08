@@ -62,8 +62,19 @@ W(anon,'feedback/'+fid,{...fb,r:0},false,'r 0');W(anon,'feedback/'+fid,{...fb,r:
 W(anon,'feedback/'+fid,{...fb,msg:'x'.repeat(1000)},true,'msg 1000');W(anon,'feedback/'+fid,{...fb,msg:'x'.repeat(1001)},false,'msg 1001');
 W(anon,'feedback/'+fid,{...fb,name:'x'.repeat(41)},false,'long name');W(anon,'feedback/'+fid,{...fb,dev:'x'.repeat(121)},false,'long dev');
 W(anon,'feedback/'+fid,{...fb,code:'<b>'},false,'bad code');W(anon,'feedback/'+fid,{...fb,img:'data:...'},false,'extra field');
-W(anon,'feedback/'+fid,{...fb,at:1},false,'client time');W(anon,'feedback/'+fid,{r:4,at:TS,v:'A.6'},false,'no msg');
-W(anon,'feedback/bad',fb,false,'bad id');W(anon,'feedback',{x:1},false,'feedback root');
+W(anon,'feedback/'+fid,{...fb,at:1},false,'client time');W(anon,'feedback/'+fid,{r:4,at:TS,v:'A.6'},true,'no msg (optional since A.16)');
+W(anon,'feedback/bad',fb,false,'bad id');
+// A.16: four-choice rating, source, game id and rounds; stars still accepted from A.15 pages, message optional
+const q={q:'love',src:'champ',g:'badam7',rd:3,at:TS,v:'A.16'};
+W(anon,'feedback/'+fid,q,true,'rating only (one tap)');W(anon,'feedback/'+fid,{...q,msg:'more AI names',code:'abc123',dev:'iPhone · Safari · 390×844',name:'Kaka'},true,'rating with text');
+for(const v of['down','ok','up','love'])W(anon,'feedback/'+fid,{...q,q:v},true,'rating '+v);
+for(const v of['meh','5','',5])W(anon,'feedback/'+fid,{...q,q:v},false,'bad rating '+v);
+for(const v of['menu','round','champ','early'])W(anon,'feedback/'+fid,{...q,src:v},true,'source '+v);
+W(anon,'feedback/'+fid,{...q,src:'popup'},false,'bad source');
+W(anon,'feedback/'+fid,{...q,g:'test-game'},true,'game id');W(anon,'feedback/'+fid,{...q,g:'<b>'},false,'bad game id');W(anon,'feedback/'+fid,{...q,g:'x'.repeat(21)},false,'long game id');
+W(anon,'feedback/'+fid,{...q,rd:0},true,'0 rounds');W(anon,'feedback/'+fid,{...q,rd:-1},false,'negative rounds');W(anon,'feedback/'+fid,{...q,rd:2.5},false,'fractional rounds');W(anon,'feedback/'+fid,{...q,rd:'3'},false,'rounds string');W(anon,'feedback/'+fid,{...q,rd:1001},false,'too many rounds');
+W(anon,'feedback/'+fid,{src:'menu',at:TS,v:'A.16'},false,'neither stars nor rating');W(anon,'feedback/'+fid,{r:4,at:TS,v:'A.15'},true,'A.15 stars without a message');
+W(anon,'feedback/'+fid,{...q,at:1},false,'rating with client time');W(anon,'feedback/'+fid,{...q,extra:1},false,'rating with extra field');W(anon,'feedback',{x:1},false,'feedback root');
 W(ADMIN,'feedback/-FFFFFFFFFFFFFFFFFFF',null,true,'admin deletes feedback');
 W(ADMIN,'admin/read/-FFFFFFFFFFFFFFFFFFF',true,true);W(anon,'admin/read/x',true,false,'anon admin');W(OTHER,'admin/me/pab',true,false,'other admin');
 W(anon,'junk',1,false,'root junk');

@@ -13,8 +13,8 @@
  * Never put here: game rules or DOM code.
  */
 
-import { toStored, ACTION } from '../model/schema.js?v=A.15';
-import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.15';
+import { toStored, ACTION } from '../model/schema.js?v=A.16';
+import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.16';
 
 /** A table nobody has touched for this long counts as closed (except for its creator, who may reopen it). */
 export const TABLE_CLOSED_AFTER_MS = 12 * 3600e3;

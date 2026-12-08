@@ -19,7 +19,7 @@ import {
   passTurn,
   dealRound,
   clearBoard,
-} from './round.js?v=A.15';
+} from './round.js?v=A.16';
 import {
   MAX_SEATS,
   newSeat,
@@ -35,7 +35,7 @@ import {
   endMatch,
   startNewGame,
   answerHostQuestion,
-} from './match.js?v=A.15';
+} from './match.js?v=A.16';
 import {
   AI_LEVELS,
   AI_LEVEL_NAMES,
@@ -45,7 +45,7 @@ import {
   LENGTH_PRESETS,
   isValidLength,
   settingsOf,
-} from '../model/settings.js?v=A.15';
+} from '../model/settings.js?v=A.16';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Settings} Settings */

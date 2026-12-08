@@ -1,15 +1,15 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show a14-baseline:index.html', { cwd: ROOT }).toString(); // Phase A.14, the last single-file page, the previous release
-const ORIGIN = 'http://game.test', LENS_N = 9;
+const OLD = execSync('git show a2e404c:index.html', { cwd: ROOT }).toString(); // Phase A.15, the previous release (its modules are served from git too)
+const ORIGIN = 'http://game.test', LENS_N = 9, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,6 +27,8 @@ async function open(fb, name, opt = {}) {
   await page.route(ORIGIN + '/**', r => {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
+    // the old page loads its own modules and styles, stamped with its version: serve those from git
+    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show a2e404c:${f.slice(1)}`, { cwd: ROOT }) });
     if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     const CT = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };
@@ -281,6 +283,16 @@ S.shots = async () => {
   put({ ...over, mo: { id: 'mo1', r: 2, how: 'won', tb: '', fr: 2, len: { t: 'rounds', v: 2 }, rows: [{ k: PIDS.K, name: 'Kaka', bot: false, total: 30, w: 2, avg: 15, worst: 30 }, { k: PIDS.A, name: 'Asha', bot: false, total: 32, w: 0, avg: 16, worst: 20 }, { k: 'bot1', name: 'Aaji (AI)', bot: true, total: 32, w: 0, avg: 16, worst: 21 }] } });
   await advance(a, 3000); await shot(a, '08-champion');
   ok(!a.errors.length, 'shots: no page errors', a.errors); await a.ctxClose();
+  // A.16: the labelled Feedback button and its panel; the round scores screen with the card; the final standings with the card
+  const f = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, seed: 7, clock: T0, rm: true });
+  put(playState({ phase: 'over', round: 2, fr: 2, mv: 31, turn: 1, winner: 1, hands: [['3S', '11S', '6D'], [], ['4S', '2H', '5D']], lastPts: [20, 0, 11], scores: [32, 30, 32], hist: [{ i: 1, c: '13S' }], last: { i: 1, c: '13S' } }));
+  await f.goto(ORIGIN + '/?t=' + code); await loaded(f); await advanceUntil(f, async () => (await f.locator('#mid .fbcard').count()) > 0, 20000, 'round card');
+  await f.evaluate(() => document.querySelector('#mid .fbcard').scrollIntoView({ block: 'center' })); await shot(f, '11-round-end-feedback');
+  await click(f, '#fbb'); await advance(f, 500); await shot(f, '10-feedback-panel'); await click(f, '[data-a=fbx]');
+  put({ ...over, mo: { id: 'mo9', r: 2, how: 'won', tb: '', fr: 2, len: { t: 'rounds', v: 2 }, rows: [{ k: PIDS.K, name: 'Kaka', bot: false, total: 30, w: 2, avg: 15, worst: 30 }, { k: PIDS.A, name: 'Asha', bot: false, total: 32, w: 0, avg: 16, worst: 20 }, { k: 'bot1', name: 'Aaji (AI)', bot: true, total: 32, w: 0, avg: 16, worst: 21 }] } });
+  await f.reload(); await loaded(f); await advanceUntil(f, async () => (await f.locator('#mid .fbcard').count()) > 0, 20000, 'champion card');
+  await f.evaluate(() => document.querySelector('#mid .fbcard').scrollIntoView({ block: 'center' })); await shot(f, '12-champion-feedback');
+  ok(!f.errors.length, 'shots: no feedback page errors', f.errors); await f.ctxClose();
   // a new table: setup screen and the ⚙ panel (this page is the host)
   const h = await open(fb, 'host:Mira', { seed: 11, clock: T0, rm: true, ls: { 'sl.bell': '0' } });
   await h.goto(ORIGIN + '/'); await loaded(h); await h.fill('#nick', 'Mira'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/); await loaded(h);
@@ -343,6 +355,59 @@ S.newergame = async () => {
   await click(p, '#mid [data-a=update]'); await p.waitForURL(/[?&]t=newer1&v=/);
   ok(true, 'Reload asks for a fresh page, same table link');
   ok(!p.errors.length, 'no page errors (newer game)', p.errors); await p.ctxClose();
+};
+// A.16: where the feedback card and link appear, and how often. A made-up host holds the lease; pages only draw.
+S.fbplaces = async () => {
+  const fb = new FakeFB({}), code = 'fbplace1', put = st => fb.put(`t/${code}/state`, JSON.stringify(st));
+  fb.put(`t/${code}/host`, phantom);
+  const over = (round, o) => playState({ phase: 'over', round, fr: round, mv: 30 + round, turn: 1, winner: 1, hands: [['3S', '6D'], [], ['4S']], lastPts: [9, 0, 4], scores: [20, 30, 25], hist: [{ i: 1, c: '13S' }], last: { i: 1, c: '13S' }, ...o });
+  const phone = async (name, pid) => { const p = await open(fb, name, { pid, ls: { 'sl.nick': name, 'sl.bell': '0' } }); return p; };
+  const view = async (p, st) => { put(st); await p.goto(ORIGIN + '/?t=' + code); await until(async () => (await p.locator('#mid .panel').count()) > 0, 15000, 'panel'); await sleep(400); };
+  const card = p => p.locator('#mid .fbcard:not(.done)').count(), link = p => p.locator('#mid .fblink [data-a=fb]').count();
+  const sent = () => Object.values(fb.get('feedback') || {});
+  // a first-timer: the link after round 1; the card after round 2 (kept while that screen redraws); the link after round 3
+  const a = await phone('Asha', PIDS.A);
+  await view(a, over(1)); ok((await link(a)) === 1 && !(await card(a)), 'round 1 ends: a quiet Feedback link, no card');
+  ok(/📝 Feedback/.test(await txt(a, '#mid .fblink')), 'the link says 📝 Feedback');
+  put(over(2)); await until(async () => (await card(a)) === 1, 8000, 'card after round 2'); ok(!(await link(a)), 'round 2 ends: the card instead of the link (never given feedback)');
+  ok(/Enjoying the app\?/.test(await txt(a, '#mid .fbcard')) && /Rate the app, not your score/.test(await txt(a, '#mid .fbcard')) && (await a.locator('#mid .fbcard [data-a=fbcard]').count()) === 4, 'the card: title, subline, four ratings');
+  put({ ...over(2), mv: 99, chat: [{ w: 'Kaka', t: 'gg', at: Date.now() }] }); await sleep(800); ok((await card(a)) === 1, 'the card stays while the same screen redraws');
+  put(playState({ round: 3, fr: 2, mv: 100 })); await sleep(1500);
+  ok(!(await a.locator('.fbcard, .fblink').count()), 'during a turn: no card, no link');
+  put(over(3, { mv: 140 })); await until(async () => (await link(a)) === 1, 30000, 'link after round 3 (the round show runs first)'); ok(!(await card(a)), 'once per session: round 3 gets the link');
+  await a.ctxClose();
+  // ✕ dismisses, and the session remembers it
+  const b = await phone('Asha', PIDS.A);
+  await view(b, over(2)); ok((await card(b)) === 1, 'another session: the card again'); await click(b, '#mid .fbcard [data-a=fbcardx]');
+  await until(async () => (await link(b)) === 1, 5000, 'link after ✕'); ok(!(await card(b)) && (await b.evaluate(() => sessionStorage.getItem('sl.fb.session'))) === 'done' && !sent().length, '✕: the link instead, nothing sent');
+  await b.ctxClose();
+  // one tap sends (with text typed first); thanks; never asked as a first-timer again
+  const c = await phone('Asha', PIDS.A);
+  await view(c, over(2)); await c.fill('#mid .fbtext', 'Bigger <b>cards</b> please'); await click(c, '#mid .fbcard [data-v="up"]');
+  await until(() => sent().length === 1, 5000, 'card sent');
+  const f1 = sent()[0]; ok(f1.q === 'up' && f1.src === 'round' && f1.rd === 2 && f1.g === 'badam7' && f1.code === code && f1.msg === 'Bigger <b>cards</b> please' && f1.v === VER, 'card feedback fields', f1);
+  await until(async () => /Thank you/.test(await txt(c, '#mid .fbcard.done')), 5000, 'thanks'); ok(!(await c.locator('#mid .fbcard b:text-is("cards")').count()), 'text stays text');
+  ok((await c.evaluate(() => localStorage.getItem('sl.fb.sent'))) === '1', 'the phone remembers it gave feedback');
+  await c.goto(ORIGIN + '/?t=' + code + '&x=1'); await until(async () => (await link(c)) === 1, 15000, 'link'); ok(!(await card(c)), 'a new session after sending: the link only');
+  // the champion screen: once per match, for every seated person
+  const champion = mo => ({ ...over(3), mo: { id: mo.id, r: 3, how: mo.how, tb: '', fr: mo.fr, len: { t: 'rounds', v: 3 }, rows: [{ k: PIDS.K, name: 'Kaka', bot: false, total: 30, w: 2, avg: 10, worst: 20 }, { k: PIDS.A, name: 'Asha', bot: false, total: 33, w: 1, avg: 11, worst: 20 }, { k: 'bot1', name: 'Aaji (AI)', bot: true, total: 40, w: 0, avg: 13, worst: 20 }] } });
+  await view(c, champion({ id: 'm1', how: 'won', fr: 3 })); ok((await card(c)) === 1 && /wins the match/.test(await txt(c, '#mid')), 'final standings: the card (even after sending feedback before)');
+  await c.fill('#mid .fbtext', 'Love the champion show'); await click(c, '#mid .fbcard [data-v="love"]'); await until(() => sent().length === 2, 5000, 'champion feedback');
+  const f2 = sent().find(x => x.src === 'champ'); ok(f2 && f2.q === 'love' && f2.rd === 3 && f2.msg === 'Love the champion show', 'champion feedback fields', f2);
+  await c.reload(); await until(async () => (await c.locator('#mid .panel').count()) > 0, 15000, 'reloaded'); await sleep(500); ok(!(await card(c)), 'once per match: not again after a reload');
+  await c.ctxClose();
+  // match ended early: only after at least 2 finished rounds, source "early"
+  const d = await phone('Asha', PIDS.A);
+  await view(d, champion({ id: 'm2', how: 'early', fr: 1 })); ok(/Match ended early/.test(await txt(d, '#mid')) && !(await card(d)), 'ended early after 1 round: no card');
+  await view(d, champion({ id: 'm3', how: 'early', fr: 2 })); ok((await card(d)) === 1, 'ended early after 2 rounds: the card');
+  await click(d, '#mid .fbcard [data-v="ok"]'); await until(() => sent().some(x => x.src === 'early'), 5000, 'early feedback'); ok(sent().find(x => x.src === 'early').q === 'ok', 'source early');
+  await d.ctxClose();
+  // watchers (no seat) get neither; AI players have no phone
+  const w = await phone('Ravi', 'pwatch99');
+  await view(w, over(2)); ok(!(await w.locator('#mid .fbcard, #mid .fblink').count()), 'a watcher: no card or link at round end');
+  await view(w, champion({ id: 'm4', how: 'won', fr: 3 })); ok(!(await card(w)), 'a watcher: no card at match end');
+  ok((await w.locator('#fbb').count()) === 1, 'the header button stays available to everyone');
+  ok(![w].some(p => p.errors.length), 'no page errors (feedback placements)', w.errors); await w.ctxClose();
 };
 const txt = (p, sel) => p.textContent(sel).catch(() => '');
 S.match = async () => {
@@ -568,18 +633,21 @@ S.settings = async () => {
 S.feedback = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
+  ok((await h.textContent('#fbb')).trim() === '📝 Feedback', 'the header button says Feedback, not a bare star', await h.textContent('#fbb'));
   await click(h, '#fbb'); ok(await h.isVisible('#fbpanel'), 'panel opens');
+  ok(/Enjoying the app\?/.test(await txt(h, '#fbpanel')) && /Rate the app, not your score/.test(await txt(h, '#fbpanel')) && (await h.locator('#fbs button').count()) === 4, 'four-choice rating in the panel');
   await h.screenshot({ path: path.join(OUT, 'feedback-panel.png') });
-  await click(h, '#fbsend'); ok(/star/.test(await h.textContent('#toast')), 'asks for a rating first');
+  await click(h, '#fbsend'); ok(/rating/.test(await h.textContent('#toast')), 'asks for a rating first');
   ok(!fb.get('feedback'), 'nothing sent without a rating');
-  await click(h, '#fbs [data-v="4"]');
-  ok((await h.$$eval('#fbs button.on', b => b.length)) === 4, 'four stars lit');
+  await click(h, '#fbs [data-v="up"]');
+  ok((await h.$$eval('#fbs button.on', b => b.map(x => x.dataset.v))).join() === 'up', 'one rating chosen');
   await h.fill('#fbm', 'Lovely <b>game</b> — more AI names please'); await h.fill('#fbn', 'Kaka');
   await click(h, '#fbsend');
   await until(() => fb.get('feedback'), 5000, 'feedback saved');
   const f = Object.values(fb.get('feedback'))[0];
-  ok(f.r === 4 && f.msg.startsWith('Lovely <b>') && f.name === 'Kaka' && f.code === code && f.v === VER && typeof f.at === 'number' && /^Mac · Chrome · \d+×\d+$/.test(f.dev), 'feedback fields', f);
+  ok(f.q === 'up' && f.src === 'menu' && f.g === 'badam7' && f.rd === 0 && f.msg.startsWith('Lovely <b>') && f.name === 'Kaka' && f.code === code && f.v === VER && typeof f.at === 'number' && /^Mac · Chrome · \d+×\d+$/.test(f.dev) && f.r === undefined, 'feedback fields', f);
   await until(async () => !(await h.isVisible('#fbpanel')), 3000, 'panel closes'); ok(/Thank you/.test(await h.textContent('#toast')), 'thank-you toast');
+  ok(await h.evaluate(() => localStorage.getItem('sl.fb.sent')) === '1', 'the phone remembers it gave feedback');
   // players cannot read or change feedback, or read stats
   const fid = Object.keys(fb.get('feedback'))[0];
   const tries = await h.evaluate(async fid => { const r = []; const db = firebase.database();
@@ -588,9 +656,9 @@ S.feedback = async () => {
   ok(tries.join() === 'denied,denied,denied,denied,denied,denied', 'players are refused', tries);
   // outside tap closes; landing page has no table code
   await click(h, '#fbb'); await h.mouse.click(200, 600); ok(!(await h.isVisible('#fbpanel')), 'outside tap closes');
-  const l = await open(fb, 'landing'); await l.goto(ORIGIN + '/'); await click(l, '#fbb'); await click(l, '#fbs [data-v="5"]'); await click(l, '#fbsend');
+  const l = await open(fb, 'landing'); await l.goto(ORIGIN + '/'); await click(l, '#fbb'); await click(l, '#fbs [data-v="love"]'); await click(l, '#fbsend');
   await until(() => Object.keys(fb.get('feedback') || {}).length === 2, 5000, 'second feedback');
-  ok(Object.values(fb.get('feedback')).some(x => x.code === '' && x.r === 5 && x.msg === ''), 'landing feedback without table code or message');
+  ok(Object.values(fb.get('feedback')).some(x => x.code === '' && x.q === 'love' && x.msg === undefined && x.g === undefined && x.rd === undefined), 'landing feedback: no table, no message, no game or rounds');
   await l.screenshot({ path: path.join(OUT, 'landing-header.png'), clip: { x: 0, y: 0, width: 390, height: 120 } });
   ok(!h.errors.length && !l.errors.length, 'no page errors', [...h.errors, ...l.errors]);
   await h.ctxClose(); await l.ctxClose();
@@ -692,7 +760,12 @@ S.mixed = async () => { // both directions: an A.14 host with two new players, t
     await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(p, code, '😂');
     await playOut(fb, code, [h, p, q]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.14' && R[0].dealt.humans === 3, 'old host (A.14) + 2 new players: round played and recorded', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.15' && R[0].dealt.humans === 3, 'old host (A.15) + 2 new players: round played and recorded', R); }
+    // A.16 feedback works for a new player under an old host: the round-end link opens the panel, as source "round"
+    await until(async () => (await p.locator('#mid .fblink [data-a=fb]').count()) === 1, 30000, 'round-end Feedback link under the old host');
+    await click(p, '#mid .fblink [data-a=fb]'); await click(p, '#fbs [data-v="up"]'); await click(p, '#fbsend');
+    await until(() => Object.values(fb.get('feedback') || {}).some(x => x.src === 'round'), 8000, 'feedback from the round-end link');
+    ok(Object.values(fb.get('feedback')).find(x => x.src === 'round').rd === 1, 'old host + new player: round-end feedback saved with its round count');
     ok(![h, p, q].some(x => x.errors.length), 'old host + new players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html'), q = await join(fb, code, 'Old player 2', '/old.html');
     await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
@@ -700,6 +773,8 @@ S.mixed = async () => { // both directions: an A.14 host with two new players, t
     await playOut(fb, code, [h, p, q]);
     const R = Object.values(fb.get('stats/rounds') || {});
     ok(R.length === 2 && R.every(r => r.done) && R.some(r => r.dealt.v === VER && r.dealt.humans === 3), 'new host + 2 old players (A.14): round played and recorded', R);
+    await until(async () => (await h.locator('#mid .fblink [data-a=fb]').count()) === 1, 30000, 'the new host gets the round-end link');
+    await click(p, '#fbb'); ok(await p.isVisible('#fbpanel'), 'an old player still has its own feedback panel');
     ok(![h, p, q].some(x => x.errors.length), 'new host + old players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
   ok(statDenied(fb).length === 0, 'mixed: no refused writes', statDenied(fb).map(d => d.path));
 };

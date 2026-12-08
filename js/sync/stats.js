@@ -11,8 +11,8 @@
  * Never put here: game rules or DOM code.
  */
 
-import { toStored, LOG_ENTRY } from '../model/schema.js?v=A.15';
-import { VERSION } from '../version.js?v=A.15';
+import { toStored, LOG_ENTRY, FEEDBACK } from '../model/schema.js?v=A.16';
+import { VERSION } from '../version.js?v=A.16';
 
 /** A player id as the rules accept it ('p' + up to 12 lowercase letters or digits). */
 export const PLAYER_ID_PATTERN = /^p[a-z0-9]{1,12}$/;
@@ -140,12 +140,44 @@ export function appendTableLog(tableRef, entry, serverTimestamp) {
 }
 
 /**
- * Sends feedback (feedback/<push id>). Players can add entries but never read, change or delete them.
+ * The four-choice rating (A.16), in order. Thumbs and a heart, not faces: faces read as a mood about the result,
+ * and the question is about the app.
+ */
+export const FEEDBACK_RATINGS = [
+  { id: 'down', emoji: '👎', label: 'Needs work' },
+  { id: 'ok', emoji: '👌', label: 'OK' },
+  { id: 'up', emoji: '👍', label: 'Good' },
+  { id: 'love', emoji: '❤️', label: 'Love it' },
+];
+
+/** Where feedback was given, so admin can see which placement works. */
+export const FEEDBACK_SOURCES = {
+  menu: 'Header button',
+  round: 'Round end',
+  champ: 'Champion screen',
+  early: 'Match ended early',
+};
+
+/**
+ * @typedef {object} Feedback  Readable (see schema.FEEDBACK).
+ * @property {string} rating      One of FEEDBACK_RATINGS' ids.
+ * @property {string} source      menu | round | champ | early
+ * @property {string} [text]
+ * @property {string} [name]
+ * @property {string} tableCode   '' away from a table
+ * @property {string} device      A short summary, never the full user agent.
+ * @property {string} [gameId]
+ * @property {number} [rounds]    Rounds finished this match.
+ */
+
+/**
+ * Sends feedback (feedback/<push id>), with the page version and the server's time. Players can add entries but
+ * never read, change or delete them.
  * @param {*} db
- * @param {{r: number, msg: string, name: string, code: string, dev: string}} feedback
+ * @param {Feedback} feedback
  * @param {() => object} serverTimestamp
  * @returns {Promise<void>}
  */
 export function sendFeedback(db, feedback, serverTimestamp) {
-  return db.ref('feedback').push({ ...feedback, v: VERSION, at: serverTimestamp() });
+  return db.ref('feedback').push({ ...toStored(feedback, FEEDBACK), v: VERSION, at: serverTimestamp() });
 }

@@ -1837,3 +1837,86 @@ form input {
 #toast.show {
   display: block;
 }
+
+/* ---- Feedback (A.16): the labelled header button, the four-choice rating, the card on round-end and match-end screens ---- */
+.hb.fbb {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fbq {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.fbq button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 4px 2px;
+  background: var(--pan);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.fbq button span {
+  font-size: 24px;
+  line-height: 1.1;
+}
+.fbq button small {
+  font-size: 12px;
+  font-weight: 600;
+}
+.fbq button.on {
+  border-color: var(--felt2);
+  box-shadow: 0 0 0 2px var(--felt2);
+}
+#fbf .sub,
+.fbcard .sub {
+  display: block;
+  margin: 0 0 2px;
+  color: var(--mut);
+  font-size: 14px;
+}
+.fbcard {
+  position: relative;
+  margin: 12px 0 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--pan);
+}
+.fbcard > b {
+  font-size: 16px;
+}
+.fbcard .fbx {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0;
+  background: transparent;
+  color: var(--mut);
+  border: 0;
+}
+.fbcard textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 15px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.fbcard.done {
+  text-align: center;
+  font-weight: 700;
+}
+.fblink {
+  margin: 8px 0 0;
+  text-align: center;
+}

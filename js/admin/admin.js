@@ -11,12 +11,12 @@
  * sync/stats.js, ui/dom.js. Never put here: game rules.
  */
 
-import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.15';
-import { parseStoredState } from '../sync/table.js?v=A.15';
-import { PLAYER_ID_PATTERN } from '../sync/stats.js?v=A.15';
-import { fromStored, LOG_ENTRY } from '../model/schema.js?v=A.15';
-import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.15';
-import { escapeHtml as esc } from '../ui/dom.js?v=A.15';
+import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.16';
+import { parseStoredState } from '../sync/table.js?v=A.16';
+import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.16';
+import { fromStored, LOG_ENTRY, FEEDBACK } from '../model/schema.js?v=A.16';
+import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.16';
+import { escapeHtml as esc } from '../ui/dom.js?v=A.16';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 
@@ -766,27 +766,72 @@ function activeTables() {
   return `<section class="panel"><h2>Active tables right now <span class="note">(${rows.length})</span></h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>Table</th><th class="n">Online</th><th>Seated</th><th>Now</th><th>Last move</th></tr></thead><tbody>${body}</tbody></table></div><p class="note">Opening a table link joins it as a watcher, and everyone there sees you online.</p>` : '<p class="empty">Nobody is playing right now.</p>'}</section>`;
 }
 
-/** The feedback inbox, newest first, with read marks and delete. */
+/**
+ * How each feedback entry rated the app: the four-choice rating (A.16), or stars from pages before A.16.
+ * @param {*} entry  Readable (schema.FEEDBACK).
+ */
+function ratingHtml(entry) {
+  const rating = FEEDBACK_RATINGS.find(option => option.id === entry.rating);
+  if (rating)
+    return `<span class="st" aria-label="${esc(rating.label)}">${rating.emoji} ${esc(rating.label)}</span>`;
+  const stars = Math.max(0, Math.min(5, Math.round(num(entry.stars) || 0)));
+  return `<span class="st" aria-label="${stars} out of 5 stars">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</span>`;
+}
+
+/**
+ * Counts per rating, and per source × rating (A.16), so we can see which placement works. Entries without a
+ * source came from the header panel before A.16; star ratings are counted on their own.
+ * @param {*[]} entries  Readable feedback.
+ */
+function feedbackSummary(entries) {
+  const rated = entries.filter(entry => FEEDBACK_RATINGS.some(option => option.id === entry.rating));
+  const stars = entries.filter(entry => num(entry.stars) != null && !entry.rating);
+  if (!rated.length && !stars.length) return '';
+  const count = (/** @type {*[]} */ list, /** @type {string} */ rating) =>
+    list.filter(entry => entry.rating === rating).length;
+  const totals = FEEDBACK_RATINGS.map(
+    option => `${option.emoji} ${esc(option.label)} <b>${count(rated, option.id)}</b>`
+  ).join(' · ');
+  const starAverage = stars.length
+    ? ` · older star ratings: <b>${stars.length}</b> (average ${oneDecimal(average(stars.map(entry => entry.stars)))} ★)`
+    : '';
+  const rows = Object.entries(FEEDBACK_SOURCES)
+    .map(([source, label]) => {
+      const fromSource = rated.filter(entry => (entry.source || 'menu') === source);
+      return `<tr><td>${esc(label)}</td>${FEEDBACK_RATINGS.map(option => `<td class="n">${count(fromSource, option.id)}</td>`).join('')}<td class="n"><b>${fromSource.length}</b></td></tr>`;
+    })
+    .join('');
+  return (
+    `<p class="note">${totals}${starAverage}</p>` +
+    `<div class="scroll"><table class="mini"><thead><tr><th>Where</th>${FEEDBACK_RATINGS.map(option => `<th class="n" title="${esc(option.label)}">${option.emoji}</th>`).join('')}<th class="n">All</th></tr></thead><tbody>${rows}</tbody></table></div>`
+  );
+}
+
+/** The feedback inbox, newest first, with read marks and delete; counts by rating and by source on top. */
 function inbox() {
   const read = (data.admin && data.admin.read) || {};
   const list = Object.entries(data.feedback)
     .filter(([, entry]) => entry && typeof entry === 'object')
+    .map(([id, entry]) => /** @type {[string, *]} */ ([id, fromStored(entry, FEEDBACK)]))
     .sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
   const unread = list.filter(([id]) => !read[id]).length;
   const items = list
     .map(([id, entry]) => {
-      const stars = Math.max(0, Math.min(5, Math.round(num(entry.r) || 0)));
       const meta = [
-        entry.code ? 'Table ' + esc(entry.code) : 'Not at a table',
-        esc(entry.dev || ''),
-        entry.v ? 'version ' + esc(entry.v) : '',
+        entry.tableCode ? 'Table ' + esc(entry.tableCode) : 'Not at a table',
+        entry.source ? esc(FEEDBACK_SOURCES[/** @type {'menu'} */ (entry.source)] || entry.source) : '',
+        num(entry.rounds) != null ? num(entry.rounds) + ' round' + (entry.rounds === 1 ? '' : 's') : '',
+        entry.gameId && entry.gameId !== 'badam7' ? 'game ' + esc(entry.gameId) : '',
+        esc(entry.device || ''),
+        entry.version ? 'version ' + esc(entry.version) : '',
       ]
         .filter(Boolean)
         .join(' · ');
-      return `<div class="fb ${read[id] ? '' : 'new'}"><div class="top"><span class="st" aria-label="${stars} out of 5 stars">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</span><b>${esc(entry.name || '(no name)')}</b><span class="meta">${num(entry.at) ? esc(formatTime(entry.at)) : ''}</span><span class="acts"><button type="button" class="alt sm" data-a="read" data-id="${esc(id)}">${read[id] ? 'Mark unread' : 'Mark read'}</button><button type="button" class="alt sm" data-a="del" data-id="${esc(id)}">Delete</button></span></div>${entry.msg ? `<p>${esc(entry.msg)}</p>` : '<p class="note">(no message)</p>'}<div class="meta">${meta}</div></div>`;
+      const buttons = `<span class="acts"><button type="button" class="alt sm" data-a="read" data-id="${esc(id)}">${read[id] ? 'Mark unread' : 'Mark read'}</button><button type="button" class="alt sm" data-a="del" data-id="${esc(id)}">Delete</button></span>`;
+      return `<div class="fb ${read[id] ? '' : 'new'}"><div class="top">${ratingHtml(entry)}<b>${esc(entry.name || '(no name)')}</b><span class="meta">${num(entry.at) ? esc(formatTime(entry.at)) : ''}</span>${buttons}</div>${entry.text ? `<p>${esc(entry.text)}</p>` : '<p class="note">(no message)</p>'}<div class="meta">${meta}</div></div>`;
     })
     .join('');
-  return `<section class="panel" id="inbox"><h2>Feedback ${unread ? `<span class="badge">${unread} new</span>` : ''}</h2>${list.length ? items : '<p class="empty">No feedback yet.</p>'}</section>`;
+  return `<section class="panel" id="inbox"><h2>Feedback ${unread ? `<span class="badge">${unread} new</span>` : ''}</h2>${feedbackSummary(list.map(([, entry]) => entry))}${list.length ? items : '<p class="empty">No feedback yet.</p>'}</section>`;
 }
 
 /** Tables with no activity for 30+ days and nobody online, plus tables that never got a game state. */
