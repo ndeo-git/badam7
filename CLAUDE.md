@@ -242,8 +242,20 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Own risk:** points in hand, stuck cards.
   - **As danger rises,** shift from blocking towards shedding high cards. Public information only.
   - **Goal:** leave the others with as many points as possible, and the bot with as few as possible.
-  - **Shed high cards first** while not sure of going out: with more than one legal play, shed high-value cards
-    (face cards, 10s) first, unless holding one blocks opponents in a way that helps the bot more.
+  - **Strategy by situation** (Nikhil's plan; to be tweaked during A.18):
+    - **Neutral game** (nobody close to going out, the bot not stuck): block higher cards early. Hold the cards that
+      keep high runs of a suit closed.
+    - **Likely to lose, or certain to:** shed high cards instead.
+    - **Always shed Q and K early:** being left with them costs the most. A K blocks nothing, and a Q blocks only its K.
+  - **Ideas to try** (Claude):
+    - **Mode from danger:** the danger score above decides which mode the bot is in, gradually rather than as a
+      switch.
+    - **Value of a blocker:** the points it strands × how likely others hold those cards (unseen cards, minus what
+      passes and calls have shown). Hold it while that value is more than the points the bot risks by holding it.
+    - **Free plays first:** A and K open nothing for others, so they're cheap to play at any time. Use them as
+      tempo when the bot wants to keep its blockers.
+    - **Passes as evidence:** a pass means that player holds none of the playable cards. Use it to tell which blocks
+      are really hurting someone.
   - **Deliberate blocking:** keep cards that keep a suit closed while others likely hold its high cards, and
     release them when holding costs more points than it saves.
   - **Endgame, sure of going out:** its own points will be 0 whatever the order, so it orders its plays to leave the
