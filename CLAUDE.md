@@ -241,15 +241,19 @@ Done phases and their detailed plans: CHANGELOG.md.
     - sooner in turn order is more urgent.
   - **Own risk:** points in hand, stuck cards.
   - **As danger rises,** shift from blocking towards shedding high cards. Public information only.
-  - **Shed high cards first:** with more than one legal play, shed high-value cards (Ace, face cards) first, unless
-    holding one blocks opponents in a way that helps the bot more.
+  - **Goal:** leave the others with as many points as possible, and the bot with as few as possible.
+  - **Shed high cards first** while not sure of going out: with more than one legal play, shed high-value cards
+    (face cards, 10s) first, unless holding one blocks opponents in a way that helps the bot more.
   - **Deliberate blocking:** keep cards that keep a suit closed while others likely hold its high cards, and
     release them when holding costs more points than it saves.
-  - **Endgame:** when the bot is sure of its remaining plays, it plays the highest-value cards first, so it never
-    ends on an Ace.
+  - **Endgame, sure of going out:** its own points will be 0 whatever the order, so it orders its plays to leave the
+    others the most points. It plays first the cards that open the least for others, and holds the card that keeps
+    the most high cards blocked until last. Example: its last two cards are a 3 and a 10 of different suits. It plays
+    the 3 first and the 10 last, so the J, Q and K of the 10's suit stay stuck in others' hands as long as possible.
   - **Strength by level:**
-    - Easy: unchanged.
-    - Normal: applies these about 65% of the time (in step with its 35% slips).
+    - Easy: unchanged (random).
+    - Normal: "nasty" on about 65% of its moves (the moves where it doesn't slip). On those it blocks more, and goes
+      for the blocks that strand the highest-value cards.
     - Hard: always.
   - **Measure before and after** with `tests/ai-sim.js`, at the same tables as the other levels: win rate and average
     points left in hand. Re-tune with it and report both.
