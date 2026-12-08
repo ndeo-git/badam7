@@ -3,7 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
-- 2026-12-08: Phase A.16, discoverable feedback (COMMIT, not yet pushed):
+- 2026-12-08: Phase A.16, discoverable feedback (6f6abd6, not yet pushed):
   - the header button reads "📝 Feedback" (no bare star);
   - the panel and a new "Enjoying the app?" card use a four-choice rating (👎 Needs work · 👌 OK · 👍 Good · ❤️ Love it; one tap sends) with an optional "What should we improve?" box;
   - the card appears on the round scores screen (first-timers, once per session, from round 2; a quiet link otherwise) and on the final standings (once per match; after a champion, or after a match ended early with 2+ rounds);
