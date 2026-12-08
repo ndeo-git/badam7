@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-08: Roadmap: A.18 (Hard AI) adds shedding high cards first, deliberate blocking, endgame order (highest first), strength by level (Easy unchanged, Normal ~65%, Hard always), and before/after measurement with `tests/ai-sim.js` (docs only) (COMMIT).
 - 2026-12-08: Phase A.16, discoverable feedback (6f6abd6, not yet pushed):
   - the header button reads "📝 Feedback" (no bare star);
   - the panel and a new "Enjoying the app?" card use a four-choice rating (👎 Needs work · 👌 OK · 👍 Good · ❤️ Love it; one tap sends) with an optional "What should we improve?" box;

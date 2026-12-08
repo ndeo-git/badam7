@@ -241,7 +241,18 @@ Done phases and their detailed plans: CHANGELOG.md.
     - sooner in turn order is more urgent.
   - **Own risk:** points in hand, stuck cards.
   - **As danger rises,** shift from blocking towards shedding high cards. Public information only.
-  - **Re-tune** with `tests/ai-sim.js` and report before and after.
+  - **Shed high cards first:** with more than one legal play, shed high-value cards (Ace, face cards) first, unless
+    holding one blocks opponents in a way that helps the bot more.
+  - **Deliberate blocking:** keep cards that keep a suit closed while others likely hold its high cards, and
+    release them when holding costs more points than it saves.
+  - **Endgame:** when the bot is sure of its remaining plays, it plays the highest-value cards first, so it never
+    ends on an Ace.
+  - **Strength by level:**
+    - Easy: unchanged.
+    - Normal: applies these about 65% of the time (in step with its 35% slips).
+    - Hard: always.
+  - **Measure before and after** with `tests/ai-sim.js`, at the same tables as the other levels: win rate and average
+    points left in hand. Re-tune with it and report both.
   - Then **Expert AI** (opponent modelling from public information, which must beat Hard in the simulator), fed by
     the Research findings.
 
