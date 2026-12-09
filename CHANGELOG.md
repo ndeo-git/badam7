@@ -3,6 +3,14 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-08: Phase A.17, table hygiene (COMMIT, not yet pushed):
+  - admin Tables panel: every table with host, seated, watchers, status (abandoned after 2 h quiet mid-game), rounds, created, last activity, version; Close… with a confirm;
+  - automatic cleanup when admin opens (plus a button): nobody online, the host lease over an hour old, and quiet for 24 h (never dealt, finished, no game) or 48 h (abandoned). Each table is first archived to `archive/<code>`: summary and full event log. Safe with two admin tabs; never touches an active table;
+  - the Day view reads archived tables;
+  - seat memory: "reconnecting…" for 30 s after someone drops; the same name on another device asks the host ("Back on another device?"); seats held for someone who left are marked, listed last and need a second tap;
+  - closing leaves a `t/<code>/closed` marker that A.17 phones obey;
+  - rules: `archive/` admin only (publish before pushing); rules tests 120;
+  - e2e `cleanup2` and `seatmemory`, the admin test reworked, `mixed` against A.16; game screens identical to A.16, new admin Tables screenshot; `fbplaces` stamps its tables with the real time (its fixed fixture date had aged past the 12 h close); version A.17.
 - 2026-12-08: Roadmap: A.22 Voice chat added after A.21 (docs only) (6d59770).
 - 2026-12-08: Roadmap: A.18 strategy by situation (block higher cards in a neutral game, shed high cards when likely to lose, always shed Q and K early) and ideas to try (docs only) (38c2d92).
 - 2026-12-08: Roadmap: A.18 reworded around the goal (others left with the most points, the bot with the fewest); endgame when sure of going out plays the card that opens least first and holds the high-card block last (3 then 10 example); Normal is "nasty" on ~65% of moves (docs only) (76d7fa3).

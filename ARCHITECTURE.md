@@ -168,6 +168,8 @@ over/under carrying into the next round. As a module in `js/games/532/`:
 | `t/<code>/own` | the creator, when not host | the host | "I'm back" ping (server time) |
 | `t/<code>/game` | the table's first host | every phone, before anything else | the game id (missing = `badam7`; unknown = ask to reload) |
 | `t/<code>/log/<push>` | host | admin | event log (host, deal, round, match, reset) |
+| `t/<code>/closed` | admin | every phone | the admin closed the table (A.17): phones say so and stop |
+| `archive/<code>/<push>` | admin | admin | an archived table: `{s: summary, log: its event log, at}` (A.17) |
 | `stats/…` | players (add once) | admin only | anonymous stats |
 | `feedback/<push>` | players (add once) | admin only | `{q or r, msg, name, code, dev, src, g, rd, v, at}` (see below) |
 | `admin/…` | admin | admin | excluded devices, read marks |
@@ -194,6 +196,10 @@ page doesn't know pass through untouched, so a newer or older page's fields surv
 | `wait` | `waitingSeats` | | `gone` | `removedSeats` |
 | `setup` | `settingUp` | | `bust` | `limitBust` (`l` → `busters`) |
 | `owner` / `ownN` / `hostK` | `creatorId` / `creatorName` / `hostId` | | | |
+
+Archive summary (`ARCHIVE_SUMMARY`): `cr` → `createdAt`, `la` → `lastActivityAt`, `st` → `endState`, `rd` → `rounds`,
+`fr` → `finishedRounds`, `hu` → `humans`, `ai` → `aiPlayers`, `n` → `names`, `v` → `version`, `g` → `gameId`,
+`why` → `reason` (`cleanup` / `closed`). Host prompts (`asks`) gained the type `back` (another device, A.17).
 
 Feedback (`FEEDBACK`): `q` → `rating` (`down` / `ok` / `up` / `love`, A.16), `r` → `stars` (1–5, pages before
 A.16), `msg` → `text`, `code` → `tableCode`, `dev` → `device`, `src` → `source` (`menu` / `round` / `champ` / `early`),
@@ -243,6 +249,40 @@ Unchanged: `phase`, `seats`, `hands`, `turn`, `scores`, `round`, `chat` (`{w, t,
   - a disconnected person's turn: the AI plays after 8 s, or after 1.4 s once they've been gone 30 s;
   - a table untouched for 12 h counts as closed.
 - **Honour system:** hands are hidden only by the UI. Every phone receives the whole state until the server-side game.
+
+## Table hygiene (A.17)
+
+- **Seat memory:**
+  - A seat belongs to the phone's player id, so a reload or a dropped connection gets the same seat and hand back.
+  - For 30 s after someone drops, the table shows "reconnecting…" on their chip and in the turn line, then "away".
+    The AI plays their turns meanwhile, as before.
+  - Seats are never given away automatically. Lobby seats stay until the host removes them.
+  - **The same person on another phone or browser** (a different player id):
+    - joining with the name of a seat whose player is offline (or of a person an AI is covering) asks the host:
+      "Back on another device?";
+    - Yes moves the seat, hand and points to the new device;
+    - No treats them as an ordinary newcomer.
+  - **Held seats:** in the join prompt, seats an AI holds for someone who left are marked "held", listed last, and
+    need a second tap.
+- **Admin Tables panel:**
+  - Every table: host, seated, watchers, status, rounds, created, last activity, version.
+  - Status: lobby / in a round / between rounds / game over / abandoned. Abandoned means nobody online for 2 h in
+    the middle of a game.
+  - Version: from the stats already recorded; no new field.
+  - Close… archives the table, deletes its live data and leaves `t/<code>/closed`. A.17 phones stop and say "This
+    table was closed." A host still on A.16 could recreate it until it reloads; the confirm warns about this.
+- **Cleanup**, run by admin.html when it opens, plus a button:
+  - **What's removed:** tables with nobody online and a host lease over an hour old.
+    - After 24 h without activity: never dealt, game over, or no game.
+    - After 48 h: stopped mid-round or between rounds.
+  - **What's kept:** each table is archived to `archive/<code>/<push>` (a compact summary, `ARCHIVE_SUMMARY`, plus
+    its whole event log) before `t/<code>` is removed. The stats were never inside tables. The Day view reads
+    archived logs too.
+  - **Safety:**
+    - Cleanup first takes the table's host lease, which only succeeds on a lease over an hour old, so a second admin
+      tab can't take the same table and no phone can be hosting it.
+    - It then re-reads the table and stops (giving the lease back) if anyone came back.
+    - Its own lease doesn't count as activity.
 
 ## Feedback (A.16)
 

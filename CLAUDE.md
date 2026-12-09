@@ -3,7 +3,7 @@
 Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लावणी, a.k.a. Badam 7 / Sevens) with family and
 relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.16 (discoverable feedback). Committed, not yet pushed; the live site runs A.15.
+- **Current version:** A.17 (table hygiene). Committed, not yet pushed; the live site runs A.16.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -107,7 +107,9 @@ relatives over WhatsApp links. No accounts for players.
     - `replay`: a seeded 3-round AI match with a frozen clock, recording every state write;
     - `shots`: 9 screens at 390×844;
     - `xss`: player-typed text stays text on every screen;
-    - `fbplaces`: where the feedback card and link appear and how often (A.16).
+    - `fbplaces`: where the feedback card and link appear and how often (A.16);
+    - `cleanup2`: cleanup with two admin tabs, tables it must never touch, archived tables in the Day view, a phone at a closed table (A.17);
+    - `seatmemory`: "reconnecting…", the same person on another device, seats held for someone who left (A.17).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -154,7 +156,7 @@ relatives over WhatsApp links. No accounts for players.
   - `t/$code`: anyone can read and write. The whole of `t`, and deleting tables, is admin only.
   - `stats/…` and `feedback/…`: anyone may add an entry once, with known fields, sane sizes and the server time.
     Only the admin can read, change or delete them.
-  - `admin/…`: admin only. The admin is the Google account whose verified email matches the rules.
+  - `admin/…` and `archive/…`: admin only. The admin is the Google account whose verified email matches the rules.
 - **Authorized domains:** Google sign-in (admin.html) only works on the domains listed in Firebase → Authentication
   → Settings → Authorized domains: today `ndeo-git.github.io` and `localhost`. Add any new hosting domain there.
 
@@ -225,7 +227,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Stored:** rating, text, source and version. Admin shows counts by source. Needs a rules change for the new
     fields.
 
-- **A.17 — Table hygiene**
+- **A.17 — Table hygiene** (done, not yet pushed; as built: see CHANGELOG.md and ARCHITECTURE.md)
   - **Admin status by last activity:** "Abandoned mid-round", or "Idle" after 2 h, instead of "in progress".
   - **Seats remember the original person:** "Name (left)" if no round was played since they left, otherwise
     "Name → AI covered N rounds".

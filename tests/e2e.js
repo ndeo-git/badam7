@@ -1,14 +1,14 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show a2e404c:index.html', { cwd: ROOT }).toString(); // Phase A.15, the previous release (its modules are served from git too)
+const OLD = execSync('git show 22a0d7e:index.html', { cwd: ROOT }).toString(); // Phase A.16, the previous release (its modules are served from git too)
 const ORIGIN = 'http://game.test', LENS_N = 9, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
@@ -28,7 +28,7 @@ async function open(fb, name, opt = {}) {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
     // the old page loads its own modules and styles, stamped with its version: serve those from git
-    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show a2e404c:${f.slice(1)}`, { cwd: ROOT }) });
+    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 22a0d7e:${f.slice(1)}`, { cwd: ROOT }) });
     if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     const CT = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };
@@ -308,6 +308,7 @@ S.shots = async () => {
   const ad = await open(fb, 'admin', { user: { email: ADMIN }, clock: T0 + 6 * 3600e3, rm: true });
   await ad.goto(ORIGIN + '/admin.html'); await loaded(ad); await advance(ad, 1000); await click(ad, '[data-a=in]'); await advanceUntil(ad, async () => (await ad.locator('#dayv').count()) > 0, 20000, 'admin');
   await click(ad, '#dayv [data-c=day1]'); await advance(ad, 500); await ad.evaluate(() => document.getElementById('dayv').scrollIntoView()); await shot(ad, '09-admin-day');
+  await ad.evaluate(() => document.getElementById('tables').scrollIntoView()); await advance(ad, 300); await shot(ad, '13-admin-tables'); // A.17
   ok(!ad.errors.length, 'shots: no admin errors', ad.errors); await ad.ctxClose();
 };
 // Every bit of player-typed text (names, chat) must reach the screen as text, never as HTML.
@@ -360,7 +361,7 @@ S.newergame = async () => {
 S.fbplaces = async () => {
   const fb = new FakeFB({}), code = 'fbplace1', put = st => fb.put(`t/${code}/state`, JSON.stringify(st));
   fb.put(`t/${code}/host`, phantom);
-  const over = (round, o) => playState({ phase: 'over', round, fr: round, mv: 30 + round, turn: 1, winner: 1, hands: [['3S', '6D'], [], ['4S']], lastPts: [9, 0, 4], scores: [20, 30, 25], hist: [{ i: 1, c: '13S' }], last: { i: 1, c: '13S' }, ...o });
+  const over = (round, o) => playState({ phase: 'over', round, fr: round, mv: 30 + round, turn: 1, winner: 1, hands: [['3S', '6D'], [], ['4S']], lastPts: [9, 0, 4], scores: [20, 30, 25], hist: [{ i: 1, c: '13S' }], last: { i: 1, c: '13S' }, upd: Date.now(), ...o }); // real clock here: T0 would read as a table closed after 12 h
   const phone = async (name, pid) => { const p = await open(fb, name, { pid, ls: { 'sl.nick': name, 'sl.bell': '0' } }); return p; };
   const view = async (p, st) => { put(st); await p.goto(ORIGIN + '/?t=' + code); await until(async () => (await p.locator('#mid .panel').count()) > 0, 15000, 'panel'); await sleep(400); };
   const card = p => p.locator('#mid .fbcard:not(.done)').count(), link = p => p.locator('#mid .fblink [data-a=fb]').count();
@@ -408,6 +409,88 @@ S.fbplaces = async () => {
   await view(w, champion({ id: 'm4', how: 'won', fr: 3 })); ok(!(await card(w)), 'a watcher: no card at match end');
   ok((await w.locator('#fbb').count()) === 1, 'the header button stays available to everyone');
   ok(![w].some(p => p.errors.length), 'no page errors (feedback placements)', w.errors); await w.ctxClose();
+};
+// A.17: cleanup with two admin tabs at once, tables it must never touch, and a phone at a table the admin closes
+S.cleanup2 = async () => {
+  const T = Date.now(), H = 36e5, st = o => JSON.stringify({ phase: 'lobby', seats: [{ k: 'paaa1', name: 'Asha' }], round: 0, hands: [], scores: [0], ...o });
+  const log = { a: { e: 'host', name: 'Asha', why: 'new', at: T - 30 * H }, b: { e: 'deal', r: 1, sd: false, s: ['Asha', 'Kaka', 'Aaji (AI)'], ai: 1, at: T - 29 * H } };
+  const fb = new FakeFB({ t: {
+    done1: { state: st({ upd: T - 30 * H, phase: 'over', round: 3, mo: { id: 'm', r: 3, how: 'won', rows: [] } }), log },              // finished 30 h ago: goes
+    fresh1: { state: st({ upd: T - 20 * H, phase: 'over', round: 3, mo: { id: 'm', r: 3, how: 'won', rows: [] } }) },                   // finished 20 h ago: stays
+    mid1: { state: st({ upd: T - 30 * H, phase: 'play', round: 2 }) },                                                                   // abandoned 30 h: stays (48 h)
+    mid2: { state: st({ upd: T - 50 * H, phase: 'play', round: 2 }) },                                                                   // abandoned 50 h: goes
+    here1: { state: st({ upd: T - 90 * H }), online: { pzz1: { nick: 'Ravi', v: 2, at: T - 90 * H } } },                                 // someone online: never touched
+    hosted1: { state: st({ upd: T - 90 * H }), host: { k: 'pzz2', at: T - 10 * 60000 } },                                               // a host lease 10 min old: never touched
+  } });
+  const admin = async name => { const p = await open(fb, name, { user: { email: ADMIN }, viewport: { width: 1200, height: 900 } }); p.on('dialog', d => d.accept()); await p.goto(ORIGIN + '/admin.html'); await click(p, '[data-a=in]'); return p; };
+  const [x, y] = await Promise.all([admin('admin1'), admin('admin2')]);
+  await until(() => !fb.get('t/done1') && !fb.get('t/mid2'), 15000, 'cleanup by two tabs');
+  await sleep(1500);
+  ok(Object.keys(fb.get('archive/done1') || {}).length === 1 && Object.keys(fb.get('archive/mid2') || {}).length === 1, 'two tabs at once: each table archived exactly once', fb.get('archive'));
+  ok(['fresh1', 'mid1', 'here1', 'hosted1'].every(c => fb.get('t/' + c + '/state')), 'kept: finished 20 h ago, abandoned 30 h ago, someone online, a fresh host lease');
+  ok(Object.keys(fb.get('archive') || {}).sort().join() === 'done1,mid2', 'nothing else archived');
+  const d = Object.values(fb.get('archive/done1'))[0]; ok(d.s.st === 'over' && Object.keys(d.log).length === 2, 'the event log is kept in the archive', d);
+  // the Day view still shows an archived table, from its archived log
+  await x.reload(); await click(x, '[data-a=in]'); await x.waitForSelector('#dayv');
+  const yesterday = await x.evaluate(t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }, T - 29 * H);
+  await x.fill('#dsel', yesterday); await x.dispatchEvent('#dsel', 'change');
+  await until(async () => /done1/.test(await txt(x, '#dayv')), 5000, 'archived table in the Day view');
+  await click(x, '#dayv [data-c=done1]'); ok(/Archived .* \(cleaned up\)/.test(await txt(x, '#det')) && /Round 1 dealt/.test(await txt(x, '#det')), 'Day view detail of an archived table', await txt(x, '#det'));
+  // a phone at a table the admin closes: it says so and stops (no lease taken, nothing written back)
+  fb.put('t/open1', { state: st({ upd: T, phase: 'lobby', seats: [{ k: 'pkkk7', name: 'Kaka' }], scores: [0] }), host: { k: 'phost', at: 4e12 } });
+  const k = await open(fb, 'Kaka', { pid: 'pkkk7', ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/?t=open1');
+  await until(async () => (await k.locator('#mid .seats').count()) > 0, 10000, 'Kaka at the table');
+  await x.reload(); await click(x, '[data-a=in]'); await x.waitForSelector('#tables'); await click(x, '#tables tr:has(a[href$="t=open1"]) [data-a=tclose]');
+  await until(async () => /This table was closed\./.test(await txt(k, '#status')), 8000, 'Kaka is told the table was closed');
+  await sleep(6000); ok(Object.keys(fb.get('t/open1') || {}).join() === 'closed', 'nothing written back by the phone', fb.get('t/open1'));
+  ok(![x, y, k].some(p => p.errors.length), 'no page errors (cleanup)', [x, y, k].map(p => p.errors)); for (const p of [x, y, k]) await p.ctxClose();
+};
+// A.17: seat memory. Reconnecting, the same person on another device (host confirms), seats held for someone who left.
+S.seatmemory = async () => {
+  const fb = new FakeFB({}), code = 'seatmem1';
+  const st = seedState({ len: { t: 'open', v: 0 }, round: 2, fr: 1, scores: [10, 12, 9], m: [[0, [10]], [1, [0]], [0, [9]]], hands: [['3S', '4S', '5H'], ['1H', '2H', '6D'], ['13C', '12C', '11D']] });
+  st.set.timer = 0; // no turn timer: nothing moves while we watch the chips
+  fb.put(`t/${code}/state`, JSON.stringify(st));
+  const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/?t=' + code);
+  await until(() => (fb.get(`t/${code}/host`) || {}).k === P.A, 15000, 'Asha hosts');
+  const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await k.locator('.chip').count()) === 3, 15000, 'Kaka at the table');
+  const kakaChip = () => txt(h, '.chip[data-p="2"]');
+  await until(async () => !/away|reconnecting/.test(await kakaChip()), 8000, 'Kaka online on Asha’s screen');
+  // Kaka's phone drops: "reconnecting…" for 30 s, then "away"
+  await k.ctxClose();
+  await until(async () => /reconnecting…/.test(await kakaChip()), 8000, 'reconnecting… on the chip');
+  ok(true, 'a player who drops shows "reconnecting…"');
+  await sleep(31000); await until(async () => /away/.test(await kakaChip()), 5000, 'then away');
+  ok(!/reconnecting/.test(await kakaChip()), 'after 30 s: "away"');
+  // someone else typing "kaka" on another phone: the host is asked; No makes them an ordinary newcomer
+  const f = await open(fb, 'player:fake', { pid: 'pfake001', ls: { 'sl.nick': 'kaka' } }); await f.goto(ORIGIN + '/?t=' + code);
+  await until(async () => /Ask to take a seat/.test(await txt(f, '#hand')), 15000, 'ask button'); await click(f, '#hand [data-a=join]');
+  await until(async () => /Back on another device\?/.test(await txt(h, '#ask')), 10000, 'back prompt');
+  ok(/kaka<\/b> \(another phone or browser\) wants Kaka’s seat back \(9 pts\)/.test(await h.innerHTML('#ask')), 'the prompt names the seat and its points', await h.innerHTML('#ask'));
+  await click(h, '#ask [data-c=no]'); await until(async () => /wants to join the match/.test(await txt(h, '#ask')), 8000, 'ordinary join prompt after No');
+  ok(state(fb, code).seats[2].k === P.K, 'No: Kaka’s seat untouched'); await click(h, '#ask [data-c=no]'); await f.ctxClose();
+  // the real Kaka on a new browser: Yes moves the seat, its hand and points
+  const k2 = await open(fb, 'player:Kaka2', { pid: 'pkkknew1', ls: { 'sl.nick': 'Kaka' } }); await k2.goto(ORIGIN + '/?t=' + code);
+  await until(async () => /Ask to take a seat/.test(await txt(k2, '#hand')), 15000, 'ask button'); await click(k2, '#hand [data-a=join]');
+  await until(async () => /Back on another device\?/.test(await txt(h, '#ask')), 10000, 'back prompt'); await click(h, '#ask [data-c=yes]');
+  await until(() => state(fb, code).seats[2].k === 'pkkknew1', 8000, 'seat moved');
+  ok(state(fb, code).scores[2] === 9 && state(fb, code).hands[2].length === 3 && state(fb, code).seats[2].name === 'Kaka', 'Yes: same seat, hand and points on the new device');
+  await until(async () => (await k2.locator('#hand .cd').count()) === 3, 10000, 'the new device shows the hand'); ok(true, 'the new device gets the hand');
+  // Kaka leaves for good: the AI holds his seat; a newcomer's prompt lists it last, and one tap isn't enough
+  await click(k2, '[data-a=leave]'); await click(k2, '[data-a=leave]'); await k2.ctxClose();
+  await until(() => state(fb, code).seats[2].bot && state(fb, code).seats[2].was, 10000, 'AI holds Kaka’s seat');
+  await until(async () => /Kaka<\/b> left/.test(await h.innerHTML('#ask')), 10000, 'left prompt'); await click(h, '#ask [data-c=ok]');
+  const r = await open(fb, 'player:Ravi', { pid: 'pravi001', ls: { 'sl.nick': 'Ravi' } }); await r.goto(ORIGIN + '/?t=' + code);
+  await until(async () => /Ask to take a seat/.test(await txt(r, '#hand')), 15000, 'ask'); await click(r, '#hand [data-a=join]');
+  await until(async () => /Ravi<\/b> wants to join/.test(await h.innerHTML('#ask')), 10000, 'join prompt');
+  const seats = await h.$$eval('#ask [data-c^="seat:"]', b => b.map(x => x.textContent));
+  ok(seats.length === 2 && /Aaji/.test(seats[0]) && /held for Kaka/.test(seats[1]), 'the held seat is marked and listed last', seats);
+  await click(h, '#ask [data-held]'); await sleep(800);
+  ok(state(fb, code).seats[2].bot && /held for Kaka/.test(await h.textContent('#toast')), 'one tap on a held seat: only a warning');
+  await click(h, '#ask [data-held]'); await until(() => state(fb, code).seats[2].k === 'pravi001', 8000, 'second tap gives it');
+  ok(state(fb, code).seats[2].name === 'Ravi', 'second tap: Ravi takes the held seat');
+  ok(![h, r].some(p => p.errors.length), 'no page errors (seat memory)', [h, r].map(p => p.errors)); for (const p of [h, r]) await p.ctxClose();
 };
 const txt = (p, sel) => p.textContent(sel).catch(() => '');
 S.match = async () => {
@@ -670,7 +753,7 @@ S.admin = async () => {
     t: {
       old1: { state: st({ upd: T - 40 * D, round: 5, seats: [{ k: 'paaa1', name: 'Aaji' }, { k: 'pbbb2', name: 'Mama' }, { k: 'bot1', name: 'Kaka (AI)', bot: true }], chat: [{ w: 'Aaji', t: 'hi', at: T - 41 * D }] }) },
       old2: { host: { k: 'pzz', at: T - 50 * D } },
-      recent: { state: st({ upd: T - 2 * D, round: 2, seats: [{ k: 'paaa1', name: 'Aaji' }, { k: 'pccc3', name: 'Tai' }, { k: 'bot2', name: 'Dada (AI)', bot: true }] }) },
+      recent: { state: st({ upd: T - 1.5 * D, round: 2, seats: [{ k: 'paaa1', name: 'Aaji' }, { k: 'pccc3', name: 'Tai' }, { k: 'bot2', name: 'Dada (AI)', bot: true }] }) },
       live: { state: st({ upd: T - 60000, phase: 'play', round: 1, seats: [{ k: 'pddd4', name: 'Atya' }, { k: 'pccc3', name: 'Tai' }, { k: 'bot3', name: 'X (AI)', bot: true }] }), online: { pddd4: { nick: 'Atya', v: 2, at: T } }, host: { k: 'pddd4', at: T - 3000 } },
     },
     stats: {
@@ -693,19 +776,28 @@ S.admin = async () => {
   a.on('dialog', d => d.accept());
   await a.goto(ORIGIN + '/admin.html'); ok(/Sign in with Google/.test(await a.textContent('#main')), 'sign-in screen');
   await click(a, '[data-a=in]'); await a.waitForSelector('.tiles');
-  const tiles = await a.$$eval('.tile', t => t.map(x => x.textContent));
-  ok(tiles.some(x => /^1tables/.test(x)) && tiles.some(x => /^2rounds dealt/.test(x)) && tiles.some(x => /^1rounds finished/.test(x)) && tiles.some(x => /won by AI: 0 of 1 finished round recorded since/.test(x)) && tiles.some(x => /^1tables active now/.test(x)) && tiles.some(x => /^2new feedback/.test(x)), 'tiles before backfill', tiles);
+  // A.17: opening admin archives and removes stale tables: old1 (abandoned 40 days) and old2 (no game, 50 days)
+  await until(() => !fb.get('t/old1') && !fb.get('t/old2'), 10000, 'stale tables cleaned up on open');
+  ok(!!fb.get('t/recent') && !!fb.get('t/live'), 'active and recent tables kept (recent: 36 h quiet, under the 48 h limit)');
+  const arc1 = Object.values(fb.get('archive/old1') || {})[0], arc2 = Object.values(fb.get('archive/old2') || {})[0];
+  ok(arc1 && arc1.s.why === 'cleanup' && arc1.s.rd === 5 && arc1.s.hu === 2 && arc1.s.ai === 1 && arc1.s.st === 'lobby' && Object.values(arc1.s.n).join() === 'Aaji,Mama,Kaka (AI)' && typeof arc1.at === 'number', 'old1 archived with its summary', arc1);
+  ok(arc2 && arc2.s.st === 'nogame', 'old2 archived (it never had a game)', arc2);
+  const b1 = fb.get('stats/bf/tables/old1');
+  ok(b1 && b1.at === T - 41 * D && b1.last === T - 40 * D && b1.rounds === 5 && b1.humans === 2 && b1.ai === 1 && Object.values(b1.pids).join() === 'paaa1,pbbb2', 'stats of an old table are backfilled before it goes', b1);
+  await until(async () => /archived and removed old1, old2|archived and removed old2, old1/.test(await a.textContent('#main')), 8000, 'cleanup report');
   ok(await a.$$eval('.fb p', p => p.some(x => x.textContent.includes('<script>'))), 'feedback text escaped');
-  ok((await a.textContent('#main')).includes('2 tables to add'), 'backfill count', (await a.textContent('#main')).match(/Backfill.{0,120}/));
+  ok((await a.textContent('#main')).includes('1 table to add'), 'backfill count after cleanup', (await a.textContent('#main')).match(/Backfill.{0,120}/));
   await click(a, '[data-a=bf]');
-  await until(() => fb.get('stats/bf/tables/old1'), 5000, 'backfilled');
-  const b1 = fb.get('stats/bf/tables/old1'), bl = fb.get('stats/bf/tables/live');
-  ok(b1.at === T - 41 * D && b1.last === T - 40 * D && b1.rounds === 5 && b1.humans === 2 && b1.ai === 1 && Object.values(b1.pids).join() === 'paaa1,pbbb2', 'backfill entry', b1);
-  ok(!bl, 'tables already recorded are not backfilled', bl);
-  ok(!!fb.get('stats/bf/tables/recent') && !fb.get('stats/bf/tables/old2'), 'backfill: recent yes, stateless no');
+  await until(() => fb.get('stats/bf/tables/recent'), 5000, 'backfilled');
+  ok(!fb.get('stats/bf/tables/live'), 'tables already recorded are not backfilled');
   await a.waitForSelector('.tiles');
   const t2 = await a.$$eval('.tile', t => t.map(x => x.textContent));
-  ok(t2.some(x => /^3tables/.test(x)) && t2.some(x => /^9rounds dealt \(7 backfilled\)/.test(x)), 'tiles after backfill', t2);
+  ok(t2.some(x => /^3tables/.test(x)) && t2.some(x => /^9rounds dealt \(7 backfilled\)/.test(x)) && t2.some(x => /^1tables active now/.test(x)), 'tiles after cleanup and backfill', t2);
+  // the Tables panel: every table, its status and version
+  const rowOf = async c => a.$eval(`#tables tr:has(a[href$="t=${c}"])`, r => [...r.cells].map(x => x.textContent.trim())).catch(() => null);
+  const live = await rowOf('live'), rec = await rowOf('recent');
+  ok(live && live[2] === '2 people + 1 AI' && live[3] === '0' && /in a round/.test(live[4]) && live[5] === '1' && live[8] === 'A.6', 'Tables: the live table', live);
+  ok(rec && /in the lobby/.test(rec[4]) && rec[5] === '2' && /days ago|h ago/.test(rec[7]), 'Tables: the recent table', rec);
   // players: paaa1 is this device -> exclude it
   await click(a, '[data-a=me]'); await until(() => fb.get('admin/me/paaa1') === true, 5000, 'device excluded');
   await a.waitForSelector('.tiles'); const t3 = await a.$$eval('.tile', t => t.map(x => x.textContent));
@@ -714,10 +806,10 @@ S.admin = async () => {
   // feedback: mark read, delete
   await click(a, '[data-a=read]'); await until(() => Object.keys(fb.get('admin/read') || {}).length === 1, 5000, 'marked read');
   await click(a, '.fb [data-a=del]'); await until(() => Object.keys(fb.get('feedback') || {}).length === 1, 5000, 'deleted');
-  // cleanup: old1 and old2 go, recent and live stay
-  await a.waitForSelector('[data-a=clean]:not([disabled])'); await click(a, '[data-a=clean]');
-  await until(() => !fb.get('t/old1') && !fb.get('t/old2'), 5000, 'cleaned');
-  ok(!!fb.get('t/recent') && !!fb.get('t/live'), 'active and recent tables kept');
+  // close a table by hand: archived, live data gone, a "closed" marker left
+  await click(a, `#tables tr:has(a[href$="t=recent"]) [data-a=tclose]`);
+  await until(() => fb.get('t/recent/closed'), 5000, 'closed');
+  ok(!fb.get('t/recent/state') && Object.keys(fb.get('t/recent')).join() === 'closed' && Object.values(fb.get('archive/recent')).some(x => x.s.why === 'closed'), 'closing: only the marker stays, the table is archived', fb.get('t/recent'));
   ok(fb.denied.length === 0, 'admin writes allowed', fb.denied.map(d => d.path));
   await a.setViewportSize({ width: 390, height: 844 }); await sleep(300);
   await a.screenshot({ path: path.join(OUT, 'admin-phone.png'), fullPage: true });
@@ -760,7 +852,7 @@ S.mixed = async () => { // both directions: an A.14 host with two new players, t
     await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(p, code, '😂');
     await playOut(fb, code, [h, p, q]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.15' && R[0].dealt.humans === 3, 'old host (A.15) + 2 new players: round played and recorded', R); }
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.16' && R[0].dealt.humans === 3, 'old host (A.16) + 2 new players: round played and recorded', R); }
     // A.16 feedback works for a new player under an old host: the round-end link opens the panel, as source "round"
     await until(async () => (await p.locator('#mid .fblink [data-a=fb]').count()) === 1, 30000, 'round-end Feedback link under the old host');
     await click(p, '#mid .fblink [data-a=fb]'); await click(p, '#fbs [data-v="up"]'); await click(p, '#fbsend');

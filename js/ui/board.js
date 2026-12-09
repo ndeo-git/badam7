@@ -10,9 +10,9 @@
  * engine/round.js (SETTLE_MS). Never put here: Firebase code or game rules.
  */
 
-import { session, now } from '../session.js?v=A.16';
-import { SETTLE_MS } from '../engine/round.js?v=A.16';
-import { byId, escapeHtml, reducedMotion, vibrate, toast } from './dom.js?v=A.16';
+import { session, now } from '../session.js?v=A.17';
+import { SETTLE_MS } from '../engine/round.js?v=A.17';
+import { byId, escapeHtml, reducedMotion, vibrate, toast } from './dom.js?v=A.17';
 import {
   yourTurnChime,
   myPlaySound,
@@ -21,17 +21,19 @@ import {
   otherPassSound,
   timerTick,
   ding,
-} from './sound.js?v=A.16';
-import { isFinale, finaleMs } from './show.js?v=A.16';
-import { reactionBadges } from './social.js?v=A.16';
-import { render } from './render.js?v=A.16';
-import { gameView } from './game-views.js?v=A.16';
+} from './sound.js?v=A.17';
+import { isFinale, finaleMs } from './show.js?v=A.17';
+import { reactionBadges } from './social.js?v=A.17';
+import { render } from './render.js?v=A.17';
+import { gameView } from './game-views.js?v=A.17';
 import {
   game,
   mySeat,
   nameOf,
   movesOf,
   isPresent,
+  isReconnecting,
+  absenceWord,
   hintsOn,
   seatColor,
   moveKey,
@@ -47,7 +49,7 @@ import {
   CARD_PATTERN,
   parseCard,
   isRedSuit,
-} from './view.js?v=A.16';
+} from './view.js?v=A.17';
 
 /** The countdown (number and shrinking ring) shows only in the last 15 s of a turn (A.2). */
 const COUNTDOWN_MS = 15000;
@@ -278,7 +280,11 @@ function chipHtml(seat) {
       ? `<span class="played ${isRedSuit(parseCard(shown.card).suit) ? 'rd' : ''}">${shown.autoReason === 'time' ? '⏱ ' : ''}${cardText(shown.card)}</span>`
       : '';
   const state3 = shown ? shown.className : onTurn ? 'on' : '';
-  const tag = player.isAI ? '<em class="tag">AI</em>' : present ? '' : '<small>away</small>';
+  const tag = player.isAI
+    ? '<em class="tag">AI</em>'
+    : present
+      ? ''
+      : `<small>${absenceWord(player)}</small>`;
   return (
     `<div class="chip ${state3} ${present ? '' : 'away'}" data-p="${seat}" style="--pc:${seatColor(seat)}" title="${escapeHtml(player.name)}">` +
     `<span class="chin"><b>${isMe ? 'You' : escapeHtml(shortName)}</b><span><i class="cnt" title="cards left">${cardsLeft}</i>${tag}${lastPlayed}</span></span>` +
@@ -347,7 +353,10 @@ export function turnLine() {
       : '';
     return `<b>Your turn</b> <span id="cd" aria-hidden="true"></span>${hint}`;
   }
-  return escapeHtml(player.name) + (isPresent(player) ? '’s turn' : ' is away — AI will play');
+  return (
+    escapeHtml(player.name) +
+    (isPresent(player) ? '’s turn' : isReconnecting(player) ? ' is reconnecting…' : ' is away — AI will play')
+  );
 }
 
 /** The turn bar: the label, and Pass for seated players (it glows when no card fits and hints are on). */
@@ -393,7 +402,7 @@ export function tickUI() {
       ? flash.text
       : myTurn
         ? 'Your turn'
-        : player.name + (isPresent(player) ? '’s turn' : ' is away')
+        : player.name + (isPresent(player) ? '’s turn' : ' is ' + absenceWord(player))
   );
   const chip = /** @type {HTMLElement|null} */ (document.querySelector('.chip.on'));
   if (chip)

@@ -99,8 +99,9 @@ function ref(p){p=norm(p);const r={key:parts(p).pop()||null,path:p,
  update:v=>call({op:'update',path:p,v:clone(v)}).then(fail).then(()=>{}),
  remove:()=>call({op:'set',path:p,v:null}).then(fail).then(()=>{}),
  push(v){const c=ref(p+'/'+pushKey());if(v===undefined)return c;const pr=c.set(v);c.then=(a,b)=>pr.then(a,b);c.catch=b=>pr.catch(b);return c},
- transaction(fn,done){const go=async()=>{for(let n=0;n<25;n++){const cur=(await call({op:'get',path:p}).then(fail)).val;const nv=fn(clone(cur));
-   if(nv===undefined){done&&done(null,false,snap(p,cur));return}const r=await call({op:'cas',path:p,expect:cur,v:nv});if(r.err){done&&done(new Error(r.err),false,null);return}if(r.ok){done&&done(null,true,snap(p,r.val));return}}};go().catch(e=>done&&done(e,false,null))},
+ transaction(fn,done){return new Promise((resolve,reject)=>{const end=(e,ok,sn)=>{done&&done(e,ok,sn);if(e)reject(e);else resolve({committed:ok,snapshot:sn})};/* like Firebase: a callback and a promise */
+  const go=async()=>{for(let n=0;n<25;n++){const cur=(await call({op:'get',path:p}).then(fail)).val;const nv=fn(clone(cur));
+   if(nv===undefined){end(null,false,snap(p,cur));return}const r=await call({op:'cas',path:p,expect:cur,v:nv});if(r.err){end(new Error(r.err),false,null);return}if(r.ok){end(null,true,snap(p,r.val));return}}};go().catch(e=>end(e,false,null))})},
  onDisconnect:()=>({remove:()=>call({op:'od',path:p,kind:'set',v:null}),set:v=>call({op:'od',path:p,kind:'set',v:clone(v)}),update:v=>call({op:'od',path:p,kind:'update',v:clone(v)}),cancel:()=>call({op:'od',path:p,cancel:true})})};return r}
 const database=()=>({ref:p=>ref(p||'')});database.ServerValue={TIMESTAMP:{'.sv':'timestamp'}};
 let user=null;const subs=[];const setUser=u=>{user=u;call({op:'auth',user:u});A.currentUser=u;subs.forEach(f=>f(u))};

@@ -11,19 +11,29 @@
  * sync/stats.js, ui/dom.js. Never put here: game rules.
  */
 
-import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.16';
-import { parseStoredState } from '../sync/table.js?v=A.16';
-import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.16';
-import { fromStored, LOG_ENTRY, FEEDBACK } from '../model/schema.js?v=A.16';
-import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.16';
-import { escapeHtml as esc } from '../ui/dom.js?v=A.16';
+import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.17';
+import { parseStoredState } from '../sync/table.js?v=A.17';
+import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.17';
+import { fromStored, toStored, LOG_ENTRY, FEEDBACK, ARCHIVE_SUMMARY } from '../model/schema.js?v=A.17';
+import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.17';
+import { escapeHtml as esc } from '../ui/dom.js?v=A.17';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const DAY = 864e5;
 /** Tables idle this long, with nobody online, are offered for clean-up. */
-const IDLE_MS = 30 * DAY;
+/** Cleanup (A.17): a table with nobody online and a stale host lease is archived and removed after this long without
+ * activity: never dealt, finished (game over) or without a game … */
+const QUIET_AFTER_MS = 24 * 36e5;
+/** … or stopped mid-round or between rounds (abandoned). */
+const ABANDONED_AFTER_MS = 48 * 36e5;
+/** A host lease older than this can't belong to a phone that's still playing. */
+const LEASE_STALE_MS = 36e5;
+/** A round or round-end screen with nobody online and no activity for this long shows as abandoned. */
+const ABANDONED_STATUS_MS = 2 * 36e5;
+/** This admin tab's name on a table's host lease while it archives it: a second tab can't claim the same table. */
+const CLEANUP_LEASE = 'admin-cleanup-' + Math.random().toString(36).slice(2, 8);
 /** Coming back to the tab after this long reloads the data. */
 const RELOAD_AFTER_MS = 6e4;
 /** Earliest plausible timestamp in a backfilled table (before the game existed = junk). */
@@ -177,8 +187,26 @@ function deniedView(user) {
   );
 }
 
-/** Loads everything once. */
+/**
+ * Loads everything; the first time after signing in, it also runs the cleanup (A.17) and loads again if it removed
+ * any table.
+ */
 async function load() {
+  await loadData();
+  if (autoCleanupDone || !data) return;
+  autoCleanupDone = true;
+  try {
+    const removed = await runCleanup();
+    if (removed.length) await loadData();
+    else draw();
+  } catch (error) {
+    // cleanup failing must never stop the page; the button is still there
+    console.warn('cleanup failed', error);
+  }
+}
+
+/** Loads everything once. */
+async function loadData() {
   if (loading) return;
   loading = true;
   /** @type {HTMLButtonElement} */ ($('refresh')).disabled = true;
@@ -188,16 +216,18 @@ async function load() {
         .ref(path)
         .once('value')
         .then((/** @type {*} */ snapshot) => snapshot.val());
-    const [stats, feedback, admin, tables] = await Promise.all([
+    const [stats, feedback, admin, tables, archive] = await Promise.all([
       get('stats'),
       get('feedback'),
       get('admin'),
       get('t'),
+      get('archive'),
     ]);
     data = {
       stats: stats || {},
       feedback: feedback || {},
       admin: admin || {},
+      archive: archive || {},
       tables: tables || {},
       at: now(),
     };
@@ -486,8 +516,26 @@ const shiftDay = (key, days) => {
   return dayKey(new Date(year, month - 1, day + days).getTime());
 };
 
+/** A table's event log entries (stored keys): the live table's and every archived copy's. @param {string} code */
+function storedLogOf(code) {
+  const live = Object.values((data.tables[code] || {}).log || {});
+  const archived = Object.values(data.archive[code] || {}).flatMap(entry =>
+    Object.values((entry && entry.log) || {})
+  );
+  return [...live, ...archived].filter(Boolean);
+}
+
+/** The most recent archive of a table, readable ({summary, at}), or null. @param {string} code */
+function latestArchive(code) {
+  const entries = Object.values(data.archive[code] || {}).filter(entry => entry && num(entry.at) != null);
+  if (!entries.length) return null;
+  const entry = entries.sort((a, b) => b.at - a.at)[0];
+  return { summary: fromStored(entry.s || {}, ARCHIVE_SUMMARY), at: entry.at };
+}
+
 /**
- * The tables active on a day: created, a round dealt or finished, an event logged, or the state saved (or chat).
+ * The tables active on a day: created, a round dealt or finished, an event logged (live or archived), or the state
+ * saved (or chat).
  * @param {string} key
  */
 function dayData(key) {
@@ -505,6 +553,9 @@ function dayData(key) {
     if (inDay(dealt.at) || (done && inDay(done.at)))
       get(dealt.code).rounds.push({ d: dealt, f: done && num(done.at) ? done : null });
   }
+  for (const code of Object.keys(data.archive)) {
+    if (storedLogOf(code).some(entry => entry && inDay(entry.at))) get(code);
+  }
   for (const [code, table] of Object.entries(data.tables)) {
     if (!table || typeof table !== 'object') continue;
     const state = readState(table.state);
@@ -519,11 +570,12 @@ function dayData(key) {
   return Object.values(found)
     .map(table => {
       const stored = data.tables[table.c] || {};
-      const log = Object.values((stored && stored.log) || {})
+      const log = storedLogOf(table.c)
         .map(entry => fromStored(entry, LOG_ENTRY))
         .filter(entry => entry && num(entry.at) != null && typeof entry.kind === 'string')
         .sort((a, b) => a.at - b.at);
       table.state = readState(stored.state);
+      table.archived = latestArchive(table.c);
       table.all = log;
       table.log = log.filter(entry => inDay(entry.at));
       table.inDay = inDay;
@@ -685,6 +737,11 @@ function dayDetail(table) {
   const settings = (state && state.settings) || {};
   const seats = state ? state.seats : [];
   let now0 = '<p class="empty">The table’s state is gone (cleaned up).</p>';
+  if (!state && table.archived) {
+    const summary = table.archived.summary;
+    const how = summary.reason === 'closed' ? 'closed by you' : 'cleaned up';
+    now0 = `<p class="empty">Archived ${esc(formatTime(table.archived.at))} (${how}). It was ${esc(STATUS_WORDS[summary.endState] || summary.endState || '—')}: ${num(summary.rounds) ?? 0} round${summary.rounds === 1 ? '' : 's'} dealt, ${num(summary.humans) ?? 0} people${summary.aiPlayers ? ` + ${num(summary.aiPlayers)} AI` : ''}.</p>`;
+  }
   if (state) {
     const where =
       state.phase === 'play'
@@ -734,36 +791,232 @@ function dayView() {
 // Active tables, inbox, upkeep
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Tables with someone online right now, most recently active first. Opening one joins it as a watcher. */
-function activeTables() {
+// ---------------------------------------------------------------------------------------------------------------
+// Tables: status, cleanup and closing (A.17)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How a table's status is written. */
+const STATUS_WORDS = {
+  lobby: 'in the lobby',
+  round: 'in a round',
+  between: 'between rounds',
+  over: 'game over',
+  abandoned: 'abandoned',
+  nogame: 'no game yet',
+  closed: 'closed',
+};
+
+/**
+ * Everything the Tables panel and cleanup need to know about one table, from what's stored (no new fields): who's
+ * there, its status, rounds, when it was created and last active, and the version that last ran it (its latest
+ * round's stats, else its created stat, else its host's presence).
+ * @param {string} code
+ * @param {*} table  t/<code> as stored.
+ */
+function tableInfo(code, table) {
   const time = now();
-  const rows = [];
-  for (const [code, table] of Object.entries(data.tables)) {
-    const online = Object.keys((table && table.online) || {}).length;
-    if (!online) continue;
-    const state = readState(table.state);
-    const lease = table && table.host;
-    const hostUp = lease && num(lease.at) && time - lease.at < 3e4;
-    rows.push({ code, online, state, hostUp, last: state && num(state.updatedAt) ? state.updatedAt : null });
+  const state = readState(table && table.state);
+  const presence = (table && table.online) || {};
+  const online = Object.keys(presence);
+  const seated = state ? state.seats : [];
+  const humans = seated.filter(seat => !seat.isAI);
+  const watchers = online.filter(pid => !seated.some(seat => seat.playerId === pid)).length;
+  const lease = table && table.host;
+  const logTimes = Object.values((table && table.log) || {}).map(entry => entry && entry.at);
+  const chatTimes = state ? asList(state.chat).map(message => message && message.at) : [];
+  const presenceTimes = Object.values(presence).map(entry => entry && entry.at);
+  const leaseIsCleanup = !!lease && String(lease.k).startsWith('admin-cleanup-'); // an admin tab archiving it, not a player
+  const times = [
+    state && state.updatedAt,
+    lease && !leaseIsCleanup && lease.at,
+    ...logTimes,
+    ...chatTimes,
+    ...presenceTimes,
+  ]
+    .map(num)
+    .filter(value => value != null);
+  const lastActivity = times.length ? Math.max(.../** @type {number[]} */ (times)) : null;
+  const quietFor = lastActivity == null ? Infinity : time - lastActivity;
+  const gameOver = !!state && !!state.matchOver && state.matchOver.round === state.round;
+  let status = 'nogame';
+  if (table && table.closed) status = 'closed';
+  else if (state) {
+    if (gameOver) status = 'over';
+    else if (state.phase === 'play') status = 'round';
+    else if (state.phase === 'over') status = 'between';
+    else status = 'lobby';
+    const midGame = status === 'round' || status === 'between';
+    if (midGame && !online.length && quietFor > ABANDONED_STATUS_MS) status = 'abandoned';
   }
-  rows.sort((a, b) => (b.last || 0) - (a.last || 0));
+  const rounds = Object.values(data.stats.rounds || {})
+    .map(round => round && round.dealt)
+    .filter(dealt => dealt && dealt.code === code && num(dealt.at) != null)
+    .sort((a, b) => b.at - a.at);
+  const hostPresence = lease && presence[lease.k];
+  const version =
+    (rounds[0] && rounds[0].v) ||
+    ((data.stats.tables || {})[code] || {}).v ||
+    (hostPresence && hostPresence.ver) ||
+    '';
+  const created = num(((data.stats.tables || {})[code] || {}).at);
+  return {
+    code,
+    state,
+    online: online.length,
+    humans: humans.length,
+    ai: seated.length - humans.length,
+    names: seated.map(seat => String(seat.name || '')),
+    watchers,
+    hostName: state ? state.hostName || '' : '',
+    status,
+    rounds: state ? num(state.round) || 0 : 0,
+    finishedRounds: state ? num(state.finishedRounds) : null,
+    created,
+    lastActivity,
+    quietFor,
+    leaseAge: lease && num(lease.at) != null ? time - lease.at : Infinity,
+    leaseHolder: lease ? lease.k : '',
+    version,
+    gameId: (table && table.game) || 'badam7',
+    // never dealt, game over or no game: 24 h; stopped mid-game: 48 h
+    quietLimit: !state || state.round === 0 || gameOver ? QUIET_AFTER_MS : ABANDONED_AFTER_MS,
+  };
+}
+
+/** Is this table due for cleanup? Nobody online, nobody holding the lease, and quiet for long enough. @param {*} info */
+const isStale = info =>
+  info.status !== 'closed' &&
+  info.online === 0 &&
+  info.leaseAge > LEASE_STALE_MS &&
+  info.quietFor > info.quietLimit;
+
+/** Every table, most recently active first. */
+function allTables() {
+  return Object.entries(data.tables)
+    .filter(([, table]) => table && typeof table === 'object')
+    .map(([code, table]) => tableInfo(code, table))
+    .sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0));
+}
+
+/** The Tables panel: every table with its status, people and versions, and a Close button. */
+function tablesPanel() {
+  const time = now();
+  const rows = allTables();
   const base = location.href.replace(/admin\.html.*$/, '');
   const body = rows
-    .map(row => {
-      const state = row.state;
-      const humans = state ? state.seats.filter(seat => !seat.isAI).length : 0;
-      const ai = state ? state.seats.length - humans : 0;
-      const what = state
-        ? state.phase === 'play'
-          ? 'Playing round ' + state.round
-          : state.phase === 'over'
-            ? 'Round ' + state.round + ' finished'
-            : 'In the lobby'
+    .map(info => {
+      const seated = info.state
+        ? `${info.humans} ${info.humans === 1 ? 'person' : 'people'}${info.ai ? ` + ${info.ai} AI` : ''}`
         : '—';
-      return `<tr><td><a href="${esc(base + '?t=' + encodeURIComponent(row.code))}" target="_blank" rel="noopener">${esc(row.code)}</a></td><td class="n">${row.online}</td><td>${state ? `${humans} people${ai ? ` + ${ai} AI` : ''}` : '—'}</td><td>${what}${row.hostUp ? '' : ' <span class="note">(no host)</span>'}</td><td>${row.last ? ago(time - row.last) : '—'}</td></tr>`;
+      const stale = isStale(info) ? ' <span class="note">(due for cleanup)</span>' : '';
+      const close =
+        info.status === 'closed'
+          ? ''
+          : `<button type="button" class="alt sm" data-a="tclose" data-c="${esc(info.code)}">Close…</button>`;
+      return (
+        `<tr><td data-l="Table"><a href="${esc(base + '?t=' + encodeURIComponent(info.code))}" target="_blank" rel="noopener">${esc(info.code)}</a></td>` +
+        `<td data-l="Host">${esc(info.hostName) || '—'}</td><td data-l="Seated">${seated}</td><td class="n" data-l="Watchers">${info.watchers}</td>` +
+        `<td data-l="State">${esc(STATUS_WORDS[info.status])}${stale}</td><td class="n" data-l="Rounds">${info.rounds}</td>` +
+        `<td data-l="Created">${info.created != null ? esc(formatTime(info.created)) : '—'}</td><td data-l="Last activity">${info.lastActivity != null ? ago(time - info.lastActivity) : '—'}</td>` +
+        `<td data-l="Version">${esc(info.version) || '—'}</td><td>${close}</td></tr>`
+      );
     })
     .join('');
-  return `<section class="panel"><h2>Active tables right now <span class="note">(${rows.length})</span></h2>${rows.length ? `<div class="scroll"><table><thead><tr><th>Table</th><th class="n">Online</th><th>Seated</th><th>Now</th><th>Last move</th></tr></thead><tbody>${body}</tbody></table></div><p class="note">Opening a table link joins it as a watcher, and everyone there sees you online.</p>` : '<p class="empty">Nobody is playing right now.</p>'}</section>`;
+  const online = rows.filter(info => info.online).length;
+  const table = `<div class="scroll"><table class="tables"><thead><tr><th>Table</th><th>Host</th><th>Seated</th><th class="n">Watchers</th><th>State</th><th class="n">Rounds</th><th>Created</th><th>Last activity</th><th>Version</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<section class="panel" id="tables"><h2>Tables <span class="note">(${rows.length}, ${online} with someone online)</span></h2>${rows.length ? table + '<p class="note">Opening a table link joins it as a watcher, and everyone there sees you online.</p>' : '<p class="empty">No tables.</p>'}</section>`;
+}
+
+/**
+ * Archives a table (a compact summary and its whole event log, at archive/<code>/<push id>) and removes its live
+ * data. Cleanup first takes the table's host lease, which only works on a lease over an hour old, so a second admin
+ * tab can't take the same table and no phone can be hosting it; then it re-reads the table and stops if anyone came
+ * back. Closing (reason 'closed') goes ahead on a live table too, and leaves a "closed" marker that A.17 pages obey.
+ * @param {string} code
+ * @param {'cleanup'|'closed'} reason
+ * @returns {Promise<boolean>} Whether the table was archived and removed.
+ */
+async function archiveAndRemove(code, reason) {
+  const tableRef = db.ref('t/' + code);
+  if (reason === 'cleanup') {
+    const claim = await tableRef
+      .child('host')
+      .transaction(
+        (/** @type {*} */ lease) =>
+          !lease || now() - (num(lease.at) || 0) > LEASE_STALE_MS
+            ? { k: CLEANUP_LEASE, at: now() }
+            : undefined,
+        undefined,
+        false
+      );
+    if (!claim.committed) return false;
+  }
+  const fresh = (await tableRef.once('value')).val();
+  if (!fresh) return false;
+  const info = tableInfo(code, fresh);
+  if (
+    reason === 'cleanup' &&
+    !(info.online === 0 && info.quietFor > info.quietLimit && info.leaseHolder === CLEANUP_LEASE)
+  ) {
+    // someone came back meanwhile: give the lease back and leave the table alone
+    await tableRef
+      .child('host')
+      .transaction(
+        (/** @type {*} */ lease) => (lease && lease.k === CLEANUP_LEASE ? null : undefined),
+        undefined,
+        false
+      );
+    return false;
+  }
+  // stats of tables from before stats were recorded are kept, as the old clean-up did
+  const notYetBackfilled = backfillList().filter(([listed]) => listed === code);
+  if (notYetBackfilled.length) await backfill(notYetBackfilled, true);
+  const summary = {
+    createdAt: info.created,
+    lastActivityAt: info.lastActivity,
+    endState: info.status,
+    rounds: info.rounds,
+    finishedRounds: info.finishedRounds,
+    humans: info.humans,
+    aiPlayers: info.ai,
+    names: info.names,
+    version: info.version || null,
+    gameId: info.gameId,
+    reason,
+  };
+  await db.ref('archive/' + code).push({
+    s: toStored(summary, ARCHIVE_SUMMARY),
+    log: fresh.log || null,
+    at: firebase.database.ServerValue.TIMESTAMP,
+  });
+  if (reason === 'closed') {
+    await tableRef.update({
+      state: null,
+      acts: null,
+      online: null,
+      host: null,
+      own: null,
+      log: null,
+      game: null,
+      closed: { at: firebase.database.ServerValue.TIMESTAMP },
+    });
+  } else {
+    await tableRef.remove();
+  }
+  return true;
+}
+
+/** What the last cleanup did, for the Upkeep panel. @type {{at: number, removed: string[]}|null} */
+let lastCleanup = null;
+let autoCleanupDone = false;
+
+/** Archives and removes every stale table, one at a time. @returns {Promise<string[]>} The codes removed. */
+async function runCleanup() {
+  const removed = [];
+  for (const info of allTables().filter(isStale))
+    if (await archiveAndRemove(info.code, 'cleanup')) removed.push(info.code);
+  lastCleanup = { at: now(), removed };
+  return removed;
 }
 
 /**
@@ -834,40 +1087,21 @@ function inbox() {
   return `<section class="panel" id="inbox"><h2>Feedback ${unread ? `<span class="badge">${unread} new</span>` : ''}</h2>${feedbackSummary(list.map(([, entry]) => entry))}${list.length ? items : '<p class="empty">No feedback yet.</p>'}</section>`;
 }
 
-/** Tables with no activity for 30+ days and nobody online, plus tables that never got a game state. */
-function idleTables() {
-  const time = now();
-  /** @type {{c: string, last: number|null}[]} */
-  const out = [];
-  for (const [code, table] of Object.entries(data.tables)) {
-    if (!table || typeof table !== 'object') {
-      out.push({ c: code, last: null });
-      continue;
-    }
-    if (Object.keys(table.online || {}).length) continue;
-    const state = readState(table.state);
-    const times = [state && state.updatedAt, table.host && table.host.at]
-      .map(num)
-      .filter(value => value != null);
-    const last = times.length ? Math.max(.../** @type {number[]} */ (times)) : null;
-    if (last != null ? time - last > IDLE_MS : !state && !(table.host && num(table.host.at)))
-      out.push({ c: code, last });
-  }
-  return out;
-}
-
 /** @param {ReturnType<typeof model>} m */
 function upkeep(m) {
   const stats = data.stats;
   const backfilledAt = stats.bf && num(stats.bf.at);
   const todo = backfillList().length;
-  const idle = idleTables();
+  const due = allTables().filter(isStale).length;
+  const report = lastCleanup
+    ? ` Last run ${esc(formatTime(lastCleanup.at))}: ${lastCleanup.removed.length ? `archived and removed ${lastCleanup.removed.map(code => esc(code)).join(', ')}` : 'nothing to do'}.`
+    : '';
   const me = myPlayerId && PLAYER_ID_PATTERN.test(myPlayerId) ? myPlayerId : null;
   const mine = me && m.ex[me];
   const excludedCount = Object.keys(m.ex).length;
   return `<section class="panel"><h2>Upkeep</h2>
  <p><b>Backfill</b> — stats for tables from before stats were recorded. ${backfilledAt ? `Last run ${esc(formatTime(backfilledAt))}. ` : ''}${todo ? `${todo} table${todo > 1 ? 's' : ''} to add.` : 'Nothing left to add.'} <button type="button" class="sm" data-a="bf" ${todo ? '' : 'disabled'}>Backfill</button></p>
- <p><b>Clean up</b> — ${idle.length ? `${idle.length} table${idle.length > 1 ? 's' : ''} idle for 30+ days (or never started), nobody online.` : 'no tables idle for 30+ days.'} <button type="button" class="sm" data-a="clean" ${idle.length ? '' : 'disabled'}>Review and delete…</button></p>
+ <p><b>Clean up</b> — tables with nobody online are archived (summary and event log) and removed after 24 h without activity (never dealt or finished) or 48 h (abandoned). This runs when you open this page.${report} ${due ? `${due} table${due > 1 ? 's' : ''} due.` : 'Nothing due.'} <button type="button" class="sm" data-a="clean" ${due ? '' : 'disabled'}>Clean up now</button></p>
  <p><b>This device</b> — ${me ? (mine ? 'excluded from player counts.' : 'counted as a player when it opens the game.') : 'hasn’t opened the game yet.'} ${me ? `<button type="button" class="alt sm" data-a="me">${mine ? 'Count this device again' : 'Exclude this device'}</button>` : ''}<br><span class="note">Exclude each phone and computer you play on. It only affects player counts; tables and rounds you play still count. ${excludedCount} device${excludedCount === 1 ? '' : 's'} excluded.</span></p></section>`;
 }
 
@@ -891,7 +1125,7 @@ function draw() {
  ${tile(players, 'players')}${tile(returning, 'returning (seen on 2+ days)')}${tile(oneDecimal(average(m.perV)), `players per table (${oneDecimal(average(m.hum))} people, ${oneDecimal(average(m.ai))} AI)`)}
  ${tile(duration(m.ms.length ? average(m.ms) : NaN), m.ms.length ? `average round (median ${duration(m.ms[m.ms.length >> 1])}) · ${recorded}` : 'average round · none recorded yet')}${tile(m.done.length ? Math.round((aiWon / m.done.length) * 100) + '%' : '—', m.done.length ? `won by AI: ${aiWon} of ${recorded}` : 'won by AI · none recorded yet')}
  ${tile(active, 'tables active now')}${tile(unread, 'new feedback')}</div>
- ${activity(m)}${dayView()}${hours(m)}${activeTables()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
+ ${activity(m)}${dayView()}${hours(m)}${tablesPanel()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -954,30 +1188,6 @@ async function backfill(list, quiet) {
     alert(`Added ${list.length} table${list.length === 1 ? '' : 's'} from before stats were recorded.`);
 }
 
-/** Deletes idle tables after a confirm, backfilling them first so their stats are kept. */
-async function clean() {
-  const idle = idleTables();
-  if (!idle.length) return;
-  const lines = idle
-    .slice(0, 25)
-    .map(table => `${table.c} — ${table.last ? 'last active ' + formatDate(table.last) : 'never started'}`)
-    .join('\n');
-  if (
-    !confirm(
-      `Delete ${idle.length} table${idle.length > 1 ? 's' : ''}? Their links stop working. Stats are kept.\n\n${lines}${idle.length > 25 ? '\n…' : ''}`
-    )
-  )
-    return;
-  const codes = new Set(idle.map(table => table.c));
-  const notYetBackfilled = backfillList().filter(([code]) => codes.has(code));
-  if (notYetBackfilled.length) await backfill(notYetBackfilled, true);
-  /** @type {Object<string, null>} */
-  const update = {};
-  for (const code of codes) update[code] = null;
-  await db.ref('t').update(update);
-  alert(`Deleted ${codes.size} table${codes.size > 1 ? 's' : ''}.`);
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Controls
 // ---------------------------------------------------------------------------------------------------------------
@@ -1029,7 +1239,19 @@ async function handleAction(button) {
       await load();
     } else if (action === 'clean') {
       /** @type {HTMLButtonElement} */ (button).disabled = true;
-      await clean();
+      await runCleanup();
+      await load();
+    } else if (action === 'tclose') {
+      const code = /** @type {string} */ (button.dataset.c);
+      const info = tableInfo(code, data.tables[code]);
+      const warning = info.online
+        ? `\n\n${info.online} ${info.online === 1 ? 'person is' : 'people are'} at this table right now; their phones will say the table was closed. A host still on version A.16 or older could bring it back until they reload.`
+        : '';
+      if (
+        !confirm(`Close table ${code}? Its link stops working. Its summary and event log are kept.${warning}`)
+      )
+        return;
+      await archiveAndRemove(code, 'closed');
       await load();
     } else if (action === 'me') {
       const exclude = !(data.admin.me || {})[/** @type {string} */ (myPlayerId)];

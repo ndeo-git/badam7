@@ -7,9 +7,9 @@
  * Depends on: session.js, storage.js, ui/* modules. Never put here: Firebase code or game rules.
  */
 
-import { session } from '../session.js?v=A.16';
-import { storage } from '../storage.js?v=A.16';
-import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.16';
+import { session } from '../session.js?v=A.17';
+import { storage } from '../storage.js?v=A.17';
+import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.17';
 import {
   drawPiles,
   animateNewMove,
@@ -20,7 +20,7 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
-} from './board.js?v=A.16';
+} from './board.js?v=A.17';
 import {
   syncShowWithState,
   showRunning,
@@ -29,7 +29,7 @@ import {
   podiumHtml,
   TIE_BREAK_TEXT,
   stopShow,
-} from './show.js?v=A.16';
+} from './show.js?v=A.17';
 import {
   checkReactions,
   checkAnnouncements,
@@ -37,9 +37,9 @@ import {
   drawChatLog,
   drawHostPrompt,
   drawUpdateBanner,
-} from './social.js?v=A.16';
-import { drawSettingsPanel, setupPanel } from './settings-panel.js?v=A.16';
-import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.16';
+} from './social.js?v=A.17';
+import { drawSettingsPanel, setupPanel } from './settings-panel.js?v=A.17';
+import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.17';
 import {
   game,
   mySeat,
@@ -68,7 +68,7 @@ import {
   cardText,
   isRedSuit,
   parseCard,
-} from './view.js?v=A.16';
+} from './view.js?v=A.17';
 
 /** Hooks the page sets up (main.js): the host's update check when a round ends. */
 export const renderHooks = { onRoundEnd: () => {} };

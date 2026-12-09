@@ -10,15 +10,15 @@
  * Never put here: game rules; host decisions go through controls.js.
  */
 
-import { session } from '../session.js?v=A.16';
-import { VERSION } from '../version.js?v=A.16';
-import { isNewerVersion } from '../sync/updates.js?v=A.16';
-import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.16';
-import { standings, seatIndexById, MAX_SEATS } from '../engine/match.js?v=A.16';
-import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.16';
-import { ding, sureDing } from './sound.js?v=A.16';
-import { drawChips, flashEndsAt } from './board.js?v=A.16';
-import { isFinale, showOpen } from './show.js?v=A.16';
+import { session } from '../session.js?v=A.17';
+import { VERSION } from '../version.js?v=A.17';
+import { isNewerVersion } from '../sync/updates.js?v=A.17';
+import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.17';
+import { standings, seatIndexById, MAX_SEATS } from '../engine/match.js?v=A.17';
+import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.17';
+import { ding, sureDing } from './sound.js?v=A.17';
+import { drawChips, flashEndsAt } from './board.js?v=A.17';
+import { isFinale, showOpen } from './show.js?v=A.17';
 import {
   game,
   mySeat,
@@ -29,7 +29,7 @@ import {
   tableSettings,
   AI_LEVELS,
   AI_LEVEL_NAMES,
-} from './view.js?v=A.16';
+} from './view.js?v=A.17';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reactions (A.4): fly from the sender's chip to the middle of the board, with a trail and the sender's name
@@ -407,17 +407,38 @@ export function drawHostPrompt() {
     html =
       `<p><b>${escapeHtml(question.name)}</b> left. The AI plays on and keeps their ${seat >= 0 ? state.scores[seat] || 0 : 0} points.</p>` +
       `<div class="btns">${button('ok', 'OK')}${button('hi', 'Start at the highest total (' + highest + ')', 'alt')}${button('end', 'End match, new game', 'x')}</div>`;
+  } else if (question.type === 'back') {
+    // the same name on another phone or browser (A.17): the host confirms it's them
+    const seat = seatIndexById(state, /** @type {string} */ (question.seatId));
+    const seatName = seat >= 0 ? escapeHtml(nameOf(seat).replace(/ \(AI\)$/, '')) : escapeHtml(question.name);
+    html =
+      `<p><b>${escapeHtml(question.name)}</b> (another phone or browser) wants ${seatName}’s seat back${seat >= 0 ? ` (${state.scores[seat] || 0} pts)` : ''}.</p>` +
+      `<div class="btns">${button('yes', 'Yes, it’s them')}${button('no', 'No, someone else', 'alt')}</div>`;
   } else {
-    const aiSeats = state.seats.map((_, seat) => seat).filter(seat => state.seats[seat].isAI);
+    // seats an AI holds for someone who left come last, and need a second tap (A.17): don't give them away by accident
+    const isHeld = (/** @type {number} */ seat) => !!state.seats[seat].formerPlayer;
+    const aiSeats = state.seats
+      .map((_, seat) => seat)
+      .filter(seat => state.seats[seat].isAI)
+      .sort((a, b) => Number(isHeld(a)) - Number(isHeld(b)) || a - b);
     const full = state.seats.length + (state.waitingSeats || []).length >= MAX_SEATS;
     const takeOver = aiSeats
-      .map((seat, index) =>
-        button(
+      .map((seat, index) => {
+        const name = escapeHtml(nameOf(seat).replace(/ \(AI\)$/, ''));
+        const points = state.scores[seat] || 0;
+        if (!isHeld(seat))
+          return button(
+            'seat:' + state.seats[seat].seatId,
+            `Take ${name}’s seat (${points} pts)`,
+            index ? 'alt' : ''
+          );
+        const holder = escapeHtml(/** @type {*} */ (state.seats[seat].formerPlayer).name);
+        return button(
           'seat:' + state.seats[seat].seatId,
-          `Take ${escapeHtml(nameOf(seat).replace(/ \(AI\)$/, ''))}’s seat (${state.scores[seat] || 0} pts)`,
-          index ? 'alt' : ''
-        )
-      )
+          `Take ${holder}’s seat — held for ${holder} (${points} pts)`,
+          'alt held'
+        ).replace('data-a="ask"', `data-a="ask" data-held="${holder}"`);
+      })
       .join('');
     const newSeat = full
       ? ''
@@ -440,7 +461,7 @@ export function drawHostPrompt() {
   if (box.dataset.sg === key && !box.hidden) return;
   box.dataset.sg = key;
   box.innerHTML =
-    `<div class="cph"><b>${question.type === 'left' ? 'A player left' : 'Someone wants to join'}</b>` +
+    `<div class="cph"><b>${question.type === 'left' ? 'A player left' : question.type === 'back' ? 'Back on another device?' : 'Someone wants to join'}</b>` +
     `${questions.length > 1 ? `<small class="note">+${questions.length - 1} more</small>` : ''}</div>${html}`;
   box.hidden = false;
 }

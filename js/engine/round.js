@@ -13,9 +13,9 @@
  * Never put here: DOM, Firebase, Date.now(), Math.random(), localStorage.
  */
 
-import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.16';
-import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.16';
-import { settingsOf } from '../model/settings.js?v=A.16';
+import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.17';
+import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.17';
+import { settingsOf } from '../model/settings.js?v=A.17';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Card} Card */
@@ -30,6 +30,7 @@ import { settingsOf } from '../model/settings.js?v=A.16';
  * @property {(event: EngineEvent) => void} emit  Stats, log entries and notices. Performed at once, in order.
  * @property {() => string|null} newRoundStatsId  A fresh id for this round's stats, or null when offline.
  * @property {GameModule} game        The table's game.
+ * @property {(playerId: string) => boolean} [isOnline]  Who is at the table right now (the host's presence list).
  */
 
 /**

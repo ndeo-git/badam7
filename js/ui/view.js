@@ -8,8 +8,8 @@
  * Never put here: Firebase code, event handlers.
  */
 
-import { session } from '../session.js?v=A.16';
-import { storage } from '../storage.js?v=A.16';
+import { session } from '../session.js?v=A.17';
+import { storage } from '../storage.js?v=A.17';
 import {
   SUITS,
   SUIT_SYMBOL,
@@ -17,12 +17,12 @@ import {
   CARD_PATTERN,
   parseCard,
   isRedSuit,
-} from '../engine/cards.js?v=A.16';
-import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.16';
-import { gameFor } from '../games/index.js?v=A.16';
-import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.16';
-import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.16';
-import { escapeHtml, andList } from './dom.js?v=A.16';
+} from '../engine/cards.js?v=A.17';
+import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.17';
+import { gameFor } from '../games/index.js?v=A.17';
+import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.17';
+import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.17';
+import { escapeHtml, andList } from './dom.js?v=A.17';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Seat} Seat */
@@ -46,6 +46,22 @@ export const activeGame = () => gameFor(session.gameId);
 /** AI players never go away; people are "up" when online (my own seat always is). @param {Seat} seat */
 export const isPresent = seat =>
   !!seat.isAI || session.online.has(seat.playerId) || seat.playerId === session.playerId;
+
+/** How long someone who dropped shows as "reconnecting…" before "away" (the AI moves faster for them after this). */
+export const RECONNECTING_MS = 30000;
+
+/**
+ * Did this person drop moments ago (A.17)? Then the table shows "reconnecting…" instead of "away". Someone this phone
+ * never saw online is simply away.
+ * @param {Seat} seat
+ */
+export const isReconnecting = seat =>
+  !isPresent(seat) &&
+  !!session.wentOffline[seat.playerId] &&
+  Date.now() - session.wentOffline[seat.playerId] < RECONNECTING_MS;
+
+/** "reconnecting…" or "away", for someone who isn't here. @param {Seat} seat */
+export const absenceWord = seat => (isReconnecting(seat) ? 'reconnecting…' : 'away');
 
 /** The table's settings, defaults filled in. */
 export const tableSettings = () => settingsOf(session.gameState);

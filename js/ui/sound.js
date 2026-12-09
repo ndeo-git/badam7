@@ -7,8 +7,8 @@
  * Depends on: storage.js, ui/dom.js. Never put here: game rules.
  */
 
-import { storage } from '../storage.js?v=A.16';
-import { byId, toast, vibrate } from './dom.js?v=A.16';
+import { storage } from '../storage.js?v=A.17';
+import { byId, toast, vibrate } from './dom.js?v=A.17';
 
 /** @typedef {[number, number, number?]} Tone  Frequency (Hz), start (s from now), length (s; default per call). */
 

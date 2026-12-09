@@ -76,6 +76,12 @@ W(anon,'feedback/'+fid,{...q,rd:0},true,'0 rounds');W(anon,'feedback/'+fid,{...q
 W(anon,'feedback/'+fid,{src:'menu',at:TS,v:'A.16'},false,'neither stars nor rating');W(anon,'feedback/'+fid,{r:4,at:TS,v:'A.15'},true,'A.15 stars without a message');
 W(anon,'feedback/'+fid,{...q,at:1},false,'rating with client time');W(anon,'feedback/'+fid,{...q,extra:1},false,'rating with extra field');W(anon,'feedback',{x:1},false,'feedback root');
 W(ADMIN,'feedback/-FFFFFFFFFFFFFFFFFFF',null,true,'admin deletes feedback');
+// A.17: archive/<code> (cleaned-up and closed tables: summary and event log), admin only
+const arc={s:{cr:1,la:2,st:'over',rd:3},log:{'-L':{e:'reset',at:1}},at:TS};
+W(ADMIN,'archive/abc123',arc,true,'admin archives a table');R(ADMIN,'archive',true);R(ADMIN,'archive/abc123',true);
+W(anon,'archive/abc123',arc,false,'anyone else cannot archive');W(OTHER,'archive/abc123',arc,false,'another account cannot archive');
+R(anon,'archive',false);R(OTHER,'archive',false);R(anon,'archive/abc123',false);
+W(ADMIN,'archive/abc123',null,true,'admin deletes an archive');
 W(ADMIN,'admin/read/-FFFFFFFFFFFFFFFFFFF',true,true);W(anon,'admin/read/x',true,false,'anon admin');W(OTHER,'admin/me/pab',true,false,'other admin');
 W(anon,'junk',1,false,'root junk');
 console.log(`rules: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

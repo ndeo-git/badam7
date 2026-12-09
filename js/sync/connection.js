@@ -12,27 +12,27 @@
  * Never put here: DOM code.
  */
 
-import { session, now } from '../session.js?v=A.16';
-import { storage } from '../storage.js?v=A.16';
-import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.16';
-import { fromStored, toStored, SAVED_SETTINGS, ACTION } from '../model/schema.js?v=A.16';
-import { validSavedSettings } from '../model/settings.js?v=A.16';
-import { seatOfPlayer, turnDeadline, moveForTurn } from '../engine/round.js?v=A.16';
-import { leaveSeat } from '../engine/match.js?v=A.16';
+import { session, now } from '../session.js?v=A.17';
+import { storage } from '../storage.js?v=A.17';
+import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.17';
+import { fromStored, toStored, SAVED_SETTINGS, ACTION } from '../model/schema.js?v=A.17';
+import { validSavedSettings } from '../model/settings.js?v=A.17';
+import { seatOfPlayer, turnDeadline, moveForTurn } from '../engine/round.js?v=A.17';
+import { leaveSeat } from '../engine/match.js?v=A.17';
 import {
   newGameState,
   applyPlayerAction,
   applyQueuedAction,
   applyHostControl,
   takeOverAsHost,
-} from '../engine/actions.js?v=A.16';
+} from '../engine/actions.js?v=A.17';
 import {
   newRoundStatsId,
   recordRoundDealt,
   recordRoundFinished,
   recordTableCreated,
   appendTableLog,
-} from './stats.js?v=A.16';
+} from './stats.js?v=A.17';
 import {
   LEASE_CHECK_MS,
   HOST_WRITE_STALE_MS,
@@ -41,7 +41,7 @@ import {
   WAKE_HOLD_MS,
   nextLease,
   creatorHandBack,
-} from './host.js?v=A.16';
+} from './host.js?v=A.17';
 import {
   TABLE_CLOSED_AFTER_MS,
   tableRefs,
@@ -49,9 +49,9 @@ import {
   writeStoredState,
   announcePresence,
   sendAction,
-} from './table.js?v=A.16';
-import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.16';
-import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.16';
+} from './table.js?v=A.17';
+import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.17';
+import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.17';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../engine/round.js').EngineEnv} EngineEnv */
@@ -93,6 +93,7 @@ const engineEnv = {
   random: () => Math.random(),
   emit: handleEngineEvent,
   newRoundStatsId: () => newRoundStatsId(statsSink),
+  isOnline: (/** @type {string} */ playerId) => session.online.has(playerId),
   get game() {
     return gameFor(session.gameId);
   },
@@ -237,7 +238,7 @@ function handBackToCreator() {
 
 /** Runs every LEASE_CHECK_MS: the creator's "I'm back" ping, the hand-back, and the lease transaction. */
 function checkLease() {
-  if (!session.hostRef || !stateLoaded) return;
+  if (!session.hostRef || !stateLoaded || session.closed) return;
   const state = session.gameState;
   if (state && !session.isHost && iAmCreator() && state.creatorId)
     session.tableRef
@@ -434,7 +435,11 @@ function followTable(refs) {
   refs.online.on(
     'value',
     /** @param {*} snapshot */ snapshot => {
+      const before = session.online;
       session.presence = snapshot.val() || {};
+      // remember when someone dropped, so the table can show "reconnecting…" for a little while (A.17)
+      for (const playerId of before)
+        if (!(playerId in session.presence)) session.wentOffline[playerId] = Date.now();
       session.online = new Set(Object.keys(session.presence));
       if (!session.isHost) screen.render();
     }
@@ -458,6 +463,13 @@ function followTable(refs) {
         else status = 'The host stepped away — someone will take over in a few seconds…';
       }
       screen.netStatus(status);
+    }
+  );
+  // the admin closed the table (A.17): a marker t/<code>/closed; this page stops and says so
+  session.tableRef.child('closed').on(
+    'value',
+    /** @param {*} snapshot */ snapshot => {
+      if (snapshot.val()) closeTable('This table was closed.');
     }
   );
   session.tableRef.child('own').on(
@@ -495,16 +507,25 @@ function followTable(refs) {
   setInterval(checkLease, LEASE_CHECK_MS);
 }
 
-/** @param {string} message */
+/**
+ * The table is closed (untouched for 12 h, missing, or closed by the admin): stop following it and say why.
+ * @param {string} message
+ */
 function closeTable(message) {
+  const wasHost = session.isHost;
   session.isHost = false;
+  session.closed = true; // no more lease checks: a closed table must not come back
   try {
+    if (wasHost) session.hostRef.onDisconnect().cancel();
     session.tableRef.child('online/' + session.playerId).remove();
   } catch (error) {
     // already gone
   }
+  // stop following every part of the table, so nothing redraws over the message
+  for (const part of ['state', 'online', 'host', 'own', 'closed', 'acts']) session.tableRef.child(part).off();
   session.tableRef.off();
   session.gameState = null;
+  screen.netStatus('');
   screen.showClosed(message);
 }
 

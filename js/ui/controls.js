@@ -11,17 +11,17 @@
  * Never put here: game rules or Firebase calls.
  */
 
-import { session } from '../session.js?v=A.16';
-import { storage } from '../storage.js?v=A.16';
-import { VERSION } from '../version.js?v=A.16';
-import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.16';
-import { newTableCode } from '../sync/table.js?v=A.16';
-import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.16';
-import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.16';
-import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.16';
-import { live } from './board.js?v=A.16';
-import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.16';
-import { render } from './render.js?v=A.16';
+import { session } from '../session.js?v=A.17';
+import { storage } from '../storage.js?v=A.17';
+import { VERSION } from '../version.js?v=A.17';
+import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.17';
+import { newTableCode } from '../sync/table.js?v=A.17';
+import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.17';
+import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.17';
+import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.17';
+import { live } from './board.js?v=A.17';
+import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.17';
+import { render } from './render.js?v=A.17';
 import {
   setSettingsPanel,
   isPanelOpen,
@@ -31,9 +31,9 @@ import {
   stepLength,
   setLength,
   CUSTOM_LENGTH_RANGE,
-} from './settings-panel.js?v=A.16';
-import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.16';
-import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.16';
+} from './settings-panel.js?v=A.17';
+import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.17';
+import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.17';
 import {
   game,
   mySeat,
@@ -44,7 +44,7 @@ import {
   gameLength,
   CARD_PATTERN,
   AI_LEVELS,
-} from './view.js?v=A.16';
+} from './view.js?v=A.17';
 
 /** The settings buttons' codes (data-f) and the engine's names for them. */
 const SETTING_FIELDS = {
@@ -161,6 +161,12 @@ export function handleAction(button, event) {
       if (
         button.dataset.c === 'end' &&
         !confirmed('end', 'Tap again to end the match — everyone starts a new game at 0')
+      )
+        return;
+      // a seat held for someone who left needs a second tap (A.17)
+      if (
+        button.dataset.held &&
+        !confirmed('held', `Tap again — this seat is held for ${button.dataset.held}`)
       )
         return;
       hostControl('ask', { id: button.dataset.id, choice: button.dataset.c });

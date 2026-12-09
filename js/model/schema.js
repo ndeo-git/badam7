@@ -55,7 +55,7 @@
 /** @typedef {{id: string, round: number, dealtAt: number}} RoundStats */
 /** @typedef {{playerId: string, name: string, isAI: boolean, total: number, roundsWon: number, averagePoints: number|null, worstRound: number|null}} StandingRow */
 /** @typedef {{id: string, round: number, how: 'won'|'early', tieBreak: string, finishedRounds: number, length: GameLength, standings: StandingRow[]}} MatchOver */
-/** @typedef {{id: string, type: 'join'|'left', playerId?: string, seatId?: string, name: string}} HostQuestion */
+/** @typedef {{id: string, type: 'join'|'left'|'back', playerId?: string, seatId?: string, name: string}} HostQuestion  'back': the same name on another device (A.17). */
 /** @typedef {{playerId: string, name: string, atHighestTotal?: boolean, seatId?: string, record?: SeatRecord, score?: number}} WaitingSeat */
 /** @typedef {{name: string, score: number, record: SeatRecord, seatId: string}} RemovedSeat */
 /** @typedef {{round: number, limit: number, busters: {seatId: string, playerId: string, name: string, total: number}[]}} LimitBust */
@@ -217,6 +217,24 @@ export const ACTION = { k: 'playerId', t: 'type', d: ['data', ACTION_DATA], nick
 
 /** The game length on its own (settings, log entries). */
 export { GAME_LENGTH };
+
+/**
+ * The summary kept when a table is archived (A.17): archive/<code>/<push id> = {s: summary, log: the table's event
+ * log as it was (LOG_ENTRY keys), at: when}. Used by the admin's Day view and, later, replays and AI research.
+ */
+export const ARCHIVE_SUMMARY = {
+  cr: 'createdAt',
+  la: 'lastActivityAt',
+  st: 'endState',
+  rd: 'rounds',
+  fr: 'finishedRounds',
+  hu: 'humans',
+  ai: 'aiPlayers',
+  n: 'names',
+  v: 'version',
+  g: 'gameId',
+  why: 'reason',
+};
 
 /**
  * One feedback entry, feedback/<push id> (A.6; the four-choice rating, source, game and rounds since A.16). Pages

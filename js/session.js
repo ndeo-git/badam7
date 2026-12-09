@@ -7,7 +7,7 @@
  * Depends on: storage.js. Never put here: functions with behaviour (they live in sync/ and ui/).
  */
 
-import { storage, loadPlayerId } from './storage.js?v=A.16';
+import { storage, loadPlayerId } from './storage.js?v=A.17';
 
 /** @typedef {import('./model/schema.js').GameState} GameState */
 
@@ -30,6 +30,10 @@ export const session = {
   online: new Set(),
   /** @type {Object<string, {nick?: string, v?: number, ver?: string, at?: number}>} Presence per player id. */
   presence: {},
+  /** @type {Object<string, number>} When each player was last seen going offline (this phone's clock), for "reconnecting…". */
+  wentOffline: {},
+  /** The admin closed this table (A.17): stop everything. */
+  closed: false,
   /** @type {string|null} A tap sent to the host and not yet confirmed: the card code, or 'pass'. */
   pendingTap: null,
   /** Server time (the phone's clock corrected by Firebase's offset); replaced once connected. */

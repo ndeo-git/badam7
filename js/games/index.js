@@ -7,7 +7,7 @@
  * Depends on: each game module. Never put here: game rules.
  */
 
-import { badam7 } from './badam7/index.js?v=A.16';
+import { badam7 } from './badam7/index.js?v=A.17';
 
 /** @type {Object<string, import('../engine/game.js').GameModule>} */
 export const GAMES = { badam7 };

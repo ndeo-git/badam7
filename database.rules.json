@@ -93,6 +93,10 @@
         "$other": { ".validate": false }
       }
     },
+    "archive": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
+    },
     "admin": {
       ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
       ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"

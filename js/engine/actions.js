@@ -19,7 +19,7 @@ import {
   passTurn,
   dealRound,
   clearBoard,
-} from './round.js?v=A.16';
+} from './round.js?v=A.17';
 import {
   MAX_SEATS,
   newSeat,
@@ -35,7 +35,7 @@ import {
   endMatch,
   startNewGame,
   answerHostQuestion,
-} from './match.js?v=A.16';
+} from './match.js?v=A.17';
 import {
   AI_LEVELS,
   AI_LEVEL_NAMES,
@@ -45,7 +45,7 @@ import {
   LENGTH_PRESETS,
   isValidLength,
   settingsOf,
-} from '../model/settings.js?v=A.16';
+} from '../model/settings.js?v=A.17';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Settings} Settings */
@@ -136,7 +136,7 @@ export function creatorNameOf(gameState) {
  * @param {string} typedName
  * @param {EngineEnv} env
  */
-function joinTable(gameState, playerId, typedName, env) {
+function joinTable(gameState, playerId, typedName, env, skipNameMatch = false) {
   if (seatOfPlayer(gameState, playerId) >= 0) return;
   const name = cleanName(typedName) || 'Player';
   gameState.hostQuestions = Array.isArray(gameState.hostQuestions) ? gameState.hostQuestions : [];
@@ -175,6 +175,17 @@ function joinTable(gameState, playerId, typedName, env) {
     return;
   }
   if (gameState.waitingSeats.some(waiting => waiting.playerId === playerId)) return;
+  // the same person on another phone or browser (A.17): the host confirms, it's never automatic
+  const sameName = skipNameMatch ? -1 : offlineSeatNamed(gameState, name, env);
+  if (sameName >= 0) {
+    if (!gameState.hostQuestions.some(question => question.playerId === playerId)) {
+      const seatId = /** @type {string} */ (gameState.seats[sameName].seatId);
+      gameState.hostQuestions = gameState.hostQuestions
+        .concat([{ id: newShortId(env), type: 'back', playerId, name, seatId }])
+        .slice(-QUESTIONS_KEPT);
+    }
+    return;
+  }
   if (isMatchOn(gameState)) {
     // the host decides
     if (!gameState.hostQuestions.some(question => question.playerId === playerId)) {
@@ -256,6 +267,63 @@ export function applyQueuedAction(gameState, action, env) {
   } else {
     return false;
   }
+  return true;
+}
+
+/** Names compare without case and spaces at the ends; an AI seat compares by the person it covers. @param {*} name */
+const sameName = name =>
+  String(name || '')
+    .trim()
+    .toLowerCase();
+
+/**
+ * A seat that looks like this newcomer's own: a person with the same name who is offline, or an AI covering a person
+ * with that name who left. Without a presence list (tests, simulator) nothing matches.
+ * @param {GameState} gameState
+ * @param {string} name
+ * @param {EngineEnv} env
+ * @returns {number} The seat, or -1.
+ */
+function offlineSeatNamed(gameState, name, env) {
+  if (!env.isOnline) return -1;
+  const isOnline = env.isOnline;
+  return gameState.seats.findIndex(seat => {
+    if (seat.isAI) return !!seat.formerPlayer && sameName(seat.formerPlayer.name) === sameName(name);
+    return sameName(seat.name) === sameName(name) && !isOnline(seat.playerId);
+  });
+}
+
+/**
+ * The host answers "Kaka (another phone or browser) wants Kaka's seat back" (A.17). Yes: the seat, its hand and
+ * points move to the new device (an AI covering it steps back). No: they're treated like any other newcomer.
+ * @param {GameState} gameState
+ * @param {import('../model/schema.js').HostQuestion} question
+ * @param {string} choice  'yes' | 'no'
+ * @param {EngineEnv} env
+ */
+function answerBackOnAnotherDevice(gameState, question, choice, env) {
+  const playerId = /** @type {string} */ (question.playerId);
+  gameState.hostQuestions = (gameState.hostQuestions || []).filter(item => item !== question);
+  if (seatOfPlayer(gameState, playerId) >= 0) return true;
+  if (choice !== 'yes') {
+    joinTable(gameState, playerId, question.name, env, true);
+    return true;
+  }
+  const index = seatIndexById(gameState, /** @type {string} */ (question.seatId));
+  const seat = gameState.seats[index];
+  if (!seat) return true;
+  if (seat.isAI) {
+    seat.name = seat.formerPlayer ? seat.formerPlayer.name : question.name;
+    delete seat.formerPlayer;
+    delete seat.aiLevel;
+  }
+  seat.playerId = playerId;
+  seat.isAI = false;
+  gameState.hostQuestions = gameState.hostQuestions.filter(
+    item => item.seatId !== seat.seatId && item.playerId !== playerId
+  );
+  if (gameState.phase === 'play' && gameState.turn === index) gameState.turnStartsAt = env.now();
+  gameState.statusLine = seat.name + ' is back on another device';
   return true;
 }
 
@@ -389,6 +457,9 @@ const HOST_CONTROLS = {
   },
   endm: (gameState, _value, env) => endMatch(gameState, false, env),
   ask(gameState, value, env) {
+    const question = (gameState.hostQuestions || []).find(item => item.id === String(value.id));
+    if (question && question.type === 'back')
+      return answerBackOnAnotherDevice(gameState, question, String(value.choice), env);
     answerHostQuestion(gameState, String(value.id), String(value.choice), env);
   },
 };
