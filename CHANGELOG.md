@@ -3,7 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
-- 2026-12-08: After the A.17 release (COMMIT, docs and tests only): CLAUDE.md marks A.15–A.17 live; e2e `mixed` runs against A.17 (0fd9a12) and reads the previous release's version from its page; `settings` makes the older-page player report an older version when the previous release is this version.
+- 2026-12-08: After the A.17 release (2f14243, docs and tests only): CLAUDE.md marks A.15–A.17 live; e2e `mixed` runs against A.17 (0fd9a12) and reads the previous release's version from its page; `settings` makes the older-page player report an older version when the previous release is this version.
 - 2026-12-08: Phase A.17, table hygiene (e580fdc, not yet pushed):
   - admin Tables panel: every table with host, seated, watchers, status (abandoned after 2 h quiet mid-game), rounds, created, last activity, version; Close… with a confirm;
   - automatic cleanup when admin opens (plus a button): nobody online, the host lease over an hour old, and quiet for 24 h (never dealt, finished, no game) or 48 h (abandoned). Each table is first archived to `archive/<code>`: summary and full event log. Safe with two admin tabs; never touches an active table;
