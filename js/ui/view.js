@@ -8,8 +8,8 @@
  * Never put here: Firebase code, event handlers.
  */
 
-import { session } from '../session.js?v=A.17';
-import { storage } from '../storage.js?v=A.17';
+import { session } from '../session.js?v=A.18';
+import { storage } from '../storage.js?v=A.18';
 import {
   SUITS,
   SUIT_SYMBOL,
@@ -17,12 +17,12 @@ import {
   CARD_PATTERN,
   parseCard,
   isRedSuit,
-} from '../engine/cards.js?v=A.17';
-import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.17';
-import { gameFor } from '../games/index.js?v=A.17';
-import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.17';
-import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.17';
-import { escapeHtml, andList } from './dom.js?v=A.17';
+} from '../engine/cards.js?v=A.18';
+import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.18';
+import { gameFor } from '../games/index.js?v=A.18';
+import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.18';
+import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.18';
+import { escapeHtml, andList } from './dom.js?v=A.18';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Seat} Seat */
@@ -62,6 +62,16 @@ export const isReconnecting = seat =>
 
 /** "reconnecting…" or "away", for someone who isn't here. @param {Seat} seat */
 export const absenceWord = seat => (isReconnecting(seat) ? 'reconnecting…' : 'away');
+
+/** The fewest players a round can be dealt to. */
+export const MIN_PLAYERS = 3;
+
+/**
+ * Is this phone looking at the lobby (setup screen included), rather than a round or the final standings? (A.18:
+ * the felt shrinks to a strip and the Players card leads.)
+ */
+export const inLobby = () =>
+  !!session.gameState && session.gameState.phase === 'lobby' && !isGameOverShown(session.gameState);
 
 /** The table's settings, defaults filled in. */
 export const tableSettings = () => settingsOf(session.gameState);
@@ -313,10 +323,12 @@ export function settingsSummary() {
 }
 
 /**
- * Who hosts, always shown in the lobby and on the round-end screen (A.13); it explains a stand-in to both sides.
+ * Who hosts, shown on the round-end screen (A.13); it explains a stand-in to both sides. The lobby marks the host's
+ * seat instead and shows only the stand-in explanations (A.18).
+ * @param {boolean} [standInOnly]  Nothing for the ordinary "Host: Kaka".
  * @returns {string} HTML.
  */
-export function hostLine() {
+export function hostLine(standInOnly = false) {
   const state = session.gameState;
   if (!state) return '';
   const hostName = session.isHost ? 'You' : state.hostName ? escapeHtml(state.hostName) : '';
@@ -335,7 +347,7 @@ export function hostLine() {
     const when = state.phase === 'play' ? 'at the end of this round' : 'in a moment';
     return `<p class="hostl">Host: <b>${hostName}</b>, while you were away. You’ll get the table back ${when}.</p>`;
   }
-  return `<p class="hostl">Host: <b>${hostName}</b></p>`;
+  return standInOnly ? '' : `<p class="hostl">Host: <b>${hostName}</b></p>`;
 }
 
 /** The settings summary line, with Edit for the host. */

@@ -6,8 +6,8 @@
  * Depends on: session.js, each game's view. Never put here: game rules.
  */
 
-import { session } from '../session.js?v=A.17';
-import * as badam7View from '../games/badam7/view.js?v=A.17';
+import { session } from '../session.js?v=A.18';
+import * as badam7View from '../games/badam7/view.js?v=A.18';
 
 /** @type {Object<string, {centerHtml: (state: import('../model/schema.js').GameState) => string}>} */
 const VIEWS = { badam7: badam7View };

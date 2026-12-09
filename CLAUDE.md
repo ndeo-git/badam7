@@ -236,7 +236,45 @@ Done phases and their detailed plans: CHANGELOG.md.
     - It runs when admin opens, and opportunistically when a table is created.
     - It keeps the stats and the per-table event log, so the Day view still works.
 
-- **A.18 — Hard AI endgame awareness**
+- **A.18 — Lobby and host UI polish** (built on branch `a18-lobby`, not yet pushed; UI only: game logic, stored keys
+  and writes unchanged)
+  - **Audit (A.17, host lobby with 3 seated):** on an iPhone SE nothing you can act on shows on the first screen.
+    Add AI sits at 884 px, Deal at 1026 px and WhatsApp at 1371 px, and the screen ends at 622 px. A guest's "Take a
+    seat" sits at 691 px. On a large phone, Deal is at 1041 px and the screen ends at 887 px.
+    - The empty felt takes about 420 px in the lobby.
+    - The players show twice (tiles and the list), with about 90 px of empty lines between them.
+    - Add AI looks like the other outlined buttons.
+    - Settings take 850 px on the setup screen.
+    - Under 44 px: Remove, Leave, End match and Stop round (36), the AI levels (36), Edit (27), the settings
+      choices (40), the header buttons (40).
+  - **Lobby:** the felt becomes a 60 px strip of the four 7s. One "Players" card replaces the tiles and the list.
+    - **Header:** "1 of 3 needed" / "3 players · ready".
+    - **One row per seat:** a coloured initial with an online dot, the name, and You / ★ Host / AI · level / Away
+      badges. The host gets a 44 px ✕ to remove.
+    - **Empty seats** up to 3, then one more while under 8: "+ Add AI" and "Invite" for the host, "Open seat" for
+      others. The AI level is a segmented control under them.
+  - **Actions:** Deal (primary) and WhatsApp invite (green) side by side. Deal is greyed until 3 players, with "Need
+    3 players to deal". For guests, "Take a seat" comes first in the card. Copy link, Start my own table and Leave
+    table become quiet links in a footer. The separate Invite box is hidden in the lobby (it stays during rounds).
+  - **Settings:** "⚙ Settings · Open-ended · Hints on · 30 s timer · Change ▾" expands in place, with the same rows
+    as ⚙ (the ⚙ panel uses the same rows).
+  - **Setup screen** (stays a separate first step):
+    - **Steps:** "① Settings – ② Add players", with "Next: add players →" at the top and the bottom.
+    - **Game length:** three choices: Open-ended, Rounds with − 12 + (typing allowed), and Points limit with − 250 +
+      and the rounds estimate. Tapping a stepper picks its row.
+    - **Hints** and **Players can change hints:** switches.
+    - **AI think time** and **Turn timer:** − value + steppers through the existing choices (Off at the timer's
+      low end).
+    - **Points limit** steps by 25 (− from a typed 273 lands on 250); typing any value from 50 to 1000 still works.
+  - **Styles:** spacing tokens (`--sp-1`…`--sp-5`, `--tap`) and button roles (primary, secondary, share, quiet,
+    icon) in styles.css.
+  - **Tap targets:** 44 px everywhere in the lobby, setup and ⚙. The header buttons and the round screens' quiet
+    buttons stay as they are for now (their screenshots stay identical).
+  - **Version:** A.18, not "A.17.1": the update check on phones only reads `A.<number>`.
+  - **Checks:** new screenshot baselines for 01-lobby, 02-setup and 03-settings-panel. Everything else stays
+    identical, the replay stays identical, and `mixed` runs against A.17.
+
+- **A.19 — Hard AI endgame awareness**
   - **A danger score** replaces the yes/no "near" flag:
     - 1 card is more urgent than 2 cards;
     - Sure is more urgent than Not sure, which is more urgent than no call;
@@ -244,7 +282,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Own risk:** points in hand, stuck cards.
   - **As danger rises,** shift from blocking towards shedding high cards. Public information only.
   - **Goal:** leave the others with as many points as possible, and the bot with as few as possible.
-  - **Strategy by situation** (Nikhil's plan; to be tweaked during A.18):
+  - **Strategy by situation** (Nikhil's plan; to be tweaked during A.19):
     - **Neutral game** (nobody close to going out, the bot not stuck): block higher cards early. Hold the cards that
       keep high runs of a suit closed.
     - **Likely to lose, or certain to:** shed high cards instead.
@@ -274,7 +312,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - Then **Expert AI** (opponent modelling from public information, which must beat Hard in the simulator), fed by
     the Research findings.
 
-- **A.19 — Table identity and watchers** (friends' link tables)
+- **A.20 — Table identity and watchers** (friends' link tables)
   - **Table name:** the host names the table; the name shows in the lobby, in the WhatsApp invite and in admin.
   - **Players per table:** default 4, minimum 3, maximum 6. Existing tables keep their limit. The game supports up
     to 8 today: decide whether 7–8 stays as an advanced option. Game-specific counts come from the game-module
@@ -285,7 +323,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     and mute a watcher.
   - **Watchers never see hands.** Same honour-system caveat until the server-side game.
 
-- **A.20 — Admin: reach, concurrency and bandwidth**
+- **A.21 — Admin: reach, concurrency and bandwidth**
   - **Reach:** the known circle versus outside tables.
   - **Concurrency:** peak simultaneous players; warn at 80 of Firebase's 100 connections.
   - **Bandwidth** per round per table, measured from real games.
@@ -293,13 +331,13 @@ Done phases and their detailed plans: CHANGELOG.md.
     rules change.
   - Then **Host keys:** control who can start tables, and a master pause switch.
 
-- **A.21 — Per-move deltas** (needs A.20's measurements)
+- **A.22 — Per-move deltas** (needs A.21's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move
     chat, history and logs out of the per-move payload. Target: under 300 KB per round per table.
-  - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.20's measurements for before and
+  - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.21's measurements for before and
     after.
 
-- **A.22 — Voice chat** (after A.21)
+- **A.23 — Voice chat** (after A.22)
   - **Opt-in voice per table**, off by default. Each player turns it on for themselves.
   - **How:** a WebRTC mesh between the players (3–6), with Firebase for signalling (offers, answers, ICE candidates
     under the table) and a TURN relay as the fallback when phones can't connect directly.
@@ -356,7 +394,7 @@ Done phases and their detailed plans: CHANGELOG.md.
 
 - **Research** (separate repo, `badam7-lab`; can run alongside)
   - A fast simulator, information-set Monte Carlo search, self-play learning, and a strategy report.
-  - Public information only. Findings can feed later AI tuning (A.18, Expert AI).
+  - Public information only. Findings can feed later AI tuning (A.19, Expert AI).
 
 - **Portfolio**
   - A case study (decisions, testing, stats) and a short gameplay video.

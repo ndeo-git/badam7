@@ -57,7 +57,7 @@ js/ui/sound.js          every sound (Web Audio), the 🔊 button
 js/ui/view.js           what the screens need to know about the state (read-only): my seat, names, progress …
 js/ui/board.js          piles, player chips, hand, turn bar, countdown, fly-in, PASS stamp
 js/ui/show.js           the end-of-round show and the champion show
-js/ui/settings-panel.js the ⚙ panel, the setup screen, the game-length stepper
+js/ui/settings-panel.js the ⚙ panel, the setup screen, the lobby's folding Settings, the game-length choices
 js/ui/social.js         reactions, chat, Sure / Not-sure notices, the host's seat prompts, update banner
 js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)
 js/ui/render.js         render(): the whole screen and the middle panels (lobby, scores, standings)

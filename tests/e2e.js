@@ -9,7 +9,7 @@ const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const OLD = execSync('git show 0fd9a12:index.html', { cwd: ROOT }).toString(); // the previous release (A.17); after each release, point both commits here at it
-const ORIGIN = 'http://game.test', LENS_N = 9, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
+const ORIGIN = 'http://game.test', LENS_N = 3, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -193,7 +193,7 @@ S.takeover = async () => {
   const { h, code } = await startTable(fb, '/', 'Asha'); const k = await join(fb, code, 'Kaka');
   const A = state(fb, code).seats[0].k, K = state(fb, code).seats[1].k;
   ok(state(fb, code).owner === A, 'the creator is recorded', state(fb, code).owner);
-  await until(async () => /Host: Asha/.test(await txt(k, '#mid .hostl')), 5000, 'Kaka sees the host'); ok(/Host: You/.test(await txt(h, '#mid .hostl')), 'Host line in the lobby');
+  await until(async () => /Asha/.test(await txt(k, '#mid .seats li.host')), 5000, 'Kaka sees the host'); ok(/Asha/.test(await txt(h, '#mid .seats li.host')) && /★ Host/.test(await txt(h, '#mid .seats li.host')), 'the host’s seat is marked in the lobby');
   ok((await h.locator('#emo [data-e="😈"]').count()) === 1 && !(await h.locator('#emo [data-e="🔥"]').count()), 'emoji bar: 😈 instead of 🔥');
   // a quick trip to WhatsApp (40 s) in the lobby: nobody takes over, and the creator is host again at once
   await away(h); await sleep(40000); ok(!hostK(code) || hostK(code) === A, 'no takeover in the lobby within 40 s', fb.get(`t/${code}/host`));
@@ -206,8 +206,8 @@ S.takeover = async () => {
   await back(h); await until(async () => /Host: Kaka, while you were away/.test(await txt(h, '#mid .hostl')), 10000, 'Asha told who is hosting');
   await h.screenshot({ path: path.join(OUT, 'takeover-away.png') });
   await until(() => hostK(code) === A, 30000, 'table handed back to Asha');
-  await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0 && /Host: You/.test(await txt(h, '#mid .hostl')), 10000, 'Asha has the Deal button again');
-  await until(async () => /Host: Asha/.test(await txt(k, '#mid .hostl')) && !(await k.locator('#mid [data-a=deal]').count()), 10000, 'Kaka is a player again');
+  await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0 && /Asha/.test(await txt(h, '#mid .seats li.host')), 10000, 'Asha has the Deal button again');
+  await until(async () => /Asha/.test(await txt(k, '#mid .seats li.host')) && !(await k.locator('#mid [data-a=deal]').count()), 10000, 'Kaka is a player again');
   ok(true, 'long trip: the table comes back to the creator');
   // mid-round: Kaka stands in straight away; Asha gets the table back only at the end of the round
   await addAI(h); await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
@@ -237,7 +237,7 @@ S.replay = async () => {
   await h.goto(ORIGIN + '/'); await loaded(h); await h.fill('#nick', 'Asha'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/); await loaded(h);
   const code = new URL(h.url()).searchParams.get('t');
   await advanceUntil(h, async () => (await h.locator('[data-a=setupok]').count()) > 0, 30000, 'setup screen');
-  await click(h, '#mid [data-a=set][data-f=len][data-v="1"]'); await click(h, '#mid [data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=setupok]'); await advance(h, 2000);
+  await h.fill('#mid .lenv[data-t=rounds]', '3'); await h.press('#mid .lenv[data-t=rounds]', 'Enter'); await click(h, '#mid [data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=setupok]'); await advance(h, 2000);
   await click(h, '#mid [data-a=rm][data-i="0"]'); await advance(h, 1000);
   for (const l of ['easy', 'hard', 'normal']) { await click(h, `[data-a=ailvl][data-l=${l}]`); await click(h, '#mid [data-a=bot]'); await advance(h, 1000); }
   for (let r = 1; r <= 4; r++) {
@@ -499,7 +499,7 @@ S.match = async () => {
   { const code = 'mrounds';
     const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [15, 30, 20], m: [[1, [0, 15]], [0, [10, 20]], [1, [20, 0]]], hands: [['13S'], ['1H'], ['13C']] });
     ok(/Round 3 of 3/.test(await txt(k, '#pts')), 'progress: Round 3 of 3', await txt(k, '#pts'));
-    await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=set][data-f=len][disabled]').count()) === LENS_N && /Locked until this match ends/.test(await txt(h, '#setpanel')), 'game length is locked during a match'); await click(h, '[data-a=gearx]');
+    await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=lent][disabled]').count()) === LENS_N && /Locked until this match ends/.test(await txt(h, '#setpanel')), 'game length is locked during a match'); await click(h, '[data-a=gearx]');
     await tap(h);
     await until(() => (state(fb, code) || {}).mo, 10000, 'match over');
     const mo = state(fb, code).mo;
@@ -539,7 +539,7 @@ S.match = async () => {
     await until(async () => (await h.locator('[data-a=again]').count()) > 0, 25000, 'host buttons');
     await click(h, '[data-a=again]'); await until(() => { const s = state(fb, code); return !s.mo && s.round === 0; }, 10000, 'reset');
     ok(state(fb, code).phase === 'lobby' && /Not everyone/.test(state(fb, code).log), 'play again with someone away goes to the lobby', state(fb, code).log);
-    await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=set][data-f=len]:not([disabled])').count()) === LENS_N, 'game length unlocked in the lobby'); await click(h, '[data-a=gearx]');
+    await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=lent]:not([disabled])').count()) === LENS_N, 'game length unlocked in the lobby'); await click(h, '[data-a=gearx]');
     ok(!h.errors.length, 'no page errors (limit)', h.errors); await h.ctxClose(); }
   // 2b. two players bust the limit in the same round
   { const code = 'mbust2';
@@ -581,7 +581,7 @@ S.seats = async () => {
   const k = await open(fb, 'player:Kaka', { pid: P.K }); await k.goto(ORIGIN + '/?t=' + code); await k.fill('#nick', 'Kaka');
   await until(async () => (await k.locator('[data-a=join]').count()) > 0, 15000, 'join button'); await click(k, '[data-a=join]');
   await until(() => state(fb, code).seats.length === 2, 10000, 'Kaka seated');
-  await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=len][data-v="2"]'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
+  await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '#setpanel [data-a=lent][data-t=rounds]'); await h.fill('#setpanel .lenv[data-t=rounds]', '5'); await h.press('#setpanel .lenv[data-t=rounds]', 'Enter'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.len.v === 5, 10000, '5 rounds');
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   // Kaka leaves: the AI plays on with the seat's points; the host is told
@@ -639,41 +639,50 @@ S.settings = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha', true);
   ok(/Set up your table/.test(await txt(h, '#mid')) && !(await h.isVisible('#invite')), 'a new table starts on the setup screen, invite hidden');
-  ok(/Only matters with AI players/.test(await txt(h, '#mid')) && /Cards you can play glow/.test(await txt(h, '#mid')), 'setup explains each setting');
+  ok(/How long AI players wait/.test(await txt(h, '#mid')) && /Cards you can play glow/.test(await txt(h, '#mid')), 'setup explains each setting');
+  ok((await h.locator('#mid [data-a=setupok]').count()) === 2 && /Add players/.test(await txt(h, '#mid .steps')), 'setup: two steps, Next at the top and the bottom (A.18)');
   const s0 = state(fb, code).set; ok(s0.hints === true && s0.len.t === 'open' && s0.timer === 30, 'first-time host gets the defaults', s0);
   const k = await join(fb, code, 'Kaka');
   ok(/Asha is setting up the table/.test(await txt(k, '#mid')), 'players see the host is setting up', await txt(k, '#mid'));
-  // custom points: + steps by 10, the estimate follows, typing is clamped
-  await click(h, '#mid [data-a=lenc][data-t=pts]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, 'custom points');
+  // points limit: + steps by 25 (A.18), the estimate follows, typing is clamped
+  await click(h, '#mid [data-a=lent][data-t=pts]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, 'custom points');
   ok(state(fb, code).set.len.v === 250 && /≈ 25 rounds with 4 players/.test(await txt(h, '#mid .est')), 'custom points starts at 250 with an estimate', await txt(h, '#mid .est'));
-  for (let n = 0; n < 3; n++) await click(h, '#mid [data-a=lens][data-d="1"]');
-  await until(() => state(fb, code).set.len.v === 280, 5000, '280 after three taps');
-  await h.fill('#mid .lenv', '5000'); await h.press('#mid .lenv', 'Enter');
+  for (let n = 0; n < 3; n++) await click(h, '#mid [data-a=lens][data-t=pts][data-d="1"]');
+  await until(() => state(fb, code).set.len.v === 325, 5000, '325 after three taps');
+  await h.fill('#mid .lenv[data-t=pts]', '273'); await h.press('#mid .lenv[data-t=pts]', 'Enter'); await until(() => state(fb, code).set.len.v === 273, 5000, 'typed 273');
+  await click(h, '#mid [data-a=lens][data-t=pts][data-d="-1"]'); await until(() => state(fb, code).set.len.v === 250, 5000, '− from 273 lands on 250');
+  await h.fill('#mid .lenv[data-t=pts]', '5000'); await h.press('#mid .lenv[data-t=pts]', 'Enter');
   await until(() => state(fb, code).set.len.v === 1000, 5000, 'clamped to 1000');
   ok(/≈ 110 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
-  // custom rounds: hold + to repeat; typing 0 gives 1
-  await click(h, '#mid [data-a=lenc][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds');
-  const bx = await h.locator('#mid [data-a=lens][data-d="1"]').boundingBox(); await h.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await h.mouse.down(); await sleep(1300); await h.mouse.up();
+  // rounds: hold + to repeat; typing 0 gives 1
+  await click(h, '#mid [data-a=lent][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds');
+  const bx = await h.locator('#mid [data-a=lens][data-t=rounds][data-d="1"]').boundingBox(); await h.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await h.mouse.down(); await sleep(1300); await h.mouse.up();
   await until(() => state(fb, code).set.len.v >= 20, 5000, 'hold + repeats'); 
-  await h.fill('#mid .lenv', '0'); await h.press('#mid .lenv', 'Enter'); await until(() => state(fb, code).set.len.v === 1, 5000, 'clamped to 1');
+  await h.fill('#mid .lenv[data-t=rounds]', '0'); await h.press('#mid .lenv[data-t=rounds]', 'Enter'); await until(() => state(fb, code).set.len.v === 1, 5000, 'clamped to 1');
+  // the stepper of a choice not picked picks it
+  await click(h, '#mid [data-a=lens][data-t=pts][data-d="1"]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, '+ on Points limit picks it');
+  await click(h, '#mid [data-a=lent][data-t=open]'); await until(() => state(fb, code).set.len.t === 'open', 5000, 'open-ended');
   await h.screenshot({ path: path.join(OUT, 'settings-setup.png'), fullPage: true });
-  // presets and the other settings
-  await click(h, '#mid [data-a=set][data-f=len][data-v="6"]'); await click(h, '#mid [data-a=set][data-f=hints][data-v="0"]'); await click(h, '#mid [data-a=set][data-f=timer][data-v="45"]');
+  // the other settings: switches and − value + (each button sends its neighbouring value)
+  await click(h, '#mid [data-a=lent][data-t=pts]'); await h.fill('#mid .lenv[data-t=pts]', '150'); await h.press('#mid .lenv[data-t=pts]', 'Enter');
+  await click(h, '#mid [data-a=set][data-f=hints][data-v="0"]'); await click(h, '#mid [data-a=set][data-f=timer][data-v="45"]');
   await until(() => { const o = state(fb, code).set; return o.len.v === 150 && o.hints === false && o.timer === 45; }, 5000, 'settings chosen');
   ok(!(await h.locator('#mid [data-f=ai]').count()) && /think time/.test(await txt(h, '#mid')), 'setup screen: no AI level, think time stays');
   ok(/≈ 14 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
-  await click(h, '[data-a=setupok]'); await until(async () => await h.isVisible('#invite'), 5000, 'invite shown');
+  await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
+  ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#mid .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the lobby card has the WhatsApp invite; the invite box waits for the round');
   ok(!state(fb, code).setup, 'setup done');
   await addAI(h, 'hard'); await addAI(h, 'easy'); await addAI(h, 'hard'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
   await until(async () => /Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(k, '#mid .sum')), 5000, 'summary line for players');
-  ok(await h.locator('#mid .sum [data-a=gear]').count() === 1 && !(await k.locator('#mid .sum [data-a=gear]').count()), 'Edit for the host only');
-  await click(h, '#mid .sum [data-a=gear]'); ok(/≈ 13 rounds with 5 players/.test(await txt(h, '#setpanel .est')), 'estimate follows the player count', await txt(h, '#setpanel .est'));
-  await click(h, '#setpanel [data-a=set][data-f=hintOv][data-v="1"]'); await until(() => state(fb, code).set.hintOv === true, 5000, 'players may change hints');
+  ok(/Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(h, '#mid [data-a=setx]')) && !(await k.locator('#mid [data-a=setx]').count()), 'the folding Settings for the host only, with the summary');
+  await click(h, '#mid [data-a=setx]'); ok(/≈ 13 rounds with 5 players/.test(await txt(h, '#mid .est')), 'estimate follows the player count', await txt(h, '#mid .est'));
+  await click(h, '#mid [data-a=setx]'); ok(!(await h.locator('#mid .lens').count()), 'Settings folds again');
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=hintOv][data-v="1"]'); await until(() => state(fb, code).set.hintOv === true, 5000, 'players may change hints');
   await h.screenshot({ path: path.join(OUT, 'settings-host.png') }); await click(h, '[data-a=gearx]');
   // a player's own settings
   await click(k, '#gear'); await until(async () => /My settings/.test(await txt(k, '#setpanel')), 5000, 'player panel');
   ok(!(await k.locator('#setpanel [data-a=set]').count()), 'players see no table settings');
-  await click(k, '#setpanel [data-a=myh][data-v="1"]'); await click(k, '#setpanel [data-a=mys][data-v="0"]');
+  await click(k, '#setpanel [data-a=myh][data-v="1"]'); if ((await k.getAttribute('#setpanel [data-a=mys]', 'aria-checked')) === 'true') await click(k, '#setpanel [data-a=mys]');
   if (await k.locator('#setpanel [data-a=myv]').count()) await click(k, '#setpanel [data-a=myv][data-v="0"]');
   const lsK = await k.evaluate(() => [localStorage.getItem('sl.hints'), localStorage.getItem('sl.bell'), localStorage.getItem('sl.vib')]);
   ok(lsK[0] === '1' && lsK[1] === '0' && (await k.textContent('#bell')) === '🔇', 'player turns own hints on and sound off', lsK);
@@ -681,7 +690,7 @@ S.settings = async () => {
   // during a round: pace settings and game length are locked, hints are not
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 5000, 'dealt');
   await click(h, '#gear');
-  ok((await h.locator('#setpanel [data-f=timer][disabled]').count()) === 6 && (await h.locator('#setpanel [data-f=hints]:not([disabled])').count()) === 2 && /Change between rounds/.test(await txt(h, '#setpanel')), 'mid-round: timer locked, hints open');
+  ok((await h.locator('#setpanel [data-f=timer][disabled]').count()) === 2 && (await h.locator('#setpanel [data-f=hints]:not([disabled])').count()) === 1 && /Change between rounds/.test(await txt(h, '#setpanel')), 'mid-round: timer locked, hints open');
   await click(h, '#setpanel [data-a=set][data-f=hints][data-v="1"]'); await until(() => state(fb, code).set.hints === true, 5000, 'hints changed mid-round');
   ok(!(await h.locator('[data-a=hs]').count()) && !(await k.locator('.hintb').count()), 'no more 💡 buttons'); await click(h, '[data-a=gearx]');
   // the host's choices are remembered for the next table; a newer release shows a banner between rounds only

@@ -3,6 +3,12 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-09: Phase A.18, lobby and host UI polish (branch `a18-lobby`, not yet pushed; UI only, no stored-key or rules change):
+  - lobby: the felt shrinks to a strip of the four 7s; one Players card (a row per seat with a coloured initial, online dot, You / ★ Host / AI level / away badges, 44 px ✕ to remove; open seats with "+ Add AI" and "Invite", or "Open seat") replaces the tiles and the list; Deal and WhatsApp invite side by side (Deal greyed until 3); "Take a seat" first for guests; quiet footer (Copy link, Start my own table, Leave table); the Invite box only during rounds. On an iPhone SE, Deal moved from 1026 px to 504 px (the screen ends at 622 px);
+  - host settings: a folding "⚙ Settings · summary · Change" section in the lobby; the setup screen shows two steps ("① Settings – ② Add players") with Next at the top and the bottom; game length as Open-ended / Rounds / Points limit with − value + (points step 25, typing still free), switches for hints, − value + for AI think time and the turn timer; the ⚙ panel uses the same rows; 44 px tap targets in the lobby, setup and ⚙;
+  - styles: spacing tokens and button roles (secondary, share, quiet, icon) in styles.css;
+  - version A.18 (not "A.17.1": the update check only reads `A.<number>`), so the roadmap moved up by one (Hard AI is now A.19);
+  - e2e: tests use the new controls; the replay types 3 rounds (same 176 states); new baselines for 01-lobby, 02-setup and 03-settings-panel, every other screen identical; `mixed` against A.17.
 - 2026-12-08: After the A.17 release (2f14243, docs and tests only): CLAUDE.md marks A.15–A.17 live; e2e `mixed` runs against A.17 (0fd9a12) and reads the previous release's version from its page; `settings` makes the older-page player report an older version when the previous release is this version.
 - 2026-12-08: Phase A.17, table hygiene (e580fdc, not yet pushed):
   - admin Tables panel: every table with host, seated, watchers, status (abandoned after 2 h quiet mid-game), rounds, created, last activity, version; Close… with a confirm;

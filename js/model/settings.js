@@ -52,7 +52,7 @@ export const LENGTH_PRESETS = /** @type {GameLength[]} */ ([
 /** Custom game length: smallest, largest and the − / + step, per type. */
 export const CUSTOM_LENGTH_RANGE = {
   rounds: { min: 1, max: 50, step: 1 },
-  pts: { min: 50, max: 1000, step: 10 },
+  pts: { min: 50, max: 1000, step: 25 },
 };
 
 /**

@@ -7,9 +7,9 @@
  * Depends on: session.js, storage.js, ui/* modules. Never put here: Firebase code or game rules.
  */
 
-import { session } from '../session.js?v=A.17';
-import { storage } from '../storage.js?v=A.17';
-import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.17';
+import { session } from '../session.js?v=A.18';
+import { storage } from '../storage.js?v=A.18';
+import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.18';
 import {
   drawPiles,
   animateNewMove,
@@ -20,7 +20,7 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
-} from './board.js?v=A.17';
+} from './board.js?v=A.18';
 import {
   syncShowWithState,
   showRunning,
@@ -29,7 +29,7 @@ import {
   podiumHtml,
   TIE_BREAK_TEXT,
   stopShow,
-} from './show.js?v=A.17';
+} from './show.js?v=A.18';
 import {
   checkReactions,
   checkAnnouncements,
@@ -37,14 +37,18 @@ import {
   drawChatLog,
   drawHostPrompt,
   drawUpdateBanner,
-} from './social.js?v=A.17';
-import { drawSettingsPanel, setupPanel } from './settings-panel.js?v=A.17';
-import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.17';
+} from './social.js?v=A.18';
+import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.18';
+import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.18';
 import {
   game,
   mySeat,
   nameOf,
   isPresent,
+  absenceWord,
+  settingsSummary,
+  inLobby,
+  MIN_PLAYERS,
   seatColor,
   aiTag,
   standingName,
@@ -68,7 +72,7 @@ import {
   cardText,
   isRedSuit,
   parseCard,
-} from './view.js?v=A.17';
+} from './view.js?v=A.18';
 
 /** Hooks the page sets up (main.js): the host's update check when a round ends. */
 export const renderHooks = { onRoundEnd: () => {} };
@@ -88,7 +92,6 @@ export function render() {
   const me = mySeat();
   drawPiles();
   animateNewMove();
-  drawPlayerTiles(me);
   drawPointsLine(me);
   drawStatusLine();
   flashMove();
@@ -101,6 +104,7 @@ export function render() {
   checkChat();
   document.body.classList.toggle('playing', state.phase === 'play' || isFinale());
   document.body.classList.toggle('watch', me < 0); // someone watching can still type a name and ask for a seat
+  document.body.classList.toggle('lobby', inLobby()); // A.18: the felt shrinks to a strip, the Players card leads
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.toggle('final', isFinale());
   scrollToBoardOnDeal();
   announceYourTurn();
@@ -110,29 +114,13 @@ export function render() {
     (state.phase === 'play' || isFinale()) && byId('hand').offsetHeight < 90 ? '56px' : '0px'
   );
   drawMiddle(me);
-  byId('invite').hidden =
-    !session.tableCode ||
-    !!(session.isHost && state.settingUp && state.phase === 'lobby' && !state.round && iAmCreator());
+  byId('invite').hidden = !session.tableCode || inLobby(); // the lobby's Players card has the invite (A.18)
   drawChatLog();
   checkReactions();
   checkChampion();
   drawHostPrompt();
   drawSettingsPanel();
   drawUpdateBanner();
-}
-
-/** Player tiles, in the lobby only (during a round the chips and the points line replace them). @param {number} me */
-function drawPlayerTiles(me) {
-  const state = game();
-  byId('players').innerHTML =
-    state.phase !== 'lobby'
-      ? ''
-      : state.seats
-          .map((seat, index) => {
-            const points = state.round > 0 ? `<small>${state.scores[index] || 0} pts</small>` : '';
-            return `<div class="pl" data-p="${index}" style="border-left:5px solid ${seatColor(index)}"><span class="dot ${isPresent(seat) ? 'up' : ''}"></span><b>${escapeHtml(seat.name)}${index === me ? ' (you)' : ''}</b>${aiTag(seat)}${points}</div>`;
-          })
-          .join('');
 }
 
 /** During a round: the match progress and "Points: You 12 · Kaka 30", lowest first. @param {number} me */
@@ -153,14 +141,10 @@ function drawPointsLine(me) {
   byId('pts').innerHTML = html;
 }
 
-/** The line above the board: waiting for players, ready to deal, who won the round or the match. */
+/** The line above the board: who won the round or the match. */
 function drawStatusLine() {
   const state = game();
-  const players = state.seats.length;
-  let status = '';
-  if (state.phase === 'lobby')
-    status =
-      players < 3 ? 'Waiting for players — need at least 3' : players + ' at the table — ready to deal';
+  let status = ''; // the lobby's Players card says who is seated (A.18)
   if (isGameOverShown(state)) {
     const over = /** @type {*} */ (state.matchOver);
     status =
@@ -231,43 +215,118 @@ function scrollToBoardOnDeal() {
 const tableButtons = me =>
   `<button class="alt" data-a="newtable">Start my own table</button>${me >= 0 ? '<button class="x" data-a="leave">Leave table</button>' : ''}`;
 
-/** The lobby: seats, AI players and the host's buttons. @param {number} me */
-function lobbyPanel(me) {
+// ---------------------------------------------------------------------------------------------------------------
+// The lobby (A.18): one Players card with a row per seat, open seats to fill, the main actions and the settings
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The first letter of a name, for the seat's round badge (Array.from keeps an emoji whole). @param {string} name */
+const initialOf = name => (Array.from(name.trim())[0] || '?').toUpperCase();
+
+/** Is this the seat of whoever hosts now? Tables from before A.13 only have the host's name. @param {import('../model/schema.js').Seat} seat */
+function isHostSeat(seat) {
   const state = game();
-  const players = state.seats.length;
-  const progress = progressText();
-  const seats =
-    state.seats
-      .map(
-        (seat, index) =>
-          `<li><b>${escapeHtml(seat.name)}${index === me ? ' (you)' : ''}</b>${aiTag(seat)}${session.isHost ? `<button class="x" data-a="rm" data-i="${index}" aria-label="Remove ${escapeHtml(seat.name)}">Remove</button>` : ''}</li>`
-      )
-      .join('') || '<li class="note">Nobody seated yet.</li>';
-  const suddenDeath = state.suddenDeathSeats && state.suddenDeathSeats.length;
-  const hostButtons = session.isHost
-    ? `<button data-a="deal" ${players < 3 ? 'disabled' : ''}>${suddenDeath ? 'Deal sudden-death round' : 'Deal cards'}</button>${state.round > 0 ? '<button class="alt" data-a="reset">New game (clear scores)</button>' : ''}${endMatchButton()}`
+  return state.hostId ? seat.playerId === state.hostId : !!state.hostName && seat.name === state.hostName;
+}
+
+/**
+ * One seat: the coloured initial with an online dot, the name, badges (You, Host, AI level, away), points during a
+ * match, and the host's ✕ to remove.
+ * @param {import('../model/schema.js').Seat} seat
+ * @param {number} index
+ * @param {number} me
+ */
+function seatRow(seat, index, me) {
+  const state = game();
+  const present = isPresent(seat);
+  const badges =
+    (index === me ? '<span class="bd you">You</span>' : '') +
+    (isHostSeat(seat) ? '<span class="bd host">★ Host</span>' : '') +
+    aiTag(seat) +
+    (present ? '' : `<span class="bd away">${absenceWord(seat)}</span>`);
+  const details = [
+    state.round > 0 ? (state.scores[index] || 0) + ' pts' : '',
+    seat.formerPlayer ? 'Holding ' + escapeHtml(seat.formerPlayer.name) + '’s seat' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const remove = session.isHost
+    ? `<button type="button" class="b-icon" data-a="rm" data-i="${index}" aria-label="Remove ${escapeHtml(seat.name)}">✕</button>`
     : '';
-  const hostName = escapeHtml(state.hostName) || 'the host';
-  const note = session.isHost
-    ? 'You’re hosting. If you step away, another player takes over automatically. 3–8 players.'
-    : (state.settingUp
-        ? (escapeHtml(state.hostName) || 'The host') + ' is setting up the table…'
-        : 'Waiting for ' + hostName + ' to deal.') + ' Type your name at the top first.';
   return (
-    `<div class="panel"><h2>The table</h2>${hostLine()}${summaryLine()}${progress ? `<p class="prog">${progress}</p>` : ''}<ol class="seats">${seats}</ol>\n  ` +
-    `${session.isHost && players < MAX_SEATS ? addAiRow() : ''}<div class="btns">${takeSeatButton()}${hostButtons}${tableButtons(me)}</div>\n  ` +
-    `<p class="note">${note}</p></div>`
+    `<li class="${isHostSeat(seat) ? 'host' : ''}"><span class="av" style="background:${seatColor(index)}" aria-hidden="true">${escapeHtml(initialOf(seat.name))}<i class="${present ? 'up' : ''}"></i></span>` +
+    `<span class="nm"><b>${escapeHtml(seat.name)}</b>${details ? `<small>${details}</small>` : ''}</span>${badges}${remove}</li>`
   );
 }
 
-/** Add AI player, with the level picked next to it (radio buttons: one level is always on, A.12). */
-function addAiRow() {
+/**
+ * The open seats: enough to reach the 3 a deal needs, then one more while there's room. The host can fill them
+ * (Add AI, Invite); others see that seats are open until there are 3.
+ */
+function openSeatRows() {
+  const players = game().seats.length;
+  const count = players < MIN_PLAYERS ? MIN_PLAYERS - players : players < MAX_SEATS && session.isHost ? 1 : 0;
+  const row = session.isHost
+    ? `<li class="open"><span class="av" aria-hidden="true">+</span><span class="fill"><button type="button" class="b-secondary" data-a="bot">＋ Add AI</button><a class="b-secondary" href="${whatsappLink()}" target="_blank" rel="noopener">Invite</a></span></li>`
+    : '<li class="open"><span class="av" aria-hidden="true">+</span><span class="nm">Open seat</span></li>';
+  return row.repeat(count);
+}
+
+/** The level for the AI players the host adds (radio buttons: one level is always on, A.12). */
+function aiLevelPicker() {
   const level = tableSettings().aiLevel;
   const levels = AI_LEVELS.map(
     option =>
       `<button type="button" role="radio" data-a="ailvl" data-l="${option}" aria-checked="${option === level}">${AI_LEVEL_NAMES[option]}</button>`
   ).join('');
-  return `<div class="addai"><button class="alt" data-a="bot">Add AI player</button><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${levels}</span><small>Easy plays at random, Normal like a casual player, Hard blocks and plans ahead.</small></div>`;
+  return `<div class="seg"><span>AI level</span><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${levels}</span></div>`;
+}
+
+/** The host's main actions: Deal and the WhatsApp invite side by side, then the match buttons. */
+function hostActions() {
+  const state = game();
+  const players = state.seats.length;
+  const suddenDeath = state.suddenDeathSeats && state.suddenDeathSeats.length;
+  const deal = `<button type="button" class="grow" data-a="deal" ${players < MIN_PLAYERS ? 'disabled' : ''}>${suddenDeath ? 'Deal sudden-death round' : 'Deal cards'}</button>`;
+  const invite = `<a class="b-share grow" href="${whatsappLink()}" target="_blank" rel="noopener">WhatsApp invite</a>`;
+  const need =
+    players < MIN_PLAYERS
+      ? `<p class="cue">Need ${MIN_PLAYERS} players to deal: invite family or add AI.</p>`
+      : '';
+  const match =
+    state.round > 0
+      ? `<div class="acts"><button type="button" class="alt" data-a="reset">New game (clear scores)</button>${endMatchButton()}</div>`
+      : '';
+  return `<div class="acts">${deal}${invite}</div>${need}${match}`;
+}
+
+/** The lobby. @param {number} me */
+function lobbyPanel(me) {
+  const state = game();
+  const players = state.seats.length;
+  const ready = players >= MIN_PLAYERS;
+  const count = ready ? players + ' players · ready' : players + ' of ' + MIN_PLAYERS + ' needed';
+  const progress = progressText();
+  const hostName = escapeHtml(state.hostName) || 'the host';
+  const seatButton = takeSeatButton();
+  const waiting = state.settingUp
+    ? (escapeHtml(state.hostName) || 'The host') + ' is setting up the table…'
+    : 'Waiting for ' + hostName + ' to deal.';
+  const note = session.isHost
+    ? 'You’re hosting. If you step away, another player takes over automatically. 3–8 players.'
+    : waiting + (me < 0 ? ' Type your name at the top first.' : '');
+  const actions = session.isHost
+    ? hostActions()
+    : `<div class="acts"><a class="b-share grow" href="${whatsappLink()}" target="_blank" rel="noopener">Invite on WhatsApp</a></div>`;
+  const settings = session.isHost ? lobbySettings() : `<p class="sum">⚙ ${escapeHtml(settingsSummary())}</p>`;
+  const footer =
+    '<div class="foot"><button type="button" class="b-quiet" data-a="copy">Copy link</button><button type="button" class="b-quiet" data-a="newtable">Start my own table</button>' +
+    `${me >= 0 ? '<button type="button" class="b-quiet" data-a="leave">Leave table</button>' : ''}</div>`;
+  return (
+    `<section class="panel lobbyp"><div class="card-h"><h2>Players</h2><span class="count${ready ? ' ok' : ''}">${count}</span></div>` +
+    `${hostLine(true)}${progress ? `<p class="prog">${progress}</p>` : ''}${seatButton ? `<div class="acts">${seatButton}</div>` : ''}` +
+    `<ol class="seats">${state.seats.map((seat, index) => seatRow(seat, index, me)).join('')}${openSeatRows()}</ol>` +
+    `${session.isHost && players < MAX_SEATS ? aiLevelPicker() : ''}${actions}<p class="cue">${note}</p>${settings}${footer}</section>`
+  );
 }
 
 /** The round's scores: totals with this round's change, cards left in hand, and the host's next steps. @param {number} me */
@@ -408,19 +467,27 @@ export function showLanding() {
     '<p class="note">Got a link from someone? Just open it — it brings you straight to their table.</p></div>';
 }
 
-/** The invite box: the table's link (never with ?v=) and a WhatsApp button. */
+/** The table's link, never with ?v= (it must keep working after updates). */
+const inviteLink = () => location.origin + location.pathname + '?t=' + session.tableCode;
+
+/** WhatsApp's share address, with the invite message and the table's link. */
+const whatsappLink = () =>
+  'https://wa.me/?text=' +
+  encodeURIComponent(
+    'Satti Lavani! 🃏 Tap to join our table, type your name and take a seat: ' + inviteLink()
+  );
+
+/** The invite box (shown during rounds; the lobby's Players card has its own invite). */
 export function showInvite() {
-  const link = location.origin + location.pathname + '?t=' + session.tableCode;
-  byId('invite').hidden = false;
-  byId('ilink').textContent = link;
-  /** @type {HTMLAnchorElement} */ (byId('wa')).href =
-    'https://wa.me/?text=' +
-    encodeURIComponent('Satti Lavani! 🃏 Tap to join our table, type your name and take a seat: ' + link);
+  byId('invite').hidden = inLobby();
+  byId('ilink').textContent = inviteLink();
+  /** @type {HTMLAnchorElement} */ (byId('wa')).href = whatsappLink();
 }
 
 /** The table is closed or doesn't exist: clear the board and offer a new table. @param {string} message */
 export function showClosed(message) {
   byId('me').classList.remove('mine');
+  document.body.classList.remove('lobby'); // the lobby hides the status line, which now carries the message
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.remove('mine');
   byId('chT').innerHTML = byId('chB').innerHTML = '';
   stopShow();

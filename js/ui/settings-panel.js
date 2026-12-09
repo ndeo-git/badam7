@@ -1,40 +1,42 @@
 // @ts-check
 /**
  * settings-panel.js — the ⚙ panel (my settings for everyone; table settings above them for the host), the
- * "Set up your table" screen (A.10), and the custom game length stepper.
+ * "Set up your table" screen (A.10, redrawn in A.18), the lobby's folding Settings section (A.18), and the game
+ * length steppers.
  *
- * Locked settings are greyed out with a reason: the game length during a match, the pace settings during a round.
- * Hints can change at any time. The buttons send codes (data-f: hints, hintOv, len, think, timer, ai); controls.js
- * turns them into the engine's setting names.
+ * The table settings are the same rows everywhere (A.18): the game length as three choices (Open-ended, Rounds and
+ * Points limit, each with − value +), switches for the hints, and − value + steppers for the pace settings. Locked
+ * settings are greyed out with a reason: the game length during a match, the pace settings during a round. Hints can
+ * change at any time. The buttons send codes (data-f: hints, hintOv, think, timer); controls.js turns them into the
+ * engine's setting names.
  *
- * Depends on: session.js, storage.js, model/settings.js, ui/view.js, ui/dom.js, ui/sound.js, ui/social.js.
+ * Depends on: session.js, storage.js, model/settings.js, ui/view.js, ui/dom.js, ui/sound.js, ui/feedback.js.
  * Never put here: Firebase code; changes go through controls.js to the host.
  */
 
-import { session } from '../session.js?v=A.17';
-import { storage } from '../storage.js?v=A.17';
+import { session } from '../session.js?v=A.18';
+import { storage } from '../storage.js?v=A.18';
 import {
   DEFAULT_SETTINGS,
   THINK_SECONDS,
   TIMER_SECONDS,
-  LENGTH_PRESETS,
   CUSTOM_LENGTH_RANGE,
   lengthText,
   estimateText,
-} from '../model/settings.js?v=A.17';
-import { byId, escapeHtml } from './dom.js?v=A.17';
-import { isSoundOn } from './sound.js?v=A.17';
-import { openFeedback } from './feedback.js?v=A.17';
-import { tableSettings, gameLength, settingsSummary } from './view.js?v=A.17';
+} from '../model/settings.js?v=A.18';
+import { byId, escapeHtml } from './dom.js?v=A.18';
+import { isSoundOn } from './sound.js?v=A.18';
+import { openFeedback } from './feedback.js?v=A.18';
+import { tableSettings, gameLength, settingsSummary } from './view.js?v=A.18';
 
 /** @typedef {'rounds'|'pts'} CustomLengthType */
 
 let panelOpen = false;
-/** The custom length type the host is editing ('' = none). @type {''|CustomLengthType} */
-let editingLength = '';
+/** Is the lobby's Settings section open (A.18)? Only on this phone. */
+let lobbySettingsOpen = false;
 /** A value typed or stepped but not yet sent. @type {{type: CustomLengthType, value: number}|null} */
 let lengthDraft = null;
-/** What a custom length starts at when first picked. */
+/** What a custom length shows before it was ever picked. */
 const CUSTOM_START = { rounds: 12, pts: 250 };
 /** Steps are sent after this pause, so holding + doesn't write on every step. */
 const SEND_DELAY_MS = 450;
@@ -50,34 +52,91 @@ function customValue(type) {
 }
 
 /**
- * One row of choices.
+ * One row of choices (the player's own "Hints for me": table, on or off).
  * @param {string} label
  * @param {string} action   data-a of the buttons
- * @param {string} field    data-f ('' for none)
  * @param {Array<string|number>} values
  * @param {string|number} current
  * @param {(value: *) => string} nameOf
- * @param {string} [lockReason]
- * @param {string} [note]
  */
-function choiceRow(label, action, field, values, current, nameOf, lockReason, note) {
+function choiceRow(label, action, values, current, nameOf) {
   const buttons = values
     .map(
       value =>
-        `<button type="button" data-a="${action}"${field ? ` data-f="${field}"` : ''} data-v="${value}" aria-pressed="${value === current}" ${lockReason ? 'disabled' : ''}>${nameOf(value)}</button>`
+        `<button type="button" data-a="${action}" data-v="${value}" aria-pressed="${value === current}">${nameOf(value)}</button>`
     )
     .join('');
+  return `<div class="srow" role="group" aria-label="${label}"><span>${label}</span>${buttons}</div>`;
+}
+
+/**
+ * A setting's label with its explanation and, when locked, the reason.
+ * @param {string} label
+ * @param {string} [note]
+ * @param {string} [lockReason]
+ */
+const labelHtml = (label, note, lockReason) =>
+  `<span class="lbl">${label}${note ? `<small>${note}</small>` : ''}${lockReason ? `<small class="lock">🔒 ${lockReason}</small>` : ''}</span>`;
+
+/**
+ * An on/off switch. Its data-v is the value a tap sends (the opposite of now).
+ * @param {string} label
+ * @param {string} action   data-a
+ * @param {string} field    data-f ('' for none)
+ * @param {boolean} on
+ * @param {string} [note]
+ */
+function switchRow(label, action, field, on, note) {
   return (
-    `<div class="srow${lockReason ? ' locked' : ''}" role="group" aria-label="${label}"><span>${label}` +
-    `${note ? `<small>${note}</small>` : ''}${lockReason ? `<small class="lock">🔒 ${lockReason}</small>` : ''}</span>${buttons}</div>`
+    `<div class="opt">${labelHtml(label, note)}<button type="button" class="sw" role="switch" aria-checked="${on}" aria-label="${label}" ` +
+    `data-a="${action}"${field ? ` data-f="${field}"` : ''} data-v="${on ? 0 : 1}"></button></div>`
   );
 }
 
-/** @param {number} index */
-function presetName(index) {
-  const preset = LENGTH_PRESETS[index];
-  if (preset.type === 'open') return 'Open-ended';
-  return preset.type === 'rounds' ? preset.value + ' rounds' : preset.value + ' pts';
+/**
+ * − value + through a list of allowed values; each button sends the neighbouring value.
+ * @param {string} label
+ * @param {string} field    data-f
+ * @param {number[]} values
+ * @param {number} current
+ * @param {(value: number) => string} nameOf
+ * @param {string} lockReason
+ * @param {string} [note]
+ */
+function stepRow(label, field, values, current, nameOf, lockReason, note) {
+  const index = values.indexOf(current);
+  const less = index > 0 ? values[index - 1] : undefined;
+  const more = index < values.length - 1 ? values[index + 1] : undefined;
+  /** @param {number|undefined} value @param {string} sign @param {string} words */
+  const button = (value, sign, words) =>
+    `<button type="button" data-a="set" data-f="${field}" data-v="${value}" aria-label="${words} ${label.toLowerCase()}" ${value === undefined || lockReason ? 'disabled' : ''}>${sign}</button>`;
+  return (
+    `<div class="opt${lockReason ? ' locked' : ''}" role="group" aria-label="${label}">${labelHtml(label, note, lockReason)}` +
+    `<span class="stp">${button(less, '−', 'Less')}<span class="val">${nameOf(current)}</span>${button(more, '+', 'More')}</span></div>`
+  );
+}
+
+/**
+ * One game-length choice: the radio part picks it; Rounds and Points limit have − value + (typing allowed).
+ * @param {'open'|CustomLengthType} type
+ * @param {boolean} chosen
+ * @param {string} lockReason
+ * @param {string} note
+ */
+function lengthOption(type, chosen, lockReason, note) {
+  const names = { open: 'Open-ended', rounds: 'Rounds', pts: 'Points limit' };
+  const disabled = lockReason ? 'disabled' : '';
+  const pick =
+    `<button type="button" class="pick" role="radio" aria-checked="${chosen}" data-a="lent" data-t="${type}" ${disabled}>` +
+    `<span class="radio" aria-hidden="true"></span>${labelHtml(names[type], note)}</button>`;
+  if (type === 'open') return `<div class="opt${chosen ? ' on' : ''}">${pick}</div>`;
+  const range = CUSTOM_LENGTH_RANGE[type];
+  const words = type === 'rounds' ? 'rounds' : 'points';
+  const stepper =
+    `<span class="stp"><button type="button" data-a="lens" data-t="${type}" data-d="-1" aria-label="Fewer ${words}" ${disabled}>−</button>` +
+    `<input class="lenv" data-t="${type}" type="number" inputmode="numeric" min="${range.min}" max="${range.max}" value="${customValue(type)}" aria-label="${type === 'rounds' ? 'Number of rounds' : 'Points limit'}" ${disabled}>` +
+    `<button type="button" data-a="lens" data-t="${type}" data-d="1" aria-label="More ${words}" ${disabled}>+</button></span>`;
+  return `<div class="opt${chosen ? ' on' : ''}">${pick}${stepper}</div>`;
 }
 
 /**
@@ -90,80 +149,42 @@ function tableRows(explained) {
   const length = gameLength();
   /** @param {string} text */
   const explain = text => (explained ? text : '');
-  const betweenRounds = state.phase === 'play' ? 'Change between rounds' : '';
+  const paceLocked = state.phase === 'play' ? 'Change between rounds' : '';
   const lengthLocked = state.round ? 'Locked until this match ends (now ' + lengthText(length) + ')' : '';
-  const preset = LENGTH_PRESETS.findIndex(
-    option => option.type === length.type && option.value === length.value
-  );
-  const custom = length.type !== 'open' && (preset < 0 || editingLength === length.type) ? length.type : '';
-  const presets = LENGTH_PRESETS.map(
-    (_, index) =>
-      `<button type="button" data-a="set" data-f="len" data-v="${index}" aria-pressed="${index === preset && !custom}" ${lengthLocked ? 'disabled' : ''}>${presetName(index)}</button>`
-  ).join('');
-  const customButtons = ['rounds', 'pts']
-    .map(
-      type =>
-        `<button type="button" data-a="lenc" data-t="${type}" aria-pressed="${custom === type}" ${lengthLocked ? 'disabled' : ''}>Custom ${type === 'rounds' ? 'rounds' : 'points'}</button>`
-    )
-    .join('');
-  let html =
-    `<div class="srow${lengthLocked ? ' locked' : ''}" role="group" aria-label="Game length"><span>Game length` +
-    explain(
-      '<small>A set number of rounds, or play until someone reaches a points limit. Lowest total wins.</small>'
-    ) +
-    `${lengthLocked ? `<small class="lock">🔒 ${lengthLocked}</small>` : ''}</span>${presets}${customButtons}</div>`;
-  if (custom && !lengthLocked) {
-    const range = CUSTOM_LENGTH_RANGE[custom];
-    html +=
-      `<div class="step"><button type="button" data-a="lens" data-d="-1" aria-label="Less">−</button>` +
-      `<input class="lenv" data-t="${custom}" type="number" inputmode="numeric" min="${range.min}" max="${range.max}" value="${customValue(custom)}" aria-label="${custom === 'rounds' ? 'Number of rounds' : 'Points limit'}">` +
-      `<button type="button" data-a="lens" data-d="1" aria-label="More">+</button><span>${custom === 'rounds' ? 'rounds (1–50)' : 'points (50–1000)'}</span></div>`;
-  }
-  if (length.type === 'pts')
-    html += `<p class="note est">${estimateText(customValue('pts'), state.seats.length)}</p>`;
+  const chosen = lengthDraft ? lengthDraft.type : length.type;
+  const estimate = `<span class="est">${estimateText(customValue('pts'), state.seats.length)}</span>`;
   return (
-    html +
-    choiceRow(
-      'Hints',
-      'set',
-      'hints',
-      [1, 0],
-      settings.hints ? 1 : 0,
-      value => (value ? 'On' : 'Off'),
-      '',
-      explain('Cards you can play glow on your turn.')
-    ) +
-    choiceRow(
+    `<p class="sec">Game length</p>${lengthLocked ? `<p class="lock">🔒 ${lengthLocked}</p>` : ''}` +
+    `<div class="lens${lengthLocked ? ' locked' : ''}" role="radiogroup" aria-label="Game length">` +
+    lengthOption('open', chosen === 'open', lengthLocked, explain('Play as long as you like')) +
+    lengthOption('rounds', chosen === 'rounds', lengthLocked, '') +
+    lengthOption('pts', chosen === 'pts', lengthLocked, estimate) +
+    '</div><p class="sec">Play</p>' +
+    switchRow('Hints', 'set', 'hints', settings.hints, explain('Cards you can play glow on your turn.')) +
+    switchRow(
       'Players can change hints',
       'set',
       'hintOv',
-      [0, 1],
-      settings.playersCanChangeHints ? 1 : 0,
-      value => (value ? 'Yes' : 'No'),
-      '',
-      explain('Each player can then turn their own hints on or off in ⚙.')
+      settings.playersCanChangeHints,
+      explain('Each player then picks in their own ⚙.')
     ) +
-    choiceRow(
+    stepRow(
       'AI think time',
-      'set',
       'think',
       THINK_SECONDS,
       settings.aiThinkSeconds,
       value => value + ' s',
-      betweenRounds,
-      'How long AI players wait before playing. Only matters with AI players.'
+      paceLocked,
+      explain('How long AI players wait before playing.')
     ) +
-    choiceRow(
+    stepRow(
       'Turn timer',
-      'set',
       'timer',
       TIMER_SECONDS,
       settings.turnTimerSeconds,
       value => (value ? value + ' s' : 'Off'),
-      betweenRounds,
-      explain(
-        'Time for each turn. When it runs out, the AI plays for that person. The countdown shows for the last 15 s.'
-      )
+      paceLocked,
+      explain('When it runs out, the AI plays for that person.')
     )
   );
 }
@@ -177,34 +198,15 @@ function myRows() {
     ? choiceRow(
         'Hints for me',
         'myh',
-        '',
         ['t', '1', '0'],
         myHints === '1' ? '1' : myHints === '0' ? '0' : 't',
         value =>
           value === 't' ? 'Table (' + (settings.hints ? 'on' : 'off') + ')' : value === '1' ? 'On' : 'Off'
       )
-    : `<div class="srow"><span>Hints for me<small>The host sets hints for everyone: ${settings.hints ? 'on' : 'off'}.</small></span></div>`;
-  const sound = choiceRow(
-    'Sound',
-    'mys',
-    '',
-    ['1', '0'],
-    isSoundOn() ? '1' : '0',
-    value => (value === '1' ? 'On' : 'Off'),
-    '',
-    'All game sounds on this phone (same as 🔊).'
-  );
+    : `<div class="opt">${labelHtml('Hints for me', 'The host sets hints for everyone: ' + (settings.hints ? 'on' : 'off') + '.')}</div>`;
+  const sound = switchRow('Sound', 'mys', '', isSoundOn(), 'All game sounds on this phone (same as 🔊).');
   const vibration = navigator.vibrate
-    ? choiceRow(
-        'Vibration',
-        'myv',
-        '',
-        ['1', '0'],
-        vibrationOn ? '1' : '0',
-        value => (value === '1' ? 'On' : 'Off'),
-        '',
-        'A buzz on your turn and when you pass.'
-      )
+    ? switchRow('Vibration', 'myv', '', vibrationOn, 'A buzz on your turn and when you pass.')
     : '';
   return hints + sound + vibration;
 }
@@ -250,12 +252,31 @@ export function setSettingsPanel(open) {
   drawSettingsPanel();
 }
 
-/** "Set up your table": shown once to the creator of a new table, before the lobby (A.10). */
+/** "Next: add players →", at the top and the bottom of the setup screen. */
+const NEXT_BUTTON = '<button type="button" class="next" data-a="setupok">Next: add players →</button>';
+
+/**
+ * "Set up your table": shown once to the creator of a new table, before the lobby (A.10). Two steps (A.18), so it's
+ * clear that adding players comes next.
+ */
 export const setupPanel = () =>
-  `<div class="panel"><h2>Set up your table</h2><p class="note">Choose how you want to play. You can change these later with ⚙ at the top (the game length until round 1 is dealt).</p>${tableRows(true)}<div class="btns"><button data-a="setupok">Next: invite players</button></div></div>`;
+  '<div class="panel setup"><h2>Set up your table</h2>' +
+  '<p class="steps"><span><b>1</b>Settings</span><span class="todo"><b>2</b>Add players</span></p>' +
+  `${NEXT_BUTTON}${tableRows(true)}${NEXT_BUTTON}<p class="cue">You can change these later with ⚙ at the top.</p></div>`;
+
+/** The lobby's Settings section for the host: a one-line summary that opens into the table settings (A.18). */
+export const lobbySettings = () =>
+  `<div class="sett"><button type="button" class="setx" data-a="setx" aria-expanded="${lobbySettingsOpen}">⚙ Settings ` +
+  `<small>${escapeHtml(settingsSummary())}</small><b>${lobbySettingsOpen ? 'Done ▴' : 'Change ▾'}</b></button>` +
+  `${lobbySettingsOpen ? `<div class="body">${tableRows(false)}</div>` : ''}</div>`;
+
+/** Opens or closes the lobby's Settings section; the caller redraws. */
+export function toggleLobbySettings() {
+  lobbySettingsOpen = !lobbySettingsOpen;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
-// Custom game length: − / + (hold to repeat) and typing; sent to the table after a short pause
+// Game length: pick Open-ended, Rounds or Points limit; − / + (hold to repeat) and typing, sent after a short pause
 // ---------------------------------------------------------------------------------------------------------------
 
 /** @type {(change: {field: string, value: *}) => void} */
@@ -266,31 +287,33 @@ export function onSettingChange(send) {
   sendSetting = send;
 }
 
+/** May the game length change now? Only the host, and only before round 1. */
+const lengthEditable = () => session.isHost && !!session.gameState && !session.gameState.round;
+
 /**
- * Picked "Custom rounds" or "Custom points": edit that type, switching the table to it (with a starting value) if
- * it isn't already. The caller redraws.
- * @param {CustomLengthType} type
+ * Picked a game-length choice: Open-ended, or Rounds / Points limit at the value its box shows.
+ * @param {'open'|CustomLengthType} type
  */
-export function pickCustomLength(type) {
-  editingLength = type;
+export function pickLength(type) {
+  if (!lengthEditable() || gameLength().type === type) return;
   lengthDraft = null;
-  if (gameLength().type !== type)
-    sendSetting({ field: 'length', value: { type, value: CUSTOM_START[type] } });
+  sendSetting({
+    field: 'length',
+    value: type === 'open' ? { type, value: 0 } : { type, value: customValue(type) },
+  });
 }
 
-/** A preset was picked: stop editing a custom value. */
-export function stopEditingLength() {
-  editingLength = '';
-  lengthDraft = null;
-}
-
-/** − / +. @param {number} direction */
-export function stepLength(direction) {
-  if (!session.isHost || !session.gameState || session.gameState.round) return;
-  const type = /** @type {*} */ (editingLength || gameLength().type);
-  const range = CUSTOM_LENGTH_RANGE[/** @type {CustomLengthType} */ (type)];
-  if (!range) return;
-  setLength(type, customValue(type) + direction * range.step);
+/**
+ * − / + on Rounds or Points limit: picks that choice too. Steps land on the step's multiples (25, 50, 75 … points),
+ * so a typed 273 goes to 300 or 250.
+ * @param {CustomLengthType} type
+ * @param {number} direction
+ */
+export function stepLength(type, direction) {
+  const range = CUSTOM_LENGTH_RANGE[type];
+  if (!lengthEditable() || !range) return;
+  const stepped = customValue(type) + direction * range.step;
+  setLength(type, Math.round(stepped / range.step) * range.step);
 }
 
 /** @type {number|undefined} */
@@ -304,24 +327,31 @@ let sendTimer;
  */
 export function setLength(type, value, sendNow) {
   const range = CUSTOM_LENGTH_RANGE[type];
+  if (!lengthEditable() || !range) return;
   const clamped = Math.max(range.min, Math.min(range.max, Math.round(+value) || range.min));
   lengthDraft = { type, value: clamped };
-  document.querySelectorAll('.lenv').forEach(input => {
+  document.querySelectorAll(`.lenv[data-t="${type}"]`).forEach(input => {
     if (input !== document.activeElement) /** @type {HTMLInputElement} */ (input).value = String(clamped);
+  });
+  // the chosen dot follows at once, before the table confirms
+  document.querySelectorAll('.lens [data-a=lent]').forEach(pick => {
+    const on = /** @type {HTMLElement} */ (pick).dataset.t === type;
+    pick.setAttribute('aria-checked', String(on));
+    /** @type {HTMLElement} */ (pick.parentElement).classList.toggle('on', on);
   });
   if (type === 'pts') {
     const players = session.gameState ? session.gameState.seats.length : 0;
     document.querySelectorAll('.est').forEach(note => (note.textContent = estimateText(clamped, players)));
   }
   clearTimeout(sendTimer);
-  sendTimer = setTimeout(
-    () => {
-      const draft = lengthDraft;
-      lengthDraft = null;
-      if (draft) sendSetting({ field: 'length', value: { type: draft.type, value: draft.value } });
-    },
-    sendNow ? 0 : SEND_DELAY_MS
-  );
+  const send = () => {
+    const draft = lengthDraft;
+    lengthDraft = null;
+    if (draft) sendSetting({ field: 'length', value: { type: draft.type, value: draft.value } });
+  };
+  // typed values go at once (no timer: the order of writes stays the same as a tap's)
+  if (sendNow) send();
+  else sendTimer = setTimeout(send, SEND_DELAY_MS);
 }
 
 export { CUSTOM_LENGTH_RANGE };

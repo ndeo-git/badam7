@@ -11,29 +11,29 @@
  * Never put here: game rules or Firebase calls.
  */
 
-import { session } from '../session.js?v=A.17';
-import { storage } from '../storage.js?v=A.17';
-import { VERSION } from '../version.js?v=A.17';
-import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.17';
-import { newTableCode } from '../sync/table.js?v=A.17';
-import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.17';
-import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.17';
-import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.17';
-import { live } from './board.js?v=A.17';
-import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.17';
-import { render } from './render.js?v=A.17';
+import { session } from '../session.js?v=A.18';
+import { storage } from '../storage.js?v=A.18';
+import { VERSION } from '../version.js?v=A.18';
+import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.18';
+import { newTableCode } from '../sync/table.js?v=A.18';
+import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.18';
+import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.18';
+import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.18';
+import { live } from './board.js?v=A.18';
+import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.18';
+import { render } from './render.js?v=A.18';
 import {
   setSettingsPanel,
   isPanelOpen,
   onSettingChange,
-  pickCustomLength,
-  stopEditingLength,
+  pickLength,
   stepLength,
+  toggleLobbySettings,
   setLength,
   CUSTOM_LENGTH_RANGE,
-} from './settings-panel.js?v=A.17';
-import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.17';
-import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.17';
+} from './settings-panel.js?v=A.18';
+import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.18';
+import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.18';
 import {
   game,
   mySeat,
@@ -44,13 +44,12 @@ import {
   gameLength,
   CARD_PATTERN,
   AI_LEVELS,
-} from './view.js?v=A.17';
+} from './view.js?v=A.18';
 
 /** The settings buttons' codes (data-f) and the engine's names for them. */
 const SETTING_FIELDS = {
   hints: 'hints',
   hintOv: 'playersCanChangeHints',
-  len: 'length',
   think: 'aiThinkSeconds',
   timer: 'turnTimerSeconds',
   ai: 'aiLevel',
@@ -224,29 +223,23 @@ export function handleAction(button, event) {
       if (button.dataset.v === '1') vibrate(60);
       render();
       break;
-    case 'lenc':
-      if (!session.isHost || !state || state.round) return;
-      pickCustomLength(/** @type {*} */ (button.dataset.t));
-      render();
+    case 'lent':
+      pickLength(/** @type {*} */ (button.dataset.t));
       break;
     case 'lens':
       // taps are handled on pointerdown (hold to repeat); a click without a pointer is the keyboard
       if (!(event && /** @type {MouseEvent} */ (event).detail))
-        stepLength(+(/** @type {string} */ (button.dataset.d)));
+        stepLength(/** @type {*} */ (button.dataset.t), +(/** @type {string} */ (button.dataset.d)));
+      break;
+    case 'setx':
+      toggleLobbySettings();
+      render();
       break;
     case 'setupok':
       storage.set('sl.setup.' + session.tableCode, '');
       hostControl('setupok');
-      setTimeout(() => {
-        try {
-          byId('invite').scrollIntoView({
-            block: 'center',
-            behavior: reducedMotion.matches ? 'auto' : 'smooth',
-          });
-        } catch (error) {
-          // older browsers: no scrolling options
-        }
-      }, 150);
+      // the Next button can be at the bottom of a long screen: the Players card starts near the top
+      window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
       break;
     case 'reload':
       // ?v= gets past GitHub Pages' 10-minute cache; the table link itself stays the same
@@ -263,7 +256,6 @@ export function handleAction(button, event) {
       location.replace(location.pathname + '?t=' + session.tableCode + '&v=' + Date.now().toString(36));
       break;
     case 'set':
-      if (button.dataset.f === 'len') stopEditingLength();
       hostControl('set', {
         field: SETTING_FIELDS[/** @type {'hints'} */ (button.dataset.f)],
         value: +(/** @type {string} */ (button.dataset.v)),
@@ -416,11 +408,12 @@ export function wireControls() {
     if (!button || button.disabled) return;
     event.preventDefault();
     const direction = +(/** @type {string} */ (button.dataset.d));
-    stepLength(direction);
+    const type = /** @type {*} */ (button.dataset.t);
+    stepLength(type, direction);
     clearTimeout(holdTimers.wait);
     clearInterval(holdTimers.repeat);
     holdTimers.wait = setTimeout(() => {
-      holdTimers.repeat = setInterval(() => stepLength(direction), HOLD_REPEAT_MS);
+      holdTimers.repeat = setInterval(() => stepLength(type, direction), HOLD_REPEAT_MS);
     }, HOLD_WAIT_MS);
   });
   ['pointerup', 'pointercancel'].forEach(type =>

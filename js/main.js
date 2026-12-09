@@ -8,10 +8,10 @@
  * Never put here: anything but wiring.
  */
 
-import { session } from './session.js?v=A.17';
-import { connectFirebase } from './sync/firebase.js?v=A.17';
-import { recordVisit } from './sync/stats.js?v=A.17';
-import { tableCodeFrom } from './sync/table.js?v=A.17';
+import { session } from './session.js?v=A.18';
+import { connectFirebase } from './sync/firebase.js?v=A.18';
+import { recordVisit } from './sync/stats.js?v=A.18';
+import { tableCodeFrom } from './sync/table.js?v=A.18';
 import {
   screen,
   useServerTimestamp,
@@ -19,10 +19,10 @@ import {
   startHostLoop,
   startVersionChecks,
   checkForNewVersion,
-} from './sync/connection.js?v=A.17';
-import { byId, toast } from './ui/dom.js?v=A.17';
-import { unlockAudioOnTap } from './ui/sound.js?v=A.17';
-import { tickUI } from './ui/board.js?v=A.17';
+} from './sync/connection.js?v=A.18';
+import { byId, toast } from './ui/dom.js?v=A.18';
+import { unlockAudioOnTap } from './ui/sound.js?v=A.18';
+import { tickUI } from './ui/board.js?v=A.18';
 import {
   render,
   renderHooks,
@@ -30,11 +30,11 @@ import {
   showInvite,
   showClosed,
   showNewerGame,
-} from './ui/render.js?v=A.17';
-import { wireControls } from './ui/controls.js?v=A.17';
-import { submitFeedback } from './ui/feedback.js?v=A.17';
-import { setFeedbackTimestamp } from './ui/controls.js?v=A.17';
-import { storage } from './storage.js?v=A.17';
+} from './ui/render.js?v=A.18';
+import { wireControls } from './ui/controls.js?v=A.18';
+import { submitFeedback } from './ui/feedback.js?v=A.18';
+import { setFeedbackTimestamp } from './ui/controls.js?v=A.18';
+import { storage } from './storage.js?v=A.18';
 
 /** How often chips, the countdown and the turn label refresh. */
 const UI_TICK_MS = 100;
