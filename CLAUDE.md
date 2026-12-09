@@ -3,7 +3,7 @@
 Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लावणी, a.k.a. Badam 7 / Sevens) with family and
 relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.17 (table hygiene). Committed, not yet pushed; the live site runs A.16.
+- **Current version:** A.17 (table hygiene), live since 2026-12-08.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -214,10 +214,10 @@ relatives over WhatsApp links. No accounts for players.
 
 Done phases and their detailed plans: CHANGELOG.md.
 
-- **A.15 — Module refactor and readability** (done, not yet pushed). With the game-module interface and
+- **A.15 — Module refactor and readability** (done, live). With the game-module interface and
   modulepreload.
 
-- **A.16 — Discoverable feedback** (done, not yet pushed)
+- **A.16 — Discoverable feedback** (done, live)
   - **Labelling:** the feedback entry is labelled everywhere: an icon plus the word "Feedback", never a bare star.
   - **Champion screen:** an "Enjoying the app?" card, subline "Rate the app, not your score 🙂".
     - One tap: 👎 👌 👍 ❤️ (Needs work / OK / Good / Love it), and an optional "What should we improve?" text.
@@ -227,7 +227,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Stored:** rating, text, source and version. Admin shows counts by source. Needs a rules change for the new
     fields.
 
-- **A.17 — Table hygiene** (done, not yet pushed; as built: see CHANGELOG.md and ARCHITECTURE.md)
+- **A.17 — Table hygiene** (done, live; as built: see CHANGELOG.md and ARCHITECTURE.md)
   - **Admin status by last activity:** "Abandoned mid-round", or "Idle" after 2 h, instead of "in progress".
   - **Seats remember the original person:** "Name (left)" if no round was played since they left, otherwise
     "Name → AI covered N rounds".

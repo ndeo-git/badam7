@@ -8,7 +8,7 @@ const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 22a0d7e:index.html', { cwd: ROOT }).toString(); // Phase A.16, the previous release (its modules are served from git too)
+const OLD = execSync('git show 0fd9a12:index.html', { cwd: ROOT }).toString(); // the previous release (A.17); after each release, point both commits here at it
 const ORIGIN = 'http://game.test', LENS_N = 9, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
@@ -28,7 +28,7 @@ async function open(fb, name, opt = {}) {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
     // the old page loads its own modules and styles, stamped with its version: serve those from git
-    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 22a0d7e:${f.slice(1)}`, { cwd: ROOT }) });
+    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 0fd9a12:${f.slice(1)}`, { cwd: ROOT }) });
     if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     const CT = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };
@@ -694,7 +694,15 @@ S.settings = async () => {
   ok(/Set up your table/.test(await txt(h, '#mid')), 'setup screen again for the new table');
   await until(async () => /New version available/.test(await txt(h, '#updb')), 10000, 'update banner');
   await click(h, '[data-a=setupok]');
-  const old = await join(fb, c2, 'Tai', '/old.html');
+  // Tai joins on the previous release's page. Right after a release that page is this version, so Tai's presence is
+  // made to report an older one before the seat appears (the host redraws its banner when the seats change)
+  const old = await open(fb, 'player:Tai'); await old.goto(ORIGIN + '/old.html?t=' + c2); await old.fill('#nick', 'Tai');
+  await until(async () => (await old.locator('[data-a=join]').count()) > 0, 15000, 'join button');
+  if (OLD_VER === VER) {
+    const online = fb.get(`t/${c2}/online`) || {}, seated = state(fb, c2).seats.map(x => x.k), tai = Object.keys(online).find(k => !seated.includes(k)); // its nick is set on joining
+    ok(!!tai, 'Tai is online before joining'); fb.put(`t/${c2}/online/${tai}/ver`, 'A.1');
+  }
+  await click(old, '[data-a=join]'); await until(() => state(fb, c2).seats.some(x => x.name === 'Tai'), 15000, 'Tai seated');
   await until(async () => /Tai is on an older page/.test(await txt(h, '#updb')), 10000, 'old page named');
   await h.screenshot({ path: path.join(OUT, 'settings-banner.png') });
   ok(await h.getAttribute('[data-a=ailvl][data-l=hard]', 'aria-checked') === 'true', 'last level picked is pre-selected on the new table');
@@ -845,15 +853,15 @@ S.admin = async () => {
   await a.ctxClose();
 };
 
-S.mixed = async () => { // both directions: an A.14 host with two new players, then a new host with two A.14 players
+S.mixed = async () => { // both directions: a previous-release host with two new players, then a new host with two previous-release players
   const fb = new FakeFB({});
   const react = async (from, code, e) => { await click(from, `#emo [data-e="${e}"]`); await until(() => (state(fb, code).rxs || []).some(r => r.e === e), 8000, 'reaction ' + e + ' reaches the host'); };
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player'), q = await join(fb, code, 'New player 2');
     await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(p, code, '😂');
     await playOut(fb, code, [h, p, q]);
-    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === 'A.16' && R[0].dealt.humans === 3, 'old host (A.16) + 2 new players: round played and recorded', R); }
-    // A.16 feedback works for a new player under an old host: the round-end link opens the panel, as source "round"
+    { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === OLD_VER && R[0].dealt.humans === 3, `old host (${OLD_VER}) + 2 new players: round played and recorded`, R); }
+    // feedback (A.16) works for a new player under an old host: the round-end link opens the panel, as source "round"
     await until(async () => (await p.locator('#mid .fblink [data-a=fb]').count()) === 1, 30000, 'round-end Feedback link under the old host');
     await click(p, '#mid .fblink [data-a=fb]'); await click(p, '#fbs [data-v="up"]'); await click(p, '#fbsend');
     await until(() => Object.values(fb.get('feedback') || {}).some(x => x.src === 'round'), 8000, 'feedback from the round-end link');
@@ -864,7 +872,7 @@ S.mixed = async () => { // both directions: an A.14 host with two new players, t
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(q, code, '🙏');
     await playOut(fb, code, [h, p, q]);
     const R = Object.values(fb.get('stats/rounds') || {});
-    ok(R.length === 2 && R.every(r => r.done) && R.some(r => r.dealt.v === VER && r.dealt.humans === 3), 'new host + 2 old players (A.14): round played and recorded', R);
+    ok(R.length === 2 && R.every(r => r.done) && R.some(r => r.dealt.v === VER && r.dealt.humans === 3), `new host + 2 old players (${OLD_VER}): round played and recorded`, R);
     await until(async () => (await h.locator('#mid .fblink [data-a=fb]').count()) === 1, 30000, 'the new host gets the round-end link');
     await click(p, '#fbb'); ok(await p.isVisible('#fbpanel'), 'an old player still has its own feedback panel');
     ok(![h, p, q].some(x => x.errors.length), 'new host + old players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
