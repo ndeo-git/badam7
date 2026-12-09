@@ -197,7 +197,7 @@ S.takeover = async () => {
   ok((await h.locator('#emo [data-e="😈"]').count()) === 1 && !(await h.locator('#emo [data-e="🔥"]').count()), 'emoji bar: 😈 instead of 🔥');
   // a quick trip to WhatsApp (40 s) in the lobby: nobody takes over, and the creator is host again at once
   await away(h); await sleep(40000); ok(!hostK(code) || hostK(code) === A, 'no takeover in the lobby within 40 s', fb.get(`t/${code}/host`));
-  await back(h); await until(() => hostK(code) === A, 10000, 'Asha host again'); await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0, 10000, 'Deal button back');
+  await back(h); await until(() => hostK(code) === A, 10000, 'Asha host again'); await until(async () => (await h.locator('#go [data-a=deal]').count()) > 0, 10000, 'Deal button back');
   ok(true, 'short trip: Asha keeps the table');
   // the bug: a long trip (over 90 s). Kaka stands in; when Asha is back she gets the table and the Deal button back
   await away(h); await until(() => hostK(code) === K, 120000, 'Kaka stands in after 90 s');
@@ -206,16 +206,16 @@ S.takeover = async () => {
   await back(h); await until(async () => /Host: Kaka, while you were away/.test(await txt(h, '#mid .hostl')), 10000, 'Asha told who is hosting');
   await h.screenshot({ path: path.join(OUT, 'takeover-away.png') });
   await until(() => hostK(code) === A, 30000, 'table handed back to Asha');
-  await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0 && /Asha/.test(await txt(h, '#mid .seats li.host')), 10000, 'Asha has the Deal button again');
-  await until(async () => /Asha/.test(await txt(k, '#mid .seats li.host')) && !(await k.locator('#mid [data-a=deal]').count()), 10000, 'Kaka is a player again');
+  await until(async () => (await h.locator('#go [data-a=deal]').count()) > 0 && /Asha/.test(await txt(h, '#mid .seats li.host')), 10000, 'Asha has the Deal button again');
+  await until(async () => /Asha/.test(await txt(k, '#mid .seats li.host')) && !(await k.locator('#go [data-a=deal]').count()), 10000, 'Kaka is a player again');
   ok(true, 'long trip: the table comes back to the creator');
   // mid-round: Kaka stands in straight away; Asha gets the table back only at the end of the round
-  await addAI(h); await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
+  await addAI(h); await click(h, '#go [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   await away(h); await until(() => hostK(code) === K, 30000, 'Kaka stands in mid-round'); await sleep(3000); await back(h);
   await until(async () => /at the end of this round/.test(await txt(h, '#mid')), 10000, 'Asha told she gets it back after the round');
   await sleep(16000); ok(hostK(code) === K || state(fb, code).phase !== 'play', 'no hand-back mid-round', [hostK(code), state(fb, code).phase]);
   await playOut(fb, code, [h, k]); await until(() => hostK(code) === A, 30000, 'handed back at the end of the round');
-  await until(async () => (await h.locator('#mid [data-a=deal]').count()) > 0, 30000, 'Asha can deal the next round');
+  await until(async () => (await h.locator('#go [data-a=deal]').count()) > 0, 30000, 'Asha can deal the next round');
   ok(true, 'mid-round: the table comes back after the round');
   ok(!h.errors.length && !k.errors.length, 'no page errors (takeover)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose();
 };
@@ -241,8 +241,8 @@ S.replay = async () => {
   await click(h, '#mid [data-a=rm][data-i="0"]'); await advance(h, 1000);
   for (const l of ['easy', 'hard', 'normal']) { await click(h, `[data-a=ailvl][data-l=${l}]`); await click(h, '#mid [data-a=bot]'); await advance(h, 1000); }
   for (let r = 1; r <= 4; r++) {
-    await advanceUntil(h, async () => (await h.locator('#mid [data-a=deal]').count()) > 0, 60000, 'deal button ' + r);
-    await click(h, '#mid [data-a=deal]');
+    await advanceUntil(h, async () => (await h.locator('#go [data-a=deal]').count()) > 0, 60000, 'deal button ' + r);
+    await click(h, '#go [data-a=deal]');
     await advanceUntil(h, async () => { const s = state(fb, code); return s && s.phase === 'over' && s.round === r; }, 1200000, 'round ' + r + ' over');
     if (state(fb, code).mo) break;
   }
@@ -348,7 +348,7 @@ S.newergame = async () => {
   const p = await open(fb, 'Creator', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }), firstWrite = fb.log.length;
   await p.goto(ORIGIN + '/?t=' + code);
   await until(async () => /This table uses a newer game\. Please reload to update\./.test(await txt(p, '#mid')), 10000, 'newer-game message');
-  ok((await p.locator('#mid [data-a=update]').count()) === 1 && !(await p.locator('#mid .seats, #mid [data-a=join], #mid [data-a=deal]').count()), 'only a Reload button, no table');
+  ok((await p.locator('#mid [data-a=update]').count()) === 1 && !(await p.locator('#mid .seats, #mid [data-a=join], #go [data-a=deal]').count()), 'only a Reload button, no table');
   await sleep(7000); // longer than a lease check (5 s) and presence
   const writes = fb.log.slice(firstWrite).filter(w => w.who === 'Creator');
   ok(!writes.length, 'nothing written by the page', writes);
@@ -493,6 +493,7 @@ S.seatmemory = async () => {
   ok(![h, r].some(p => p.errors.length), 'no page errors (seat memory)', [h, r].map(p => p.errors)); for (const p of [h, r]) await p.ctxClose();
 };
 const txt = (p, sel) => p.textContent(sel).catch(() => '');
+const inView = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }, sel); // on screen without scrolling (A.18)
 S.match = async () => {
   const fb = new FakeFB({});
   // 1. last of 3 rounds: an AI is champion
@@ -554,9 +555,10 @@ S.match = async () => {
     await tap(h); await until(() => (state(fb, code) || {}).sd, 10000, 'sudden death set');
     const s = state(fb, code);
     ok(!s.mo && s.sd.join() === 'sid001,sid003' && s.scores.join() === '20,40,20', 'tie on points, wins and last round: sudden death', s);
-    await until(async () => /Deal sudden-death round/.test(await txt(h, '#mid')), 20000, 'sudden-death deal button');
+    await until(async () => /Deal sudden-death round/.test(await txt(h, '#go')), 20000, 'sudden-death deal button');
+    await h.evaluate(() => scrollTo(0, 0)); ok(await inView(h, '#go [data-a=deal]'), 'round end: the Deal button is on screen without scrolling (A.18)');
     await until(async () => /Sudden death: Aaji \(AI\) vs Kaka/.test(await txt(k, '#mid')), 25000, 'players see who is in the sudden death (after their round show)'); ok(true, 'players see who is in the sudden death');
-    await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'sudden death dealt');
+    await click(h, '#go [data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'sudden death dealt');
     ok(/Sudden death/.test(await txt(k, '#pts')), 'progress shows sudden death', await txt(k, '#pts'));
     await playOut(fb, code, [h, k]); await sleep(300);
     const e = state(fb, code);
@@ -614,7 +616,7 @@ S.seats = async () => {
   await until(async () => /seated when the next round/.test(await txt(mi, '#hand')), 10000, 'Mira told');
   await playOut(fb, code, [h, k2, rv]);
   const after = state(fb, code), hi = Math.max(...after.scores);
-  await click(h, '#mid [data-a=deal]'); await until(() => state(fb, code).round === 2, 10000, 'round 2');
+  await click(h, '#go [data-a=deal]'); await until(() => state(fb, code).round === 2, 10000, 'round 2');
   const s2 = state(fb, code), mIx = s2.seats.findIndex(x => x.name === 'Mira');
   ok(mIx === 3 && s2.scores[mIx] === hi && s2.hands[mIx].length === 13, 'Mira seated at the next deal with the highest total', { scores: s2.scores, hi });
   // Tai asks; the host ends the match: standings marked ended early, then everyone at 0
@@ -646,18 +648,18 @@ S.settings = async () => {
   ok(/Asha is setting up the table/.test(await txt(k, '#mid')), 'players see the host is setting up', await txt(k, '#mid'));
   // points limit: + steps by 25 (A.18), the estimate follows, typing is clamped
   await click(h, '#mid [data-a=lent][data-t=pts]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, 'custom points');
-  ok(state(fb, code).set.len.v === 250 && /≈ 25 rounds with 4 players/.test(await txt(h, '#mid .est')), 'custom points starts at 250 with an estimate', await txt(h, '#mid .est'));
+  ok(state(fb, code).set.len.v === 50 && /≈ 4 rounds with 4 players/.test(await txt(h, '#mid .est')), 'points limit starts at 50 (≈ 4 rounds) with an estimate', await txt(h, '#mid .est'));
   for (let n = 0; n < 3; n++) await click(h, '#mid [data-a=lens][data-t=pts][data-d="1"]');
-  await until(() => state(fb, code).set.len.v === 325, 5000, '325 after three taps');
+  await until(() => state(fb, code).set.len.v === 125, 5000, '125 after three taps');
   await h.fill('#mid .lenv[data-t=pts]', '273'); await h.press('#mid .lenv[data-t=pts]', 'Enter'); await until(() => state(fb, code).set.len.v === 273, 5000, 'typed 273');
   await click(h, '#mid [data-a=lens][data-t=pts][data-d="-1"]'); await until(() => state(fb, code).set.len.v === 250, 5000, '− from 273 lands on 250');
   await h.fill('#mid .lenv[data-t=pts]', '5000'); await h.press('#mid .lenv[data-t=pts]', 'Enter');
   await until(() => state(fb, code).set.len.v === 1000, 5000, 'clamped to 1000');
   ok(/≈ 110 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
   // rounds: hold + to repeat; typing 0 gives 1
-  await click(h, '#mid [data-a=lent][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds');
+  await click(h, '#mid [data-a=lent][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds'); ok(state(fb, code).set.len.v === 4, 'rounds start at 4', state(fb, code).set.len);
   const bx = await h.locator('#mid [data-a=lens][data-t=rounds][data-d="1"]').boundingBox(); await h.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await h.mouse.down(); await sleep(1300); await h.mouse.up();
-  await until(() => state(fb, code).set.len.v >= 20, 5000, 'hold + repeats'); 
+  await until(() => state(fb, code).set.len.v >= 10, 5000, 'hold + repeats'); 
   await h.fill('#mid .lenv[data-t=rounds]', '0'); await h.press('#mid .lenv[data-t=rounds]', 'Enter'); await until(() => state(fb, code).set.len.v === 1, 5000, 'clamped to 1');
   // the stepper of a choice not picked picks it
   await click(h, '#mid [data-a=lens][data-t=pts][data-d="1"]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, '+ on Points limit picks it');
@@ -670,7 +672,8 @@ S.settings = async () => {
   ok(!(await h.locator('#mid [data-f=ai]').count()) && /think time/.test(await txt(h, '#mid')), 'setup screen: no AI level, think time stays');
   ok(/≈ 14 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
   await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
-  ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#mid .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the lobby card has the WhatsApp invite; the invite box waits for the round');
+  ok(await inView(h, '#go [data-a=deal]') && await inView(h, '#go .b-share'), 'lobby: Deal and the invite on screen without scrolling (A.18)');
+  ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the bar has Deal and the WhatsApp invite; the invite box waits for the round');
   ok(!state(fb, code).setup, 'setup done');
   await addAI(h, 'hard'); await addAI(h, 'easy'); await addAI(h, 'hard'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
   await until(async () => /Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(k, '#mid .sum')), 5000, 'summary line for players');

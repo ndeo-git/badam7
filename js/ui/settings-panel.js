@@ -36,8 +36,8 @@ let panelOpen = false;
 let lobbySettingsOpen = false;
 /** A value typed or stepped but not yet sent. @type {{type: CustomLengthType, value: number}|null} */
 let lengthDraft = null;
-/** What a custom length shows before it was ever picked. */
-const CUSTOM_START = { rounds: 12, pts: 250 };
+/** What Rounds and Points limit show before they were ever picked: a short match (≈ 4 rounds either way). */
+const CUSTOM_START = { rounds: 4, pts: 50 };
 /** Steps are sent after this pause, so holding + doesn't write on every step. */
 const SEND_DELAY_MS = 450;
 

@@ -2399,3 +2399,35 @@ button.sw {
 #setpanel .x {
   min-height: var(--tap);
 }
+
+/* ---- The bar above the emoji line (A.18): whatever moves the game forward ---- */
+#go {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(45px + env(safe-area-inset-bottom));
+  z-index: 37; /* under the round show (38) and the header and emoji line (40) */
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-2) max(4vw, 12px);
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 14px -10px #0005;
+}
+#go[hidden] {
+  display: none;
+}
+#go > * {
+  flex: 1 1 0;
+}
+#go .note {
+  margin: 0;
+  align-self: center;
+  text-align: center;
+}
+body.go {
+  padding-bottom: calc(46px + 61px + env(safe-area-inset-bottom));
+}
+body.go #updb {
+  bottom: calc(54px + 61px + env(safe-area-inset-bottom));
+}

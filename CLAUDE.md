@@ -253,15 +253,22 @@ Done phases and their detailed plans: CHANGELOG.md.
       badges. The host gets a 44 px ✕ to remove.
     - **Empty seats** up to 3, then one more while under 8: "+ Add AI" and "Invite" for the host, "Open seat" for
       others. The AI level is a segmented control under them.
-  - **Actions:** Deal (primary) and WhatsApp invite (green) side by side. Deal is greyed until 3 players, with "Need
-    3 players to deal". For guests, "Take a seat" comes first in the card. Copy link, Start my own table and Leave
-    table become quiet links in a footer. The separate Invite box is hidden in the lobby (it stays during rounds).
+  - **Forward bar:** whatever moves the game forward sits in a bar fixed above the emoji line, so it never needs
+    scrolling.
+    - **Host:** Deal + WhatsApp invite in the lobby (Deal greyed until 3, with "Need 3 players to deal" in the card),
+      Deal next round (or the sudden-death round) between rounds, and Play again after a match.
+    - **Without a seat:** Take a seat (or why they wait).
+    - **Nothing** during a round, on the setup screen (its Next is at the top), while a show runs, or for seated
+      players waiting on the host.
+    - The update banner moves up above it.
+  - **Footer:** Copy link, Start my own table and Leave table become quiet links. The separate Invite box is hidden
+    in the lobby (it stays during rounds).
   - **Settings:** "⚙ Settings · Open-ended · Hints on · 30 s timer · Change ▾" expands in place, with the same rows
     as ⚙ (the ⚙ panel uses the same rows).
   - **Setup screen** (stays a separate first step):
     - **Steps:** "① Settings – ② Add players", with "Next: add players →" at the top and the bottom.
-    - **Game length:** three choices: Open-ended, Rounds with − 12 + (typing allowed), and Points limit with − 250 +
-      and the rounds estimate. Tapping a stepper picks its row.
+    - **Game length:** three choices: Open-ended (still the default), Rounds with − 4 + (typing allowed), and Points
+      limit with − 50 + and the rounds estimate (≈ 4 rounds). Tapping a stepper picks its row.
     - **Hints** and **Players can change hints:** switches.
     - **AI think time** and **Turn timer:** − value + steppers through the existing choices (Off at the timer's
       low end).

@@ -114,6 +114,7 @@ export function render() {
     (state.phase === 'play' || isFinale()) && byId('hand').offsetHeight < 90 ? '56px' : '0px'
   );
   drawMiddle(me);
+  drawGoBar(me);
   byId('invite').hidden = !session.tableCode || inLobby(); // the lobby's Players card has the invite (A.18)
   drawChatLog();
   checkReactions();
@@ -281,13 +282,10 @@ function aiLevelPicker() {
   return `<div class="seg"><span>AI level</span><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${levels}</span></div>`;
 }
 
-/** The host's main actions: Deal and the WhatsApp invite side by side, then the match buttons. */
+/** The host's notes and match buttons in the card (Deal and the invite are in the bar below, A.18). */
 function hostActions() {
   const state = game();
   const players = state.seats.length;
-  const suddenDeath = state.suddenDeathSeats && state.suddenDeathSeats.length;
-  const deal = `<button type="button" class="grow" data-a="deal" ${players < MIN_PLAYERS ? 'disabled' : ''}>${suddenDeath ? 'Deal sudden-death round' : 'Deal cards'}</button>`;
-  const invite = `<a class="b-share grow" href="${whatsappLink()}" target="_blank" rel="noopener">WhatsApp invite</a>`;
   const need =
     players < MIN_PLAYERS
       ? `<p class="cue">Need ${MIN_PLAYERS} players to deal: invite family or add AI.</p>`
@@ -296,7 +294,7 @@ function hostActions() {
     state.round > 0
       ? `<div class="acts"><button type="button" class="alt" data-a="reset">New game (clear scores)</button>${endMatchButton()}</div>`
       : '';
-  return `<div class="acts">${deal}${invite}</div>${need}${match}`;
+  return `${need}${match}`;
 }
 
 /** The lobby. @param {number} me */
@@ -307,7 +305,6 @@ function lobbyPanel(me) {
   const count = ready ? players + ' players · ready' : players + ' of ' + MIN_PLAYERS + ' needed';
   const progress = progressText();
   const hostName = escapeHtml(state.hostName) || 'the host';
-  const seatButton = takeSeatButton();
   const waiting = state.settingUp
     ? (escapeHtml(state.hostName) || 'The host') + ' is setting up the table…'
     : 'Waiting for ' + hostName + ' to deal.';
@@ -323,7 +320,7 @@ function lobbyPanel(me) {
     `${me >= 0 ? '<button type="button" class="b-quiet" data-a="leave">Leave table</button>' : ''}</div>`;
   return (
     `<section class="panel lobbyp"><div class="card-h"><h2>Players</h2><span class="count${ready ? ' ok' : ''}">${count}</span></div>` +
-    `${hostLine(true)}${progress ? `<p class="prog">${progress}</p>` : ''}${seatButton ? `<div class="acts">${seatButton}</div>` : ''}` +
+    `${hostLine(true)}${progress ? `<p class="prog">${progress}</p>` : ''}` +
     `<ol class="seats">${state.seats.map((seat, index) => seatRow(seat, index, me)).join('')}${openSeatRows()}</ol>` +
     `${session.isHost && players < MAX_SEATS ? aiLevelPicker() : ''}${actions}<p class="cue">${note}</p>${settings}${footer}</section>`
   );
@@ -363,13 +360,13 @@ function roundScoresPanel(me) {
     })
     .join('');
   const hostButtons = session.isHost
-    ? `<div class="btns"><button data-a="deal">${suddenDeathNext ? 'Deal sudden-death round' : 'Deal next round'}</button><button class="alt" data-a="lobby">Change players</button><button class="alt" data-a="reset">New game</button>${endMatchButton()}</div>`
+    ? `<div class="btns"><button class="alt" data-a="lobby">Change players</button><button class="alt" data-a="reset">New game</button>${endMatchButton()}</div>`
     : '<p class="note">Waiting for the host to deal the next round.</p>';
   return (
     `<div class="panel"><h2>${title}</h2>${hostLine()}${summaryLine()}${progress ? `<p class="prog">${progress}</p>` : ''}${tieNote}` +
     `<table><thead><tr><th>Player</th><th class="n">Left</th><th class="n">${isSuddenDeathRound ? 'This round' : 'Total'}</th>${isSuddenDeathRound ? '<th class="n">Total</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>` +
     `${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}\n  <h2 class="lefth">Cards left in hand</h2><div class="left">${leftovers}</div>\n  ` +
-    `${hostButtons}<div class="btns">${me < 0 ? takeSeatButton() : ''}${tableButtons(me)}</div>${roundEndFeedback()}</div>`
+    `${hostButtons}<div class="btns">${tableButtons(me)}</div>${roundEndFeedback()}</div>`
   );
 }
 
@@ -405,13 +402,13 @@ function finalStandingsPanel(me) {
     )
     .join('');
   const hostButtons = session.isHost
-    ? '<div class="btns"><button data-a="again">Play again</button><button class="alt" data-a="tolobby">Back to lobby</button></div><p class="note">Both start a new game with everyone at 0. Play again keeps the players and settings and deals at once if everyone is here.</p>'
+    ? '<div class="btns"><button class="alt" data-a="tolobby">Back to lobby</button></div><p class="note">Both start a new game with everyone at 0. Play again keeps the players and settings and deals at once if everyone is here.</p>'
     : '<p class="note">Waiting for the host to start the next game.</p>';
   return (
     `<div class="panel"><h2>${title}</h2><p class="note">${subtitle}</p>${won ? podiumHtml(rows) : ''}${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}${matchEndFeedback()}\n ` +
     `<table><thead><tr><th>#</th><th>Player</th><th class="n">Total</th><th class="n">Won</th><th class="n">Avg</th><th class="n">Worst</th></tr></thead><tbody>${table}</tbody></table>\n ` +
     `<p class="note">Won = rounds won · Avg = average points per round · Worst = most points in one round</p>\n ${hostButtons}\n ` +
-    `<div class="btns">${me < 0 ? takeSeatButton() : ''}${tableButtons(me)}</div></div>`
+    `<div class="btns">${tableButtons(me)}</div></div>`
   );
 }
 
@@ -427,6 +424,51 @@ function duringRoundButtons(me) {
     ? endMatchButton() + '<button class="x" data-a="lobby">Stop round</button>'
     : '';
   return `${standIn ? hostLine() : ''}<div class="btns">${hostButtons}${me >= 0 ? '<button class="x" data-a="leave">Leave table</button>' : ''}</div>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The bar above the emoji line (A.18): whatever moves the game forward, never scrolled off
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Is the host looking at the one-time "Set up your table" screen? (Its Next button is at the top.) */
+const onSetupScreen = () => {
+  const state = game();
+  return state.phase === 'lobby' && session.isHost && !!state.settingUp && !state.round && iAmCreator();
+};
+
+/**
+ * What the bar holds. The host: Deal and the WhatsApp invite in the lobby, Deal next round between rounds, Play again
+ * after a match. Someone without a seat: Take a seat (or why they wait). Nothing during a round, on the setup screen,
+ * while a show runs, or for seated players waiting on the host (their panel says so).
+ * @param {number} me
+ * @returns {string} HTML.
+ */
+function goBarHtml(me) {
+  const state = game();
+  if (showRunning() || onSetupScreen() || state.phase === 'play') return '';
+  if (!session.isHost) return me < 0 ? takeSeatButton() : '';
+  const suddenDeath = state.suddenDeathSeats && state.suddenDeathSeats.length;
+  if (isGameOverShown(state)) return '<button type="button" data-a="again">Play again</button>';
+  if (state.phase === 'over')
+    return `<button type="button" data-a="deal">${suddenDeath ? 'Deal sudden-death round' : 'Deal next round'}</button>`;
+  const players = state.seats.length;
+  return (
+    `<button type="button" data-a="deal" ${players < MIN_PLAYERS ? 'disabled' : ''}>${suddenDeath ? 'Deal sudden-death round' : 'Deal cards'}</button>` +
+    `<a class="b-share" href="${whatsappLink()}" target="_blank" rel="noopener">WhatsApp invite</a>`
+  );
+}
+
+let goBarShown = '';
+
+/** Draws the bar (only when it changed) and leaves room for it at the bottom of the page. @param {number} me */
+function drawGoBar(me) {
+  const html = goBarHtml(me);
+  if (html === goBarShown) return;
+  goBarShown = html;
+  const bar = byId('go');
+  bar.innerHTML = html;
+  bar.hidden = !html;
+  document.body.classList.toggle('go', !!html);
 }
 
 /** Picks and draws the middle panel; never rebuilds it while someone is typing in it. @param {number} me */
@@ -488,6 +530,9 @@ export function showInvite() {
 export function showClosed(message) {
   byId('me').classList.remove('mine');
   document.body.classList.remove('lobby'); // the lobby hides the status line, which now carries the message
+  goBarShown = '';
+  byId('go').hidden = true;
+  document.body.classList.remove('go');
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.remove('mine');
   byId('chT').innerHTML = byId('chB').innerHTML = '';
   stopShow();
