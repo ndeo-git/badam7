@@ -297,6 +297,21 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.20's measurements for before and
     after.
 
+- **A.22 — Voice chat** (after A.21)
+  - **Opt-in voice per table**, off by default. Each player turns it on for themselves.
+  - **How:** a WebRTC mesh between the players (3–6), with Firebase for signalling (offers, answers, ICE candidates
+    under the table) and a TURN relay as the fallback when phones can't connect directly.
+  - **Controls:**
+    - a mute button for each player;
+    - the host can mute others;
+    - a "talking" glow on the speaker's seat chip.
+  - **Watchers** listen only.
+  - **iOS:** audio may only start after a tap, and it stops when the phone locks or switches apps. Show that state and
+    offer a tap to rejoin.
+  - **Bandwidth:** voice travels between phones (or through the TURN relay), not through Firebase, so it doesn't
+    count towards the bandwidth target. Only the signalling messages do, and they're tiny.
+  - **Trial on one table first,** before offering it to everyone.
+
 - **Phase B — Cards and players** (game-agnostic visuals)
   - **Player icon:** the last card played, cards left, and a proportional mini fan.
   - **Own hand:** a traditional fan, grouped by suit. The first tap lifts a card; a second tap on it plays it.
