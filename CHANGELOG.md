@@ -3,7 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
-- 2026-12-08: Roadmap: A.22 Voice chat added after A.21 (docs only) (COMMIT).
+- 2026-12-08: Roadmap: A.22 Voice chat added after A.21 (docs only) (6d59770).
 - 2026-12-08: Roadmap: A.18 strategy by situation (block higher cards in a neutral game, shed high cards when likely to lose, always shed Q and K early) and ideas to try (docs only) (38c2d92).
 - 2026-12-08: Roadmap: A.18 reworded around the goal (others left with the most points, the bot with the fewest); endgame when sure of going out plays the card that opens least first and holds the high-card block last (3 then 10 example); Normal is "nasty" on ~65% of moves (docs only) (76d7fa3).
 - 2026-12-08: Roadmap: A.18 (Hard AI) adds shedding high cards first, deliberate blocking, endgame order (highest first), strength by level (Easy unchanged, Normal ~65%, Hard always), and before/after measurement with `tests/ai-sim.js` (docs only) (b275a42).
