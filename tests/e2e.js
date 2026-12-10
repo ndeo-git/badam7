@@ -8,7 +8,7 @@ const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 0fd9a12:index.html', { cwd: ROOT }).toString(); // the previous release (A.17); after each release, point both commits here at it
+const OLD = execSync('git show 61ccd2c:index.html', { cwd: ROOT }).toString(); // the previous release (A.18); after each release, point both commits here at it
 const ORIGIN = 'http://game.test', LENS_N = 3, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
@@ -28,7 +28,7 @@ async function open(fb, name, opt = {}) {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
     // the old page loads its own modules and styles, stamped with its version: serve those from git
-    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 0fd9a12:${f.slice(1)}`, { cwd: ROOT }) });
+    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 61ccd2c:${f.slice(1)}`, { cwd: ROOT }) });
     if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     const CT = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };

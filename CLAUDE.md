@@ -3,9 +3,7 @@
 Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लावणी, a.k.a. Badam 7 / Sevens) with family and
 relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.17 (table hygiene), live since 2026-12-08.
-  - **Next:** A.18 (lobby and host UI polish), done and approved on 2026-12-10, on branch `a18-lobby`; not yet
-    pushed.
+- **Current version:** A.18 (lobby and host UI polish), live since 2026-12-10.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -243,8 +241,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     - It runs when admin opens, and opportunistically when a table is created.
     - It keeps the stats and the per-table event log, so the Day view still works.
 
-- **A.18 — Lobby and host UI polish** (done and approved 2026-12-10, on branch `a18-lobby`, not yet pushed; as built:
-  see CHANGELOG.md. UI only: game logic, stored keys and writes unchanged)
+- **A.18 — Lobby and host UI polish** (done, live; as built: see CHANGELOG.md. UI only: game logic, stored keys and
+  writes unchanged)
   - **Audit (A.17, host lobby with 3 seated):** on an iPhone SE nothing you can act on shows on the first screen.
     Add AI sits at 884 px, Deal at 1026 px and WhatsApp at 1371 px, and the screen ends at 622 px. A guest's "Take a
     seat" sits at 691 px. On a large phone, Deal is at 1041 px and the screen ends at 887 px.
