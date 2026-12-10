@@ -26,6 +26,11 @@ export const session = {
   isHost: false,
   /** A state has arrived (or this phone hosts): effects and sounds may play from now on, not for old news. */
   hasState: false,
+  /**
+   * This phone opened the table as its creator and its first lease check hasn't answered yet (A.18). Until it does,
+   * the screen shows no panel: it can't yet tell the host's setup screen or lobby from a guest's lobby.
+   */
+  awaitingLease: false,
   /** @type {Set<string>} Player ids online at the table. */
   online: new Set(),
   /** @type {Object<string, {nick?: string, v?: number, ver?: string, at?: number}>} Presence per player id. */

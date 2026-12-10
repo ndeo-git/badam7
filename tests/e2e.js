@@ -1,7 +1,7 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory, firstscreen. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
@@ -310,6 +310,50 @@ S.shots = async () => {
   await click(ad, '#dayv [data-c=day1]'); await advance(ad, 500); await ad.evaluate(() => document.getElementById('dayv').scrollIntoView()); await shot(ad, '09-admin-day');
   await ad.evaluate(() => document.getElementById('tables').scrollIntoView()); await advance(ad, 300); await shot(ad, '13-admin-tables'); // A.17
   ok(!ad.errors.length, 'shots: no admin errors', ad.errors); await ad.ctxClose();
+};
+// A.18: the first screen after "Start a new table" is the setup screen, with no lobby in between; the same after a
+// reload during setup and after "Reopen my last table"; a player joining meanwhile never sees the setup screen.
+// Every change of the middle panel and the bar is recorded from the page's first frame.
+const RECORD_SCREENS = () => {
+  const screens = (window.__screens = []);
+  const label = () => {
+    const mid = document.getElementById('mid'), go = document.getElementById('go');
+    const h2 = mid && mid.querySelector('h2');
+    const panel = !mid || !mid.innerHTML.trim() ? '' : h2 ? h2.textContent.trim() : 'other';
+    const bar = !go || go.hidden ? '' : go.textContent.trim();
+    return panel + ' | ' + bar;
+  };
+  const note = () => { const now = label(); if (now !== screens[screens.length - 1]) screens.push(now); };
+  new MutationObserver(note).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+};
+const screensOf = p => p.evaluate(() => window.__screens.filter(x => x !== ' | '));
+S.firstscreen = async () => {
+  const fb = new FakeFB({});
+  const h = await open(fb, 'host:Mira', { ls: { 'sl.nick': 'Mira' } }); await h.addInitScript(RECORD_SCREENS);
+  await h.goto(ORIGIN + '/'); await click(h, '[data-a=host]'); await h.waitForURL(/\?t=/); const code = new URL(h.url()).searchParams.get('t');
+  await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 15000, 'setup screen');
+  let seen = await screensOf(h);
+  ok(/^Set up your table \| $/.test(seen[0]), 'new table: the first screen is ① Settings, with no lobby or bar before it', seen);
+  // a player opens the link while the host sets up: the lobby, never the setup screen
+  const k = await open(fb, 'player:Kaka', { ls: { 'sl.nick': 'Kaka' } }); await k.addInitScript(RECORD_SCREENS);
+  await k.goto(ORIGIN + '/?t=' + code); await until(async () => (await k.locator('#mid .lobbyp').count()) > 0, 15000, 'Kaka sees the lobby');
+  await sleep(1500); seen = await screensOf(k);
+  ok(!seen.some(x => /Set up your table/.test(x)) && /^Players \| Take a seat$/.test(seen[0]), 'a joining player never sees the setup screen', seen);
+  // the host reloads during setup
+  await h.reload(); await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 15000, 'setup after reload');
+  seen = await screensOf(h);
+  ok(/^Set up your table \| $/.test(seen[0]), 'reload during setup: the first screen is ① Settings', seen);
+  // the host goes back to the first page and reopens the table
+  await h.goto(ORIGIN + '/'); await until(async () => (await h.locator('[data-a=reopen]').count()) > 0, 10000, 'reopen button');
+  await click(h, '[data-a=reopen]'); await h.waitForURL(/\?t=/); await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 15000, 'setup after reopening');
+  seen = await screensOf(h);
+  ok(/^Set up your table \| $/.test(seen[0]), 'reopen my last table during setup: the first screen is ① Settings', seen);
+  // after setup the creator's reload opens straight on the lobby with the host's bar
+  await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
+  await h.reload(); await until(async () => (await h.locator('#go [data-a=deal]').count()) > 0, 15000, 'host lobby after reload');
+  seen = await screensOf(h);
+  ok(/^Players \| Deal cards/.test(seen[0]), 'host reload in the lobby: the first screen is the host’s lobby, not a guest’s', seen);
+  ok(!h.errors.length && !k.errors.length, 'firstscreen: no page errors', [h.errors, k.errors]); await h.ctxClose(); await k.ctxClose();
 };
 // Every bit of player-typed text (names, chat) must reach the screen as text, never as HTML.
 S.xss = async () => {

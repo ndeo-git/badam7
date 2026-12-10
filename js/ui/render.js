@@ -74,6 +74,12 @@ import {
   parseCard,
 } from './view.js?v=A.18';
 
+/**
+ * Is there a table to show yet? Not before the first real state, and not while this phone, the table's creator,
+ * waits for its first lease check (A.18): drawing then would flash a guest's lobby before the host's setup screen.
+ */
+const tableReady = () => session.hasState && !session.awaitingLease;
+
 /** Hooks the page sets up (main.js): the host's update check when a round ends. */
 export const renderHooks = { onRoundEnd: () => {} };
 
@@ -445,7 +451,7 @@ const onSetupScreen = () => {
  */
 function goBarHtml(me) {
   const state = game();
-  if (showRunning() || onSetupScreen() || state.phase === 'play') return '';
+  if (!tableReady() || showRunning() || onSetupScreen() || state.phase === 'play') return '';
   if (!session.isHost) return me < 0 ? takeSeatButton() : '';
   const suddenDeath = state.suddenDeathSeats && state.suddenDeathSeats.length;
   if (isGameOverShown(state)) return '<button type="button" data-a="again">Play again</button>';
@@ -475,7 +481,8 @@ function drawGoBar(me) {
 function drawMiddle(me) {
   const state = game();
   let html = '';
-  if (isGameOverShown(state)) html = showRunning() ? '' : finalStandingsPanel(me);
+  if (!tableReady()) html = '';
+  else if (isGameOverShown(state)) html = showRunning() ? '' : finalStandingsPanel(me);
   else if (state.phase === 'lobby' && session.isHost && state.settingUp && !state.round && iAmCreator())
     html = setupPanel();
   else if (state.phase === 'lobby') html = lobbyPanel(me);

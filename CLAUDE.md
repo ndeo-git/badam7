@@ -112,6 +112,8 @@ relatives over WhatsApp links. No accounts for players.
     - `fbplaces`: where the feedback card and link appear and how often (A.16);
     - `cleanup2`: cleanup with two admin tabs, tables it must never touch, archived tables in the Day view, a phone at a closed table (A.17);
     - `seatmemory`: "reconnecting…", the same person on another device, seats held for someone who left (A.17).
+    - `firstscreen`: every screen from a page's first frame. The first is the setup screen after "Start a new table",
+      after a reload during setup and after "Reopen my last table"; a joining player never sees it (A.18).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);

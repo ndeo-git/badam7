@@ -271,12 +271,18 @@ function checkLease() {
         now()
       ),
     /** @param {*} error @param {*} committed @param {*} snapshot */ (error, committed, snapshot) => {
-      if (error) return;
+      const firstAnswer = session.awaitingLease;
+      session.awaitingLease = false;
+      if (error) {
+        if (firstAnswer) screen.render(); // no answer: show what there is (the next check retries)
+        return;
+      }
       const lease = snapshot && snapshot.val();
       const mine = !!lease && lease.k === session.playerId;
       if (mine) hostConfirmedAt = now();
       if (mine && !session.isHost) becomeHost();
       else if (!mine && session.isHost) stepDown();
+      else if (firstAnswer) screen.render(); // someone else hosts: the creator's lobby, with the stand-in note
     },
     false
   );
@@ -420,6 +426,7 @@ function followTable(refs) {
   session.hostRef = refs.host;
   session.actionsRef = refs.actions;
   const created = () => storage.get('sl.host.' + session.tableCode) === '1';
+  session.awaitingLease = created();
   session.db.ref('.info/connected').on(
     'value',
     /** @param {*} snapshot */ snapshot => {
