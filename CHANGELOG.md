@@ -4,7 +4,7 @@ Newest first: date, what changed, commit. Add an entry after every change. The d
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
 - 2026-12-12: Test harness fix (tests only): right after a release the previous page and this one share a version, and the harness served every page's modules from git (the release), so changes made since went untested. Now it serves the working copy when the versions match. The admin cleanup race fix stays on branch `cleanup-race` for A.19 (84e9b30).
-- 2026-12-10: Admin cleanup race fixed (branch `cleanup-race`, for A.19; admin only, needs a version bump to reach browsers):
+- 2026-12-10: Admin cleanup race fixed (branch `cleanup-race`, 682bb95, for A.19; admin only, needs a version bump to reach browsers):
   - the cause: when two admin tabs clean up at once, the late tab's claim found the table already archived and removed, wrote its lease (bringing the table back as a lease-only stub) and archived the stub a second time ("nogame");
   - the fix: if the claim left only our own lease but the table had more when listed, give the lease back (which removes the stub) and skip it;
   - e2e `cleanup2` now forces that order every time (a `hold` hook in `tests/fakefb.js`) and checks no stub is left; it failed every time without the fix and passes every time with it;
