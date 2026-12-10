@@ -23,7 +23,8 @@ working rules, see CLAUDE.md.
 
 ```
 index.html              markup only; loads styles.css, the Firebase compat <script>s (CDN) and js/main.js
-styles.css              every style of the game page (rule order matters: a later rule wins)
+styles.css              every style of the game page (rule order matters: a later rule wins); spacing tokens
+                        (--sp-1…--sp-5, --tap) and button roles (b-secondary, b-share, b-quiet, b-icon) since A.18
 admin.html              the admin page: markup and its styles; loads js/admin/admin.js
 js/version.js           VERSION ('A.15') and PAGE_PROTOCOL (presence `v`)
 js/storage.js           localStorage with errors ignored; the list of keys the phone remembers
@@ -60,7 +61,8 @@ js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the lobby's folding Settings, the game-length choices
 js/ui/social.js         reactions, chat, Sure / Not-sure notices, the host's seat prompts, update banner
 js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)
-js/ui/render.js         render(): the whole screen and the middle panels (lobby, scores, standings)
+js/ui/render.js         render(): the whole screen, the middle panels (lobby's Players card, scores, standings) and
+                        the bar above the emoji line with whatever moves the game forward (#go, A.18)
 js/ui/game-views.js     each game's drawing for the middle of the table, by game id
 js/ui/controls.js       every tap, key and form (one delegated click handler; no inline handlers)
 
