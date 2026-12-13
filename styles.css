@@ -88,10 +88,29 @@ h1 {
     color: var(--gold);
   }
 }
+/* the title with its Devanagari name stacked under it: side by side they don't fit next to the header buttons at
+   390 px. Tight line heights keep the pair inside the 44 px header. On the narrowest phones (320 px) the title is
+   clipped rather than pushing the header buttons off the screen, as before. */
+.brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.brand h1 {
+  line-height: 1;
+}
 header .sub {
   color: var(--mut);
   font-size: 13px;
-  line-height: 1.15;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* the Devanagari name in the title face, so Satti Lavani keeps its place under "Badam 7" */
+header .sub .dev {
+  font:
+    400 13px/1 'Yatra One',
+    serif;
 }
 
 /* ---- Your name box ---- */
@@ -483,12 +502,13 @@ input {
   margin-left: auto;
 }
 @media (max-width: 440px) {
-  header .sub {
+  /* phones keep only the Devanagari name */
+  header .sub .lat {
     display: none;
   }
 }
 .playing:not(.watch) .name,
-.playing header .sub {
+.playing header .sub .lat {
   display: none;
 }
 .two {

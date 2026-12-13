@@ -1,7 +1,7 @@
-# Satti Lavani (Badam 7) — family card game
+# Badam 7 (Satti Lavani) — family card game
 
-Multiplayer web game so Nikhil can play Satti Lavani (सत्ती लावणी, a.k.a. Badam 7 / Sevens) with family and
-relatives over WhatsApp links. No accounts for players.
+Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
+family and relatives over WhatsApp links. No accounts for players.
 
 - **Current version:** A.18 (lobby and host UI polish), live since 2026-12-10.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never

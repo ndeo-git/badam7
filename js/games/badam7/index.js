@@ -95,7 +95,7 @@ function makeCalls(gameState, env) {
 /** @type {import('../../engine/game.js').GameModule} */
 export const badam7 = {
   id: 'badam7',
-  name: 'Satti Lavani (Badam 7)',
+  name: 'Badam 7 (Satti Lavani)',
   players: { min: 3, max: 8 },
 
   newDeck(random) {

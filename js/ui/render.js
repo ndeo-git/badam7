@@ -522,9 +522,7 @@ const inviteLink = () => location.origin + location.pathname + '?t=' + session.t
 /** WhatsApp's share address, with the invite message and the table's link. */
 const whatsappLink = () =>
   'https://wa.me/?text=' +
-  encodeURIComponent(
-    'Satti Lavani! 🃏 Tap to join our table, type your name and take a seat: ' + inviteLink()
-  );
+  encodeURIComponent('Badam 7! 🃏 Tap to join our table, type your name and take a seat: ' + inviteLink());
 
 /** The invite box (shown during rounds; the lobby's Players card has its own invite). */
 export function showInvite() {
