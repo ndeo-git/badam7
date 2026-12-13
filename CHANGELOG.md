@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-13: Roadmap: A.20 join/leave notices (toasts from presence data, no new writes) (docs only) (e53b959).
 - 2026-12-12: Phase A.19 on branch `a19` (not yet pushed; no rules change, nothing stored changes):
   - merged `cleanup-race` (5e2e8ff); the plan in CLAUDE.md (cb131e7);
   - name: Badam 7 (59fb5d2): titles, headers, the WhatsApp invite and the module name; सत्ती लावणी stacked under the title on every screen (side by side they don't fit next to the header buttons at 390 px; at 320 px the title clips as before); the house rules add "Known in Vidarbha as Satti Lavani". `compare --allow-header`: only the lobby differed outside the header (the rules line), then new baselines;
