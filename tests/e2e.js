@@ -27,8 +27,10 @@ async function open(fb, name, opt = {}) {
   await page.route(ORIGIN + '/**', r => {
     const u = new URL(r.request().url()); let f = u.pathname === '/' ? '/index.html' : u.pathname;
     if (f === '/old.html') return r.fulfill({ contentType: 'text/html', body: OLD });
-    // the old page loads its own modules and styles, stamped with its version: serve those from git
-    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 61ccd2c:${f.slice(1)}`, { cwd: ROOT }) });
+    // the old page loads its own modules and styles, stamped with its version: serve those from git. Right after a
+    // release both pages have the same version, so the working copy is served: otherwise every page would run the
+    // released code and changes made since would go untested
+    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER && OLD_VER !== VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 61ccd2c:${f.slice(1)}`, { cwd: ROOT }) });
     if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     const CT = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };

@@ -103,7 +103,8 @@ relatives over WhatsApp links. No accounts for players.
     pages' console errors. Screenshots go to `tests/out/`. Scenarios:
     - `game`, `feedback`, `admin`, `match`, `seats`, `aiseats`, `takeover`, `settings`;
     - `mixed`: the previous release (from git) against this page, both ways, two players each. Update its commit
-      in `e2e.js` after each release;
+      in `e2e.js` after each release. Until the version is bumped, both pages have the same version and every page
+      runs the working copy;
     - `replay`: a seeded 3-round AI match with a frozen clock, recording every state write;
     - `shots`: 9 screens at 390×844;
     - `xss`: player-typed text stays text on every screen;
