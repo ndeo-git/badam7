@@ -368,6 +368,14 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Everyone sees who is watching.** The host can offer a watcher an AI seat, allow watchers to react and chat,
     and mute a watcher.
   - **Watchers never see hands.** Same honour-system caveat until the server-side game.
+  - **Join/leave notices:**
+    - When a player or watcher joins (or rejoins after being away), everyone at the table sees a short toast: "Priya
+      joined" / "Rohan is watching 👀". Leaving or going away gets a quieter one.
+    - The host also gets a brief highlight on the Players card / watcher count.
+    - Mid-round, notices are small and don't cover cards or block a move; bursts are grouped ("3 people are
+      watching").
+    - A short soft sound, off when sounds are off. The host can turn off notices for watchers.
+    - Built from presence data the table already syncs: no new Firebase writes. Old pages just don't show it.
 
 - **A.21 — Admin: reach, concurrency and bandwidth**
   - **Reach:** the known circle versus outside tables.
