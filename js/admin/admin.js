@@ -11,12 +11,12 @@
  * sync/stats.js, ui/dom.js. Never put here: game rules.
  */
 
-import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.18';
-import { parseStoredState } from '../sync/table.js?v=A.18';
-import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.18';
-import { fromStored, toStored, LOG_ENTRY, FEEDBACK, ARCHIVE_SUMMARY } from '../model/schema.js?v=A.18';
-import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.18';
-import { escapeHtml as esc } from '../ui/dom.js?v=A.18';
+import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.19';
+import { parseStoredState } from '../sync/table.js?v=A.19';
+import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.19';
+import { fromStored, toStored, LOG_ENTRY, FEEDBACK, ARCHIVE_SUMMARY } from '../model/schema.js?v=A.19';
+import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.19';
+import { escapeHtml as esc } from '../ui/dom.js?v=A.19';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 

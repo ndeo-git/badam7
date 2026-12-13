@@ -12,27 +12,27 @@
  * Never put here: DOM code.
  */
 
-import { session, now } from '../session.js?v=A.18';
-import { storage } from '../storage.js?v=A.18';
-import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.18';
-import { fromStored, toStored, SAVED_SETTINGS, ACTION } from '../model/schema.js?v=A.18';
-import { validSavedSettings } from '../model/settings.js?v=A.18';
-import { seatOfPlayer, turnDeadline, moveForTurn } from '../engine/round.js?v=A.18';
-import { leaveSeat } from '../engine/match.js?v=A.18';
+import { session, now } from '../session.js?v=A.19';
+import { storage } from '../storage.js?v=A.19';
+import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.19';
+import { fromStored, toStored, SAVED_SETTINGS, ACTION } from '../model/schema.js?v=A.19';
+import { validSavedSettings } from '../model/settings.js?v=A.19';
+import { seatOfPlayer, turnDeadline, moveForTurn } from '../engine/round.js?v=A.19';
+import { leaveSeat } from '../engine/match.js?v=A.19';
 import {
   newGameState,
   applyPlayerAction,
   applyQueuedAction,
   applyHostControl,
   takeOverAsHost,
-} from '../engine/actions.js?v=A.18';
+} from '../engine/actions.js?v=A.19';
 import {
   newRoundStatsId,
   recordRoundDealt,
   recordRoundFinished,
   recordTableCreated,
   appendTableLog,
-} from './stats.js?v=A.18';
+} from './stats.js?v=A.19';
 import {
   LEASE_CHECK_MS,
   HOST_WRITE_STALE_MS,
@@ -41,7 +41,7 @@ import {
   WAKE_HOLD_MS,
   nextLease,
   creatorHandBack,
-} from './host.js?v=A.18';
+} from './host.js?v=A.19';
 import {
   TABLE_CLOSED_AFTER_MS,
   tableRefs,
@@ -49,9 +49,9 @@ import {
   writeStoredState,
   announcePresence,
   sendAction,
-} from './table.js?v=A.18';
-import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.18';
-import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.18';
+} from './table.js?v=A.19';
+import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.19';
+import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.19';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../engine/round.js').EngineEnv} EngineEnv */

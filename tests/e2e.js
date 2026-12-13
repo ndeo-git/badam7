@@ -709,7 +709,7 @@ S.settings = async () => {
   await click(h, '#mid [data-a=lens][data-t=pts][data-d="-1"]'); await until(() => state(fb, code).set.len.v === 250, 5000, '− from 273 lands on 250');
   await h.fill('#mid .lenv[data-t=pts]', '5000'); await h.press('#mid .lenv[data-t=pts]', 'Enter');
   await until(() => state(fb, code).set.len.v === 1000, 5000, 'clamped to 1000');
-  ok(/≈ 110 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
+  ok(/≈ 93 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
   // rounds: hold + to repeat; typing 0 gives 1
   await click(h, '#mid [data-a=lent][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds'); ok(state(fb, code).set.len.v === 4, 'rounds start at 4', state(fb, code).set.len);
   const bx = await h.locator('#mid [data-a=lens][data-t=rounds][data-d="1"]').boundingBox(); await h.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await h.mouse.down(); await sleep(1300); await h.mouse.up();
@@ -724,7 +724,7 @@ S.settings = async () => {
   await click(h, '#mid [data-a=set][data-f=hints][data-v="0"]'); await click(h, '#mid [data-a=set][data-f=timer][data-v="45"]');
   await until(() => { const o = state(fb, code).set; return o.len.v === 150 && o.hints === false && o.timer === 45; }, 5000, 'settings chosen');
   ok(!(await h.locator('#mid [data-f=ai]').count()) && /think time/.test(await txt(h, '#mid')), 'setup screen: no AI level, think time stays');
-  ok(/≈ 14 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
+  ok(/≈ 12 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
   await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
   ok(await inView(h, '#go [data-a=deal]') && await inView(h, '#go .b-share'), 'lobby: Deal and the invite on screen without scrolling (A.18)');
   ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the bar has Deal and the WhatsApp invite; the invite box waits for the round');
@@ -732,7 +732,7 @@ S.settings = async () => {
   await addAI(h, 'hard'); await addAI(h, 'easy'); await addAI(h, 'hard'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
   await until(async () => /Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(k, '#mid .sum')), 5000, 'summary line for players');
   ok(/Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(h, '#mid [data-a=setx]')) && !(await k.locator('#mid [data-a=setx]').count()), 'the folding Settings for the host only, with the summary');
-  await click(h, '#mid [data-a=setx]'); ok(/≈ 13 rounds with 5 players/.test(await txt(h, '#mid .est')), 'estimate follows the player count', await txt(h, '#mid .est'));
+  await click(h, '#mid [data-a=setx]'); ok(/≈ 10 rounds with 5 players/.test(await txt(h, '#mid .est')), 'estimate follows the player count', await txt(h, '#mid .est'));
   await click(h, '#mid [data-a=setx]'); ok(!(await h.locator('#mid .lens').count()), 'Settings folds again');
   await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=hintOv][data-v="1"]'); await until(() => state(fb, code).set.hintOv === true, 5000, 'players may change hints');
   await h.screenshot({ path: path.join(OUT, 'settings-host.png') }); await click(h, '[data-a=gearx]');

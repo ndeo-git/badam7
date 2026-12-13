@@ -11,17 +11,17 @@
  * Never put here: game rules or Firebase calls.
  */
 
-import { session } from '../session.js?v=A.18';
-import { storage } from '../storage.js?v=A.18';
-import { VERSION } from '../version.js?v=A.18';
-import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.18';
-import { newTableCode } from '../sync/table.js?v=A.18';
-import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.18';
-import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.18';
-import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.18';
-import { live } from './board.js?v=A.18';
-import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.18';
-import { render } from './render.js?v=A.18';
+import { session } from '../session.js?v=A.19';
+import { storage } from '../storage.js?v=A.19';
+import { VERSION } from '../version.js?v=A.19';
+import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.19';
+import { newTableCode } from '../sync/table.js?v=A.19';
+import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.19';
+import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.19';
+import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.19';
+import { live } from './board.js?v=A.19';
+import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.19';
+import { render } from './render.js?v=A.19';
 import {
   setSettingsPanel,
   isPanelOpen,
@@ -31,9 +31,9 @@ import {
   toggleLobbySettings,
   setLength,
   CUSTOM_LENGTH_RANGE,
-} from './settings-panel.js?v=A.18';
-import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.18';
-import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.18';
+} from './settings-panel.js?v=A.19';
+import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.19';
+import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.19';
 import {
   game,
   mySeat,
@@ -44,7 +44,7 @@ import {
   gameLength,
   CARD_PATTERN,
   AI_LEVELS,
-} from './view.js?v=A.18';
+} from './view.js?v=A.19';
 
 /** The settings buttons' codes (data-f) and the engine's names for them. */
 const SETTING_FIELDS = {

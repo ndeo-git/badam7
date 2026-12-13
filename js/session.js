@@ -7,7 +7,7 @@
  * Depends on: storage.js. Never put here: functions with behaviour (they live in sync/ and ui/).
  */
 
-import { storage, loadPlayerId } from './storage.js?v=A.18';
+import { storage, loadPlayerId } from './storage.js?v=A.19';
 
 /** @typedef {import('./model/schema.js').GameState} GameState */
 
