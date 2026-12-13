@@ -339,6 +339,22 @@ Done phases and their detailed plans: CHANGELOG.md.
     - Hard: always.
   - **Measure before and after** with `tests/ai-sim.js`, at the same tables as the other levels: win rate and average
     points left in hand. Re-tune with it and report both.
+  - **Plan as agreed** (2026-12-12; branch `a19`):
+    1. **First, two small commits:** merge `cleanup-race` (the admin double-archive fix), then the Badam 7 rename
+       above.
+    2. **Measure first:** record A.18's simulator numbers (win index and points left, per level and table size). Add
+       to `ai-sim.js` the points left to the others, and a head-to-head of the new levels against A.18's.
+    3. **Hard:** the danger score (0–1 per opponent; the table's danger is the highest) replaces `opponentNearOut`.
+       Blocker value from unseen cards, with passes in the recent history (8 moves, no new stored field) as evidence.
+       A and K as free tempo moves; Q and K shed early; shift from blocking to shedding as danger rises. When sure of
+       going out, order plays by the points each card opens for others.
+    4. **Normal gets its own path:** the 35% slip stays; its other moves use a milder version of the new Hard logic.
+       Classic stays unchanged for away and timed-out seats. **Easy stays unchanged.**
+    5. **Tune:** `--tune` and `--calibrate`. Easy < Normal < Hard stays clearly ordered, and the new Hard must beat
+       A.18's Hard on win rate and points. Then rerun `--estimate` (`ROUNDS_ESTIMATE`).
+    6. **Checks:** re-record the replay and `ai-sim` baselines from A.18 first, then compare (screens identical apart
+       from the header); `mixed` against A.18 (the AI runs only on the host; nothing stored changes).
+    7. **Before pushing:** show Nikhil the before and after simulator numbers. Then the family test.
   - Then **Expert AI** (opponent modelling from public information, which must beat Hard in the simulator), fed by
     the Research findings.
 
