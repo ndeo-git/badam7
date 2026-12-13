@@ -3,25 +3,31 @@
 //      node tests/ai-sim.js --estimate [matches]   (rounds until someone reaches a points limit, for index.html)
 //      node tests/ai-sim.js --calibrate [rounds]   (Normal's slip rate: where Normal sits between Easy and Hard)
 //      node tests/ai-sim.js --tune [tries]   (search Hard's weights on one set of deals, report on another; OBJ=pts to tune for points;
-//                                              VS=hard18 tunes against A.18's Hard; LEVEL=normal tunes Normal's weights)
+//                                              VS=hard18 tunes against A.18's Hard; LEVEL=normal tunes Normal's weights;
+//                                              KEYS=a,b tunes only those; TROUNDS=3000 rounds per try, less noise)
 //      node tests/ai-sim.js --before-after [rounds]   (this release's levels against A.18's, at the same tables)
-// Levels ending in 18 ('hard18', 'normal18') play A.18's AI, frozen in tests/ai-a18.js.
-// Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, or any AI move breaks a rule.
+// Levels ending in 18 ('hard18', 'normal18') play A.18's AI, frozen in tests/ai-a18.js (OLD=<path> plays another file).
+// HIST=all gives the AI the round's whole history instead of the game's last 8 moves.
+// Exit code 1 if Hard doesn't clearly beat Normal, or Normal doesn't clearly beat Easy, any AI move breaks a rule, or
+// Hard fails a case in tests/ai-cases.js.
 const fs = require('fs'), path = require('path');
 // the page's own engine modules (ES modules, loaded with require(); Node 22.12 or newer)
-const { pickCard, HARD_WEIGHTS, NORMAL_WEIGHTS, AI_OPTIONS } = require('../js/games/badam7/ai.js');
-const A18 = require('./ai-a18.js');
+const { pickCard, HARD_WEIGHTS, NORMAL_MODEL, AI_OPTIONS } = require('../js/games/badam7/ai.js');
+// OLD=<path to another ai.js> makes the '18' levels play that file instead (to compare against a draft)
+const A18 = require(process.env.OLD ? path.resolve(process.env.OLD) : './ai-a18.js');
 const { fitsPiles, growPiles, canGoOutAlone } = require('../js/games/badam7/rules.js');
 const { AI_LEVELS } = require('../js/model/settings.js');
 // W (only from the tuner) replaces the weights of the level being tuned (TUNE_LEVEL); every other level keeps its own
 let TUNE_LEVEL = 'hard';
 const pick = (level, hand, view, rnd, W) => level.endsWith('18') ? A18.pickCard(level.slice(0, -2), hand, view, rnd) : pickCard(level, hand, view, rnd, level === TUNE_LEVEL ? W : undefined);
-const AI = { pick, sure: canGoOutAlone, fits: fitsPiles, grow: growPiles, HW: HARD_WEIGHTS, NW: NORMAL_WEIGHTS, OPT: AI_OPTIONS }, AIL = AI_LEVELS;
+const AI = { pick, sure: canGoOutAlone, fits: fitsPiles, grow: growPiles, HW: HARD_WEIGHTS, NW: NORMAL_MODEL, OPT: AI_OPTIONS }, AIL = AI_LEVELS;
 
 // seeded random numbers, so every run with the same seed plays the same deals
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const DECK = []; for (const s of 'SHCD') for (let r = 1; r <= 13; r++) DECK.push(r + s);
 let ruleErrors = 0;
+// HIST=all gives the AI the round's whole history (the game keeps only the last 8 moves), to see what a longer log would be worth
+const HIST_ALL = process.env.HIST === 'all';
 
 // One round under the house rules. levels[i] = level of seat i. Returns points left per seat and the winner.
 function round(levels, rnd, W) {
@@ -33,7 +39,7 @@ function round(levels, rnd, W) {
   for (let steps = 0; steps < 2000; steps++) {
     const h = hands[turn], legal = h.filter(c => AI.fits(c, rows, first));
     if (legal.length) {
-      const view = { me: turn, piles: rows, isFirstMove: first, cardsLeft: hands.map(x => x.length), calls: decl, history: hist.slice(-8) };
+      const view = { me: turn, piles: rows, isFirstMove: first, cardsLeft: hands.map(x => x.length), calls: decl, history: HIST_ALL ? hist.slice() : hist.slice(-8) };
       const c = AI.pick(levels[turn], h, view, rnd, W);
       if (!legal.includes(c)) { ruleErrors++; return null; }
       h.splice(h.indexOf(c), 1); rows = AI.grow(rows, c); first = false; hist.push({ seat: turn, card: c });
@@ -78,11 +84,16 @@ if (process.argv[2] === '--tune') {
   const OBJ = process.env.OBJ || 'win'; // OBJ=pts tunes for fewer points left in hand instead of more wins
   const TNS = process.env.TNS ? process.env.TNS.split(',').map(Number) : NS; // TNS=6,7,8 tunes for those table sizes only
   const score = (W, seed, rounds) => { const r = tourney([TUNE_LEVEL, VS], TNS, rounds, seed, W); return OBJ === 'pts' ? r[VS].avg - r[TUNE_LEVEL].avg : r[TUNE_LEVEL].win - r[VS].win; };
-  let best = base, bs = score(base, 1, 1500); console.log('start', bs.toFixed(3));
+  // Hard's weights must still play Nikhil's cases (tests/ai-cases.js) the set way
+  const { runCases } = require('./ai-cases.js'), passes = W => TUNE_LEVEL !== 'hard' || runCases(pickCard, W).every(r => r.ok);
+  const TR = +process.env.TROUNDS || 1500; // TROUNDS: rounds per table size for each try (more: slower, less noise)
+  let best = base, bs = score(base, 1, TR); console.log('start', bs.toFixed(3), passes(base) ? '' : '(the starting weights fail tests/ai-cases.js)');
   for (let t = 0; t < tries; t++) {
     // Normal's switched-off ideas (0) stay off, so it stays plainer than Hard
-    const W = {}; for (const [k, v] of Object.entries(best)) W[k] = k === 'noise' || (TUNE_LEVEL === 'normal' && !v) ? v : Math.max(0, v * (0.6 + 0.8 * rnd()) + (rnd() < 0.15 ? rnd() - 0.5 : 0));
-    const s = score(W, 1, 1500); if (s > bs) { bs = s; best = W; console.log(`try ${t}: ${s.toFixed(3)}`, JSON.stringify(Object.fromEntries(Object.entries(W).map(([k, v]) => [k, +v.toFixed(2)])))); }
+    // KEYS=a,b tunes only those weights
+    const W = {}; for (const [k, v] of Object.entries(best)) W[k] = k === 'noise' || (process.env.KEYS && !process.env.KEYS.split(',').includes(k)) || (TUNE_LEVEL === 'normal' && !v) ? v : Math.max(0, v * (0.6 + 0.8 * rnd()) + (rnd() < 0.15 ? rnd() - 0.5 : 0));
+    if (!passes(W)) continue;
+    const s = score(W, 1, TR); if (s > bs) { bs = s; best = W; console.log(`try ${t}: ${s.toFixed(3)}`, JSON.stringify(Object.fromEntries(Object.entries(W).map(([k, v]) => [k, +v.toFixed(2)])))); }
   }
   console.log('\nbest on tuning deals:', bs.toFixed(3), '\nsame weights on fresh deals:', score(best, 2, 3000).toFixed(3), ' (base weights on fresh deals:', score(base, 2, 3000).toFixed(3) + ')');
   console.log('HW=' + JSON.stringify(Object.fromEntries(Object.entries(best).map(([k, v]) => [k, +v.toFixed(2)]))));
@@ -96,10 +107,14 @@ if (process.argv[2] === '--before-after') {
   show(`Normal vs A.18's Normal`, tourney(['normal', 'normal18'], NS, R, 22));
   show(`A.18's three levels at the same tables`, tourney(['easy', 'normal18', 'hard18'], NS, R, 7));
   show(`This release's three levels at the same tables (same deals)`, tourney(['easy', 'normal', 'hard'], NS, R, 7));
-  console.log('\nBy table size: points left per round (lower is better) and others left with (higher is better)');
-  console.log('  players   Hard vs A.18 Hard: points | others        Normal vs A.18 Normal: points | others');
-  for (const n of NS) { const h = tourney(['hard', 'hard18'], [n], R, 300 + n), m = tourney(['normal', 'normal18'], [n], R, 400 + n), p2 = (a, b) => `${a.toFixed(2)} vs ${b.toFixed(2)}`;
-    console.log(`  ${String(n).padStart(7)}   ${p2(h.hard.avg, h.hard18.avg).padStart(14)} | ${p2(h.hard.others, h.hard18.others).padStart(14)}     ${p2(m.normal.avg, m.normal18.avg).padStart(14)} | ${p2(m.normal.others, m.normal18.others)}`); }
+  // all three levels at one table, per table size (3–6, the sizes most tables use): the same deals before and after
+  console.log('\nAll three levels at one table, by table size: win rate (share of rounds won), points left per round (own; lower is better), others left with (higher is better)');
+  console.log('  players  level     before: win    own  others      after: win    own  others');
+  for (const n of [3, 4, 5, 6]) {
+    const before = tourney(['easy', 'normal18', 'hard18'], [n], R, 500 + n), after = tourney(['easy', 'normal', 'hard'], [n], R, 500 + n);
+    for (const [label, b, a] of [['Easy', before.easy, after.easy], ['Normal', before.normal18, after.normal], ['Hard', before.hard18, after.hard]])
+      console.log(`  ${String(n).padStart(7)}  ${label.padEnd(8)}  ${(100 * b.win / n).toFixed(1).padStart(10)}% ${b.avg.toFixed(2).padStart(6)} ${b.others.toFixed(2).padStart(7)}   ${(100 * a.win / n).toFixed(1).padStart(10)}% ${a.avg.toFixed(2).padStart(6)} ${a.others.toFixed(2).padStart(7)}`);
+  }
   process.exit(0);
 }
 if (process.argv[2] === '--estimate') {
@@ -137,10 +152,9 @@ const fewer = [];
 for (const n of NS) { const r = tourney(['hard', 'normal'], [n], N, 100 + n), e = tourney(['normal', 'easy'], [n], N, 200 + n), p2 = (a, b) => `${a.toFixed(2)} vs ${b.toFixed(2)}`;
   if (r.hard.avg + r.hard.avgCI < r.normal.avg - r.normal.avgCI) fewer.push(n);
   console.log(`  ${String(n).padStart(7)}   ${p2(r.hard.win, r.normal.win).padStart(12)} | ${p2(r.hard.avg, r.normal.avg).padStart(14)} | ${p2(r.hard.lossAvg, r.normal.lossAvg).padStart(14)}     ${p2(e.normal.win, e.easy.win).padStart(12)} | ${p2(e.normal.avg, e.easy.avg)}`); }
-// the endgame example from CLAUDE.md: sure of going out with a 3 and a 10 of different suits, Hard plays the 3 first
-// so the J, Q and K behind the 10 stay stuck in others' hands as long as possible
-const endgame = AI.pick('hard', ['3D', '10S'], { me: 0, piles: { S: [7, 9], H: [7, 7], C: null, D: [4, 7] }, isFirstMove: false, cardsLeft: [2, 6, 6], calls: {}, history: [] }, rng(1));
-const checks = [[ruleErrors === 0, `every AI move was legal (${ruleErrors} errors)`], [endgame === '3D', `Hard, sure of going out with 3♦ and 10♠, plays 3♦ first (played ${endgame})`], [beats(hn, 'hard', 'normal'), 'Hard beats Normal'], [beats(ne, 'normal', 'easy'), 'Normal beats Easy'],
+// Nikhil's cases and the endgame example (tests/ai-cases.js)
+const cases = require('./ai-cases.js').runCases(pickCard);
+const checks = [[ruleErrors === 0, `every AI move was legal (${ruleErrors} errors)`], ...cases.map(r => [r.ok, `Hard: ${r.name}` + (r.ok ? '' : ` (played ${r.got.join(' ')})`)]), [beats(hn, 'hard', 'normal'), 'Hard beats Normal'], [beats(ne, 'normal', 'easy'), 'Normal beats Easy'],
   [beats(all, 'hard', 'normal') && beats(all, 'normal', 'easy'), 'mixed tables: Hard > Normal > Easy'],
   [hn.hard.avg <= hn.normal.avg, `Hard is left with no more points than Normal (${hn.hard.avg.toFixed(2)} vs ${hn.normal.avg.toFixed(2)}; clearly fewer at ${fewer.join(', ') || 'no'} players)`]];
 console.log(''); for (const [ok, m] of checks) console.log((ok ? 'PASS ' : 'FAIL ') + m);

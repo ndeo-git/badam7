@@ -1,0 +1,87 @@
+// Hand-made positions the Hard AI must play a set way (Nikhil's cases from real games, and the endgame example in
+// CLAUDE.md). Run alone: node tests/ai-cases.js [path to another ai.js]. tests/ai-sim.js runs them as checks, and its
+// tuner rejects weights that fail them.
+// Card codes are rank + suit: 11D is J♦, 1C is A♣.
+const path = require('path');
+const { growPiles } = require('../js/games/badam7/rules.js');
+
+// A seeded random, so the tiny tie-break noise is the same on every run.
+const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+const CASES = [
+  {
+    // Mavshi (next to play) is at 1 card, Not sure; everyone else passes. Every open pile end is one of Aaji's cards,
+    // so the piles are forced: ♠ 5–K, ♥ A–10, ♣ 4–K, ♦ A–10, and only 6 cards are unseen (Mavshi 1, Kaka 3, Atya 2).
+    // The diamonds open nothing and the round is likely to last, so they go first; then J♥ (shed 11 points while
+    // Mavshi may go out), not 3♣.
+    name: 'Mavshi at 1 card (Not sure), others passing: J♦ Q♦ K♦, then J♥ (not 3♣)',
+    hand: ['11D', '12D', '13D', '3C', '4S', '11H', '1C'],
+    piles: { S: [5, 13], H: [1, 10], C: [4, 13], D: [1, 10] },
+    cardsLeft: [7, 1, 3, 2],
+    calls: { 1: { call: 'unsure', cardsLeft: 1 }, 3: { call: 'unsure', cardsLeft: 2 } },
+    history: [{ seat: 0, card: '4C' }, { seat: 1, card: 'pass' }, { seat: 2, card: 'pass' }, { seat: 3, card: 'pass' }],
+    others: 'pass', // after each of Aaji's plays, everyone else passes again
+    expect: ['11D', '12D', '13D', '11H'],
+  },
+  {
+    // An opponent is at 1 card, Not sure, and moves last before the bot; the two players between them are still
+    // playing, so either may open her card. A♠ 2♠ 3♠ open nothing for anyone, but the round may end before the bot's
+    // next turn: shed Q♥ first. (Were she next to play, 3♠ first would be safe: only the bot's own play could free
+    // her card before Q♥ goes next turn.)
+    name: 'opponent at 1 card, others still playing: Q♥ before A♠ 2♠ 3♠',
+    hand: ['1S', '2S', '3S', '12H'],
+    piles: { S: [4, 13], H: [5, 11], C: [3, 10], D: [6, 9] },
+    cardsLeft: [4, 9, 9, 1],
+    calls: { 3: { call: 'unsure', cardsLeft: 1 } },
+    history: [{ seat: 0, card: '4S' }, { seat: 1, card: '11H' }, { seat: 2, card: '10C' }, { seat: 3, card: 'pass' }],
+    expect: ['12H'],
+  },
+  {
+    // CLAUDE.md's endgame example: sure of going out with a 3 and a 10 of different suits, play the 3 first so the
+    // J, Q and K behind the 10 stay stuck in others' hands as long as possible.
+    name: 'sure of going out with 3♦ and 10♠: 3♦ first',
+    hand: ['3D', '10S'],
+    piles: { S: [7, 9], H: [7, 7], C: null, D: [4, 7] },
+    cardsLeft: [2, 6, 6],
+    calls: { 0: { call: 'sure', cardsLeft: 2 } },
+    history: [],
+    expect: ['3D'],
+  },
+];
+
+/**
+ * Plays each case with the given pick function (pickCard's signature) and the Hard level.
+ * @returns {{name: string, ok: boolean, got: string[], expect: string[]}[]}
+ */
+function runCases(pickCard, weights) {
+  return CASES.map(c => {
+    const hand = c.hand.slice(), got = [], history = c.history.slice(), cardsLeft = c.cardsLeft.slice();
+    let piles = c.piles;
+    const rnd = rng(1);
+    for (let step = 0; step < c.expect.length; step++) {
+      const view = { me: 0, piles, isFirstMove: false, cardsLeft: cardsLeft.slice(), calls: c.calls, history: history.slice(-8) };
+      const card = pickCard('hard', hand, view, rnd, weights);
+      got.push(card);
+      if (!card || card !== c.expect[step]) break;
+      hand.splice(hand.indexOf(card), 1); cardsLeft[0]--; piles = growPiles(piles, card); history.push({ seat: 0, card });
+      if (c.others === 'pass') for (let seat = 1; seat < cardsLeft.length; seat++) history.push({ seat, card: 'pass' });
+    }
+    return { name: c.name, ok: got.join() === c.expect.join(), got, expect: c.expect };
+  });
+}
+
+module.exports = { CASES, runCases };
+
+if (require.main === module) {
+  const file = process.argv[2] ? path.resolve(process.argv[2]) : '../js/games/badam7/ai.js';
+    const ai = require(file), results = runCases(ai.pickCard);
+  for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name}${r.ok ? '' : ` (played ${r.got.join(' ')}; expected ${r.expect.join(' ')})`}`);
+  // a failing case shows what the expected-points model worked out for each card it could play at that step
+  for (const r of results.filter(r => !r.ok && ai.explainModel)) {
+    const c = CASES.find(x => x.name === r.name), hand = c.hand.filter(card => !r.got.slice(0, -1).includes(card));
+    let piles = c.piles; for (const card of r.got.slice(0, -1)) piles = growPiles(piles, card);
+    const view = { me: 0, piles, isFirstMove: false, cardsLeft: c.cardsLeft.map((n, i) => i ? n : hand.length), calls: c.calls, history: c.history };
+    for (const d of ai.explainModel(hand, view)) console.log(`    ${d.card.padEnd(4)} round ends before its next turn ${(d.endBeforeMyTurn * 100).toFixed(1).padStart(5)}%   expected points ${d.expected.toFixed(2).padStart(5)}   released ${String(d.release).padStart(3)}   score ${d.score.toFixed(3)}`);
+  }
+  process.exit(results.every(r => r.ok) ? 0 : 1);
+}

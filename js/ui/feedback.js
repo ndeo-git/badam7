@@ -8,7 +8,7 @@
  * - round end: a quiet "📝 Feedback" link on the round scores screen. Someone who has never sent feedback from this
  *   phone gets the card instead, once per browser session, from the end of round 2 (source 'round');
  * - end of match: the card on the final standings, once per match, for a champion ('champ') or a match ended early
- *   after at least 2 finished rounds ('early').
+ *   after at least 1 finished round ('early'; it gets the same podium since A.19).
  * Never during a turn (only round-end and game-over screens carry it), and only for seated people: watchers don't
  * get it, and AI players have no phone. Sending or dismissing is remembered on the phone.
  *
@@ -112,8 +112,8 @@ export function roundEndFeedback() {
 }
 
 /**
- * The card on the final standings, once per match: after a champion, or after a match ended early with at least
- * 2 finished rounds. Nothing for watchers.
+ * The card on the final standings, once per match: after a champion, or after a match ended early with a finished
+ * round (it gets the same podium, A.19). Nothing for watchers.
  * @returns {string} HTML.
  */
 export function matchEndFeedback() {
@@ -124,7 +124,7 @@ export function matchEndFeedback() {
   if (thankedKey === key) return cardHtml(key, 'champ');
   if (storage.get(MATCH_KEY) === over.id) return '';
   if (over.how === 'won') return cardHtml(key, 'champ');
-  if (over.finishedRounds >= ASK_FROM_ROUND) return cardHtml(key, 'early');
+  if (over.finishedRounds >= 1) return cardHtml(key, 'early');
   return '';
 }
 

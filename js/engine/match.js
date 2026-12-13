@@ -472,6 +472,9 @@ export function finishMatch(gameState, how, champion, tieBreak, env) {
     how === 'won' ? nameOfSeat(gameState, champion) + ' wins the match!' : 'Match ended early';
 }
 
+/** The status line when the host ends a match before any round finished; every phone shows a "Match ended" note. */
+export const NO_ROUND_MATCH_END = 'Match ended — no round was finished';
+
 /**
  * The host ends the match. An open-ended game gets its champion (that's how an open game naturally ends); a
  * fixed-length one, or `early`, is marked "Match ended early" with no champion. With no finished round there's
@@ -488,7 +491,7 @@ export function endMatch(gameState, early, env) {
   }
   if (!gameState.finishedRounds) {
     startNewGame(gameState, env);
-    gameState.statusLine = 'Match ended — no round was finished';
+    gameState.statusLine = NO_ROUND_MATCH_END;
     return;
   }
   const suddenDeathPending = !!(gameState.suddenDeathSeats && gameState.suddenDeathSeats.length);

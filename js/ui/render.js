@@ -26,7 +26,9 @@ import {
   showRunning,
   isFinale,
   checkChampion,
+  checkEmptyMatchEnd,
   podiumHtml,
+  endedEarlyText,
   TIE_BREAK_TEXT,
   stopShow,
 } from './show.js?v=A.19';
@@ -52,6 +54,7 @@ import {
   seatColor,
   aiTag,
   standingName,
+  standingPlaces,
   sortedHand,
   miniCards,
   progressText,
@@ -125,6 +128,7 @@ export function render() {
   drawChatLog();
   checkReactions();
   checkChampion();
+  checkEmptyMatchEnd();
   drawHostPrompt();
   drawSettingsPanel();
   drawUpdateBanner();
@@ -389,7 +393,8 @@ function finalStandingsPanel(me) {
     ? '🏆 ' +
       (rows[0].playerId === session.playerId ? 'You win' : escapeHtml(rows[0].name) + ' wins') +
       ' the match!'
-    : 'Match ended early';
+    : '🏁 Final standings';
+  const places = standingPlaces(over);
   const lengthWords =
     over.length.type === 'pts'
       ? 'Points limit ' + over.length.value + ' · '
@@ -399,19 +404,21 @@ function finalStandingsPanel(me) {
   const tieBreak = TIE_BREAK_TEXT[/** @type {'wins'} */ (over.tieBreak)];
   const subtitle = won
     ? `${lengthWords}${rounds(over.finishedRounds)}${tieBreak ? ' · ' + tieBreak : ''}`
-    : `Standings after ${rounds(over.finishedRounds)}. No champion.`;
+    : endedEarlyText(over.finishedRounds) +
+      (over.length.type === 'pts' ? ` · the ${over.length.value}-point limit wasn't reached` : '') +
+      '. Places from the finished rounds; a round in progress doesn’t count.';
   const bustText = limitBustText();
   const table = rows
     .map(
-      (row, place) =>
-        `<tr><td>${place + 1}</td><td>${standingName(row)}${isBuster(limitBust(), row) ? ' 💥' : ''}</td><td class="n"><b>${row.total}</b></td><td class="n">${row.roundsWon}</td><td class="n">${oneDecimal(row.averagePoints)}</td><td class="n">${row.worstRound == null ? '—' : row.worstRound}</td></tr>`
+      (row, index) =>
+        `<tr><td>${places[index]}</td><td>${standingName(row)}${isBuster(limitBust(), row) ? ' 💥' : ''}</td><td class="n"><b>${row.total}</b></td><td class="n">${row.roundsWon}</td><td class="n">${oneDecimal(row.averagePoints)}</td><td class="n">${row.worstRound == null ? '—' : row.worstRound}</td></tr>`
     )
     .join('');
   const hostButtons = session.isHost
     ? '<div class="btns"><button class="alt" data-a="tolobby">Back to lobby</button></div><p class="note">Both start a new game with everyone at 0. Play again keeps the players and settings and deals at once if everyone is here.</p>'
     : '<p class="note">Waiting for the host to start the next game.</p>';
   return (
-    `<div class="panel"><h2>${title}</h2><p class="note">${subtitle}</p>${won ? podiumHtml(rows) : ''}${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}${matchEndFeedback()}\n ` +
+    `<div class="panel"><h2>${title}</h2><p class="note">${subtitle}</p>${podiumHtml(over)}${bustText ? `<p class="bustl">${escapeHtml(bustText)}</p>` : ''}${matchEndFeedback()}\n ` +
     `<table><thead><tr><th>#</th><th>Player</th><th class="n">Total</th><th class="n">Won</th><th class="n">Avg</th><th class="n">Worst</th></tr></thead><tbody>${table}</tbody></table>\n ` +
     `<p class="note">Won = rounds won · Avg = average points per round · Worst = most points in one round</p>\n ${hostButtons}\n ` +
     `<div class="btns">${tableButtons(me)}</div></div>`

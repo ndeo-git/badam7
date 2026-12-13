@@ -129,7 +129,11 @@ family and relatives over WhatsApp links. No accounts for players.
     clearly ordered or a move is illegal. Keep the default 4000 rounds per table size: Hard's lead is small.
   - `--estimate` prints the rounds-per-points-limit table (`ROUNDS_ESTIMATE` in `js/model/settings.js`); rerun it if
     the AI changes.
-  - `--calibrate` and `--tune` tune Normal's slips and Hard's weights.
+  - `--calibrate` and `--tune` tune Normal's slips and Hard's weights (the tuner rejects weights that fail
+    `tests/ai-cases.js`; `LEVEL`, `VS`, `KEYS`, `TROUNDS` and `OBJ` are explained at the top of `ai-sim.js`).
+  - `--before-after` plays this release's levels against the previous release's AI, frozen in `tests/ai-a18.js`
+    (update the copy after each release that changes the AI).
+  - `node tests/ai-cases.js`: hand-made positions Hard must play a set way (Nikhil's cases); also run by `ai-sim`.
 - **Tips:**
   - Cards bob, so automated tests use real pointer taps.
   - Card codes are `13S`, not `KS`.
@@ -344,12 +348,28 @@ Done phases and their detailed plans: CHANGELOG.md.
        above.
     2. **Measure first:** record A.18's simulator numbers (win index and points left, per level and table size). Add
        to `ai-sim.js` the points left to the others, and a head-to-head of the new levels against A.18's.
-    3. **Hard:** the danger score (0–1 per opponent; the table's danger is the highest) replaces `opponentNearOut`.
-       Blocker value from unseen cards, with passes in the recent history (8 moves, no new stored field) as evidence.
-       A and K as free tempo moves; Q and K shed early; shift from blocking to shedding as danger rises. When sure of
-       going out, order plays by the points each card opens for others.
-    4. **Normal gets its own path:** the 35% slip stays; its other moves use a milder version of the new Hard logic.
+    3. **The expected-points model** (revised 2026-12-12). Public information only. For each legal card, the
+       lowest score wins: score = my expected points left at round end − w × expected points stranded for opponents.
+       - **p_end:** the chance the round ends before my next turn, from opponents' card counts (1 card ≫ 2 ≫ more),
+         Sure / Not-sure calls, how many opponents can still play (recent passes = stuck) and turn order. Unseen cards
+         are narrowed by passes (a pass means none of the cards playable then).
+       - **My expected points:** each card I keep costs its points × the chance I still hold it at the end, from a
+         quick run of my own coming turns (gaps others hold fill while I play elsewhere). Higher p_end: shed big
+         cards now. Free cards are cheap to keep only when p_end is low.
+       - **Blocking value:** the points a play releases for others; w shrinks as p_end rises, so blocking fades into
+         shedding with no mode switch. Going out for sure: strand the most opponent points.
+       - **Regression cases** (`tests/ai-cases.js`, written first): Mavshi at 1 card (Not sure), others passing:
+         Aaji plays J♦ Q♦ K♦, then J♥, not 3♣. An opponent at 1 card, others still playing (moving between the bot
+         and her): Q♥ before A♠ 2♠ 3♠. The 3-then-10 endgame.
+    4. **As built** (chosen by Nikhil 2026-12-13): **Hard is a hybrid**: the first draft's blocking and tempo scores
+       (danger score, blocker values, A/K tempo, Q/K shedding, endgame order) minus `mix` × the model's expected
+       points, retuned together. Against the draft it's level on points (it wins slightly fewer rounds) and it plays
+       the cases; the model alone was about 0.35 points per round weaker than the draft. Points over a few rounds are
+       what count. **Normal** uses the model with half Hard's w and ± 40% noise on p_end; the 35% slip stays.
        Classic stays unchanged for away and timed-out seats. **Easy stays unchanged.**
+       - **Tried and dropped:** opponent reading (soft evidence from holding a card or choosing one) gave no gain in
+         the simulator, even with the round's whole history (the game keeps 8 moves). Further tweaks wait for the AI
+         lab (Monte Carlo).
     5. **Tune:** `--tune` and `--calibrate`. Easy < Normal < Hard stays clearly ordered, and the new Hard must beat
        A.18's Hard on win rate and points. Then rerun `--estimate` (`ROUNDS_ESTIMATE`).
     6. **Checks:** re-record the replay and `ai-sim` baselines from A.18 first, then compare (screens identical apart
@@ -453,6 +473,10 @@ Done phases and their detailed plans: CHANGELOG.md.
     personality packs and a live AI commentator), and a tip jar ("Buy me a chai").
   - **Audience:** Marathi and Indian diaspora families, via WhatsApp.
   - **Build:** one codebase (e.g. Capacitor), cross-play with the browser.
+
+- **AI lab** (after the server-side game): a Monte Carlo Hard AI (sample hidden hands consistent with passes,
+  simulate each move, pick the best average), possibly self-play tuning; measured with `ai-sim` against the A.19
+  model.
 
 - **Research** (separate repo, `badam7-lab`; can run alongside)
   - A fast simulator, information-set Monte Carlo search, self-play learning, and a strategy report.

@@ -443,9 +443,9 @@ S.fbplaces = async () => {
   const f2 = sent().find(x => x.src === 'champ'); ok(f2 && f2.q === 'love' && f2.rd === 3 && f2.msg === 'Love the champion show', 'champion feedback fields', f2);
   await c.reload(); await until(async () => (await c.locator('#mid .panel').count()) > 0, 15000, 'reloaded'); await sleep(500); ok(!(await card(c)), 'once per match: not again after a reload');
   await c.ctxClose();
-  // match ended early: only after at least 2 finished rounds, source "early"
+  // match ended early: after at least 1 finished round (A.19: it gets the podium too), source "early"
   const d = await phone('Asha', PIDS.A);
-  await view(d, champion({ id: 'm2', how: 'early', fr: 1 })); ok(/Match ended early/.test(await txt(d, '#mid')) && !(await card(d)), 'ended early after 1 round: no card');
+  await view(d, champion({ id: 'm2', how: 'early', fr: 1 })); ok(/Match ended early/.test(await txt(d, '#mid')) && (await card(d)) === 1, 'ended early after 1 round: the card (A.19)');
   await view(d, champion({ id: 'm3', how: 'early', fr: 2 })); ok((await card(d)) === 1, 'ended early after 2 rounds: the card');
   await click(d, '#mid .fbcard [data-v="ok"]'); await until(() => sent().some(x => x.src === 'early'), 5000, 'early feedback'); ok(sent().find(x => x.src === 'early').q === 'ok', 'source early');
   await d.ctxClose();
@@ -629,6 +629,39 @@ S.match = async () => {
     ok(s.mo.how === 'won' && s.mo.rows[0].name === 'Asha' && s.mo.fr === 2 && s.phase === 'lobby', 'End game: leader is champion, unfinished round dropped', s.mo);
     await until(async () => /You are the champion|Asha is the champion/.test(await txt(k, '#show')), 15000, 'champion show after End game');
     ok(!h.errors.length && !k.errors.length, 'no page errors (open)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
+  // 5. End match after 2 rounds (A.19): the champion show and podium on every phone, labelled as ended early; places
+  //    from the finished rounds only (the round in progress is dropped); Aaji and Kaka tie on 30 and share 2nd
+  { const code = 'mearly2';
+    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 5 }, round: 3, fr: 2, scores: [30, 12, 30], m: [[0, [15, 15]], [1, [0, 12]], [1, [30, 0]]], hands: [['13S', '12S'], ['1H', '2D'], ['13C', '12C']] });
+    await click(h, '[data-a=endm]'); await click(h, '[data-a=endm]');
+    await until(() => (state(fb, code) || {}).mo, 10000, 'match ended');
+    const s = state(fb, code);
+    ok(s.mo.how === 'early' && s.mo.fr === 2 && s.mo.rows.map(r => r.total).join() === '12,30,30' && s.phase === 'lobby', 'End match after 2 rounds: ended early, totals of the finished rounds', s.mo);
+    for (const [page, who] of [[k, 'Kaka'], [h, 'host']]) {
+      await until(async () => /Match ended early · after 2 rounds/.test(await txt(page, '#show')), 15000, 'ended-early show for ' + who);
+      const show = await txt(page, '#show');
+      ok(/after 2 rounds/.test(show) && (show.match(/🥈/g) || []).length === 2 && /🥇/.test(show), `${who}: the show says "after 2 rounds"; the tie shares 2nd on the podium`, show);
+    }
+    await k.screenshot({ path: path.join(OUT, 'match-early-show.png') });
+    await click(k, '#show [data-a=showx]'); await until(async () => /Match ended early · after 2 rounds/.test(await txt(k, '#mid')), 10000, 'final standings');
+    await k.screenshot({ path: path.join(OUT, 'match-early-standings.png'), fullPage: true });
+    ok((await k.locator('#mid .pod').count()) === 1, 'final standings show the podium');
+    const places = await k.locator('#mid table tbody tr td:first-child').allTextContents();
+    ok(places.join() === '1,2,2', 'ties share a place in the table', places);
+    ok((await k.locator('#mid .fbcard').count()) === 1, 'the feedback card shows, as after a normal match end');
+    { const L = Object.values(fb.get(`t/${code}/log`) || {}), x = L.find(x => x.e === 'match'); ok(x && x.how === 'early' && x.fr === 2, 'log: match ended early after 2 rounds', L); }
+    ok(!h.errors.length && !k.errors.length, 'no page errors (ended after 2 rounds)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
+  // 6. End match before any round finished (A.19): no podium, a short note on every phone
+  { const code = 'mearly0';
+    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 5 }, round: 1, fr: 0, scores: [0, 0, 0], m: [[0, []], [0, []], [0, []]], hands: [['13S', '12S'], ['1H', '2D'], ['13C', '12C']] });
+    await click(h, '[data-a=endm]'); await click(h, '[data-a=endm]');
+    await until(() => state(fb, code).phase === 'lobby', 10000, 'back to the lobby');
+    ok(!state(fb, code).mo, 'no finished round: no final standings', state(fb, code));
+    for (const [page, who] of [[k, 'Kaka'], [h, 'host']]) {
+      await until(async () => /Match ended · no round was finished/.test(await txt(page, '#toast')), 10000, '"Match ended" note for ' + who);
+      ok(await page.locator('#show').isHidden(), `${who}: no podium show when no round finished`);
+    }
+    ok(!h.errors.length && !k.errors.length, 'no page errors (ended after 0 rounds)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
 };
 
 S.seats = async () => {
@@ -682,7 +715,7 @@ S.seats = async () => {
   const e = state(fb, code);
   ok(e.mo.how === 'early' && e.mo.rows.length === 4 && !e.mo.rows.some(x => x.name === 'Tai') && e.seats.some(x => x.name === 'Tai') && e.phase === 'lobby', 'ended early; Tai seated for the new game', e.mo);
   await sleep(1500);
-  ok(/Match ended early/.test(await txt(k2, '#mid')) && !(await k2.isVisible('#show')), 'players see "Match ended early", no champion show');
+  ok(/Match ended early · after \d+ rounds?/.test(await txt(k2, '#show')) && (await k2.isVisible('#show .pod')), 'players see the ended-early show with the podium (A.19)', await txt(k2, '#show'));
   await click(h, '[data-a=tolobby]'); await until(() => !state(fb, code).mo, 10000, 'back to lobby');
   const l = state(fb, code);
   ok(l.round === 0 && l.scores.every(x => x === 0) && l.seats.length === 5, 'back to lobby: everyone at 0', l.scores);
@@ -702,14 +735,14 @@ S.settings = async () => {
   ok(/Asha is setting up the table/.test(await txt(k, '#mid')), 'players see the host is setting up', await txt(k, '#mid'));
   // points limit: + steps by 25 (A.18), the estimate follows, typing is clamped
   await click(h, '#mid [data-a=lent][data-t=pts]'); await until(() => state(fb, code).set.len.t === 'pts', 5000, 'custom points');
-  ok(state(fb, code).set.len.v === 50 && /≈ 4 rounds with 4 players/.test(await txt(h, '#mid .est')), 'points limit starts at 50 (≈ 4 rounds) with an estimate', await txt(h, '#mid .est'));
+  ok(state(fb, code).set.len.v === 50 && /≈ 3 rounds with 4 players/.test(await txt(h, '#mid .est')), 'points limit starts at 50 (≈ 4 rounds) with an estimate', await txt(h, '#mid .est'));
   for (let n = 0; n < 3; n++) await click(h, '#mid [data-a=lens][data-t=pts][data-d="1"]');
   await until(() => state(fb, code).set.len.v === 125, 5000, '125 after three taps');
   await h.fill('#mid .lenv[data-t=pts]', '273'); await h.press('#mid .lenv[data-t=pts]', 'Enter'); await until(() => state(fb, code).set.len.v === 273, 5000, 'typed 273');
   await click(h, '#mid [data-a=lens][data-t=pts][data-d="-1"]'); await until(() => state(fb, code).set.len.v === 250, 5000, '− from 273 lands on 250');
   await h.fill('#mid .lenv[data-t=pts]', '5000'); await h.press('#mid .lenv[data-t=pts]', 'Enter');
   await until(() => state(fb, code).set.len.v === 1000, 5000, 'clamped to 1000');
-  ok(/≈ 93 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
+  ok(/≈ 86 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate at 1000', await txt(h, '#mid .est'));
   // rounds: hold + to repeat; typing 0 gives 1
   await click(h, '#mid [data-a=lent][data-t=rounds]'); await until(() => state(fb, code).set.len.t === 'rounds', 5000, 'custom rounds'); ok(state(fb, code).set.len.v === 4, 'rounds start at 4', state(fb, code).set.len);
   const bx = await h.locator('#mid [data-a=lens][data-t=rounds][data-d="1"]').boundingBox(); await h.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await h.mouse.down(); await sleep(1300); await h.mouse.up();
@@ -724,7 +757,7 @@ S.settings = async () => {
   await click(h, '#mid [data-a=set][data-f=hints][data-v="0"]'); await click(h, '#mid [data-a=set][data-f=timer][data-v="45"]');
   await until(() => { const o = state(fb, code).set; return o.len.v === 150 && o.hints === false && o.timer === 45; }, 5000, 'settings chosen');
   ok(!(await h.locator('#mid [data-f=ai]').count()) && /think time/.test(await txt(h, '#mid')), 'setup screen: no AI level, think time stays');
-  ok(/≈ 12 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
+  ok(/≈ 11 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
   await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
   ok(await inView(h, '#go [data-a=deal]') && await inView(h, '#go .b-share'), 'lobby: Deal and the invite on screen without scrolling (A.18)');
   ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the bar has Deal and the WhatsApp invite; the invite box waits for the round');

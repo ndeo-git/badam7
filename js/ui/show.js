@@ -4,14 +4,16 @@
  *
  * Round show (A): the final card gets its moment first (finale), then the winner banner with fanfare and confetti,
  * then the other players one by one in ascending points with their leftover cards and totals (A.11), and the
- * limit-bust tease. Champion show (A.9): after the round show, on every phone that sees the match end.
+ * limit-bust tease. Champion show (A.9): after the round show, on every phone that sees the match end; a match the
+ * host ended early gets the same show with its standings so far (A.19). A match ended before any round finished gets
+ * a short "Match ended" note instead.
  * Each phone runs its own show, only if it saw the round end; tapping skips; the scores panel waits for it.
  *
  * Depends on: session.js, ui/view.js, ui/dom.js, ui/sound.js, ui/render.js. Never put here: Firebase code.
  */
 
 import { session } from '../session.js?v=A.19';
-import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.19';
+import { byId, escapeHtml, reducedMotion, toast } from './dom.js?v=A.19';
 import { finaleSound, winnerFanfare, revealSound, championFanfare, boing } from './sound.js?v=A.19';
 import { render } from './render.js?v=A.19';
 import {
@@ -27,8 +29,10 @@ import {
   limitBustText,
   isGameOverShown,
   standingName,
+  standingPlaces,
   SEAT_COLORS,
 } from './view.js?v=A.19';
+import { NO_ROUND_MATCH_END } from '../engine/match.js?v=A.19';
 
 /** How long the final card is shown before the winner banner (shorter with reduced motion). */
 export const finaleMs = () => (reducedMotion.matches ? 2800 : 4800);
@@ -227,15 +231,24 @@ function confetti() {
   }
 }
 
-/** @param {import('../model/schema.js').StandingRow[]} rows */
-export const podiumHtml = rows =>
-  `<div class="pod">${[1, 0, 2]
-    .filter(place => rows[place])
+/**
+ * The podium: the top three in their usual spots. The medal follows the place, so players who tie share a medal.
+ * @param {import('../model/schema.js').MatchOver} over
+ */
+export function podiumHtml(over) {
+  const rows = over.standings;
+  const places = standingPlaces(over);
+  return `<div class="pod">${[1, 0, 2]
+    .filter(position => rows[position])
     .map(
-      place =>
-        `<div class="p${place + 1}"><span>${['🥇', '🥈', '🥉'][place]}</span><b>${standingName(rows[place])}</b><small>${rows[place].total} pts</small><i></i></div>`
+      position =>
+        `<div class="p${position + 1}"><span>${['🥇', '🥈', '🥉'][places[position] - 1] || '🏅'}</span><b>${standingName(rows[position])}</b><small>${rows[position].total} pts</small><i></i></div>`
     )
     .join('')}</div>`;
+}
+
+/** "Match ended early · after 2 rounds": how a match the host ended early is labelled. @param {number} rounds */
+export const endedEarlyText = rounds => `Match ended early · after ${rounds} round${rounds === 1 ? '' : 's'}`;
 
 /** The game-over snapshot this phone has already celebrated ('' = none; undefined until the first state). */
 let championSeen = /** @type {string|undefined} */ (undefined);
@@ -255,13 +268,33 @@ export function checkChampion() {
   }
   if (!over || id === championSeen || show) return;
   championSeen = id;
-  if (over.how === 'won') startChampionShow();
+  startChampionShow();
 }
 
-/** The champion show: fanfare, confetti twice, the champion's name and the podium; it closes itself after a while. */
+/** The status line this phone last saw (undefined until the first state, so opening a table shows nothing). */
+let statusSeen = /** @type {string|undefined} */ (undefined);
+
+/**
+ * A match ended before any round finished: no podium, just a short note on every phone. It comes from the status
+ * line the host already writes, so it needs no extra writes and works with older hosts too.
+ */
+export function checkEmptyMatchEnd() {
+  if (!session.hasState) return;
+  const status = game().statusLine || '';
+  if (statusSeen !== undefined && status !== statusSeen && status === NO_ROUND_MATCH_END) {
+    toast('Match ended · no round was finished');
+  }
+  statusSeen = status;
+}
+
+/**
+ * The champion show: fanfare, confetti twice, the champion's name (or "Match ended early" and the number of rounds)
+ * and the podium; it closes itself after a while.
+ */
 function startChampionShow() {
   const over = /** @type {import('../model/schema.js').MatchOver} */ (game().matchOver);
   const champion = over.standings[0];
+  const early = over.how !== 'won';
   const current = (show = {
     champion: true,
     id: over.id,
@@ -273,9 +306,12 @@ function startChampionShow() {
   });
   const who = champion.playerId === session.playerId ? 'You are' : escapeHtml(champion.name) + ' is';
   const tieBreak = TIE_BREAK_TEXT[/** @type {'wins'} */ (over.tieBreak)];
+  const banner = early
+    ? `<div class="shwin"><span>🏁</span><h2>Final standings</h2><p>${endedEarlyText(over.finishedRounds)}</p></div>`
+    : `<div class="shwin"><span>🏆</span><h2>${who} the champion!</h2><p>${champion.total} points after ${over.finishedRounds} round${over.finishedRounds === 1 ? '' : 's'}${tieBreak ? ' · ' + tieBreak : ''}</p></div>`;
   byId('show').innerHTML =
-    `<div class="shwin"><span>🏆</span><h2>${who} the champion!</h2><p>${champion.total} points after ${over.finishedRounds} round${over.finishedRounds === 1 ? '' : 's'}${tieBreak ? ' · ' + tieBreak : ''}</p></div>` +
-    `${podiumHtml(over.standings)}<button type="button" class="shbtn" data-a="showx">See final standings</button>`;
+    banner +
+    `${podiumHtml(over)}<button type="button" class="shbtn" data-a="showx">See final standings</button>`;
   byId('show').hidden = false;
   byId('show').scrollTop = 0;
   championFanfare();

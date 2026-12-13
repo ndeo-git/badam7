@@ -192,6 +192,19 @@ export const standingName = row =>
   (row.isAI ? ' <span class="tag">AI</span>' : '') +
   (row.playerId === session.playerId ? ' (you)' : '');
 
+/**
+ * Each row's place in the final standings. A champion is 1st (tie-breaks decided it) and the rest follow in order.
+ * A match ended early has no champion: places come from the totals of the finished rounds, and ties share a place
+ * (1, 2, 2, 4).
+ * @param {import('../model/schema.js').MatchOver} over
+ * @returns {number[]}
+ */
+export function standingPlaces(over) {
+  const rows = over.standings;
+  if (over.how === 'won') return rows.map((_, index) => index + 1);
+  return rows.map(row => 1 + rows.filter(other => other.total < row.total).length);
+}
+
 /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. @param {number} n */
 export const ordinal = n =>
   n +
