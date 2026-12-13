@@ -47,7 +47,7 @@ class FakeFB {
   async attach(page, opt = {}) {
     const ctx = { page, name: opt.name || 'page', auth: null, user: opt.user || null, L: new Map(), od: new Map(), q: Promise.resolve() };
     this.pages.add(ctx);
-    await page.exposeBinding('__fbCall', (src, m) => this.call(ctx, m));
+    await page.exposeBinding('__fbCall', async (src, m) => { if (this.hold) await this.hold(ctx.name, m.op, norm(m.path)); return this.call(ctx, m); }); // a test may set hold(name, op, path) to hold a page's calls back
     await page.addInitScript(u => { window.__testUser = u; }, opt.user || null);
     await page.route(/gstatic\.com\/firebasejs\/.*\.js$/, r => r.fulfill({ contentType: 'text/javascript', body: /app-compat/.test(r.request().url()) ? SHIM : '' }));
     page.on('close', () => this.drop(ctx));

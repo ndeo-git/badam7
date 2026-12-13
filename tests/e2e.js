@@ -469,10 +469,18 @@ S.cleanup2 = async () => {
     hosted1: { state: st({ upd: T - 90 * H }), host: { k: 'pzz2', at: T - 10 * 60000 } },                                               // a host lease 10 min old: never touched
   } });
   const admin = async name => { const p = await open(fb, name, { user: { email: ADMIN }, viewport: { width: 1200, height: 900 } }); p.on('dialog', d => d.accept()); await p.goto(ORIGIN + '/admin.html'); await click(p, '[data-a=in]'); return p; };
+  // the worst order for two tabs, every time: both list the tables, then tab 2's claim on each due table waits until
+  // tab 1 has archived and removed it (its claim then finds no lease at all)
+  let tab2Listed, tab1Done; const listed = new Promise(r => (tab2Listed = r)), done = new Promise(r => (tab1Done = r));
+  fb.hold = async (name, op, p) => {
+    if (!/^t\/[^/]+\/host$/.test(p)) return;
+    if (name === 'admin2') { tab2Listed(); await done; } else if (name === 'admin1') await listed;
+  };
   const [x, y] = await Promise.all([admin('admin1'), admin('admin2')]);
-  await until(() => !fb.get('t/done1') && !fb.get('t/mid2'), 15000, 'cleanup by two tabs');
-  await sleep(1500);
+  await until(() => !fb.get('t/done1') && !fb.get('t/mid2'), 15000, 'cleanup by tab 1'); tab1Done();
+  await sleep(2500); fb.hold = null;
   ok(Object.keys(fb.get('archive/done1') || {}).length === 1 && Object.keys(fb.get('archive/mid2') || {}).length === 1, 'two tabs at once: each table archived exactly once', fb.get('archive'));
+  ok(!fb.get('t/done1') && !fb.get('t/mid2'), 'the late tab leaves no lease-only stub behind', [fb.get('t/done1'), fb.get('t/mid2')]);
   ok(['fresh1', 'mid1', 'here1', 'hosted1'].every(c => fb.get('t/' + c + '/state')), 'kept: finished 20 h ago, abandoned 30 h ago, someone online, a fresh host lease');
   ok(Object.keys(fb.get('archive') || {}).sort().join() === 'done1,mid2', 'nothing else archived');
   const d = Object.values(fb.get('archive/done1'))[0]; ok(d.s.st === 'over' && Object.keys(d.log).length === 2, 'the event log is kept in the archive', d);

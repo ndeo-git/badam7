@@ -928,6 +928,19 @@ function tablesPanel() {
 }
 
 /**
+ * Did our cleanup claim land on a table another admin tab had just archived and removed? Then all that's there is
+ * our own lease (the claim found no lease and wrote one, bringing the table back as a stub), though the table had
+ * more than a lease when this page listed it. Without this check the stub would be archived a second time.
+ * @param {string} code
+ * @param {*} fresh  The table as stored, read after the claim.
+ */
+function claimedAGhost(code, fresh) {
+  const listed = data.tables[code];
+  const onlyOurLease = Object.keys(fresh).every(key => key === 'host');
+  return onlyOurLease && !!listed && Object.keys(listed).some(key => key !== 'host');
+}
+
+/**
  * Archives a table (a compact summary and its whole event log, at archive/<code>/<push id>) and removes its live
  * data. Cleanup first takes the table's host lease, which only works on a lease over an hour old, so a second admin
  * tab can't take the same table and no phone can be hosting it; then it re-reads the table and stops if anyone came
@@ -956,9 +969,11 @@ async function archiveAndRemove(code, reason) {
   const info = tableInfo(code, fresh);
   if (
     reason === 'cleanup' &&
-    !(info.online === 0 && info.quietFor > info.quietLimit && info.leaseHolder === CLEANUP_LEASE)
+    (claimedAGhost(code, fresh) ||
+      !(info.online === 0 && info.quietFor > info.quietLimit && info.leaseHolder === CLEANUP_LEASE))
   ) {
-    // someone came back meanwhile: give the lease back and leave the table alone
+    // someone came back meanwhile, or another admin tab already archived it: give the lease back (that also removes
+    // the lease-only stub our claim made) and leave the table alone
     await tableRef
       .child('host')
       .transaction(
