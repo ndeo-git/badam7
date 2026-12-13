@@ -3,7 +3,7 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.18 (lobby and host UI polish), live since 2026-12-10.
+- **Current version:** A.19 (Hard AI endgame awareness, Badam 7 name, ended-early show), live since 2026-12-13.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -295,7 +295,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Checks:** new screenshot baselines for 01-lobby, 02-setup and 03-settings-panel. Everything else stays
     identical, the replay stays identical, and `mixed` runs against A.17.
 
-- **A.19 — Hard AI endgame awareness**
+- **A.19 — Hard AI endgame awareness** (done, live; as built: see the plan below and CHANGELOG.md)
   - **Name: Badam 7** (UI text only; stored keys, link and repo unchanged). A small, separate UI item:
     - Main name becomes **Badam 7**; सत्ती लावणी stays visible as the Devanagari subtitle, so Satti Lavani keeps its
       place.
