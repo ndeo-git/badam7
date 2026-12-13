@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-12: Docs: PERSONALITY.md design and roadmap entries; Teen Patti planned after 5-3-2 (COMMIT).
 - 2026-12-12: Test harness fix (tests only): right after a release the previous page and this one share a version, and the harness served every page's modules from git (the release), so changes made since went untested. Now it serves the working copy when the versions match. The admin cleanup race fix stays on branch `cleanup-race` for A.19 (84e9b30).
 - 2026-12-10: A.18 released: pushed to `main` (61ccd2c, no rules change); the 37 live files match the repo. After the release (d3cffd7, docs and tests only): CLAUDE.md marks A.18 live; e2e `mixed` runs against A.18 (61ccd2c).
 - 2026-12-10: A.18 fix (4a0063f): no lobby flash before the setup screen. The page drew its empty placeholder state (and, after a reload, the table's state) as a guest's lobby until its first lease check made it host. Now a creator's page shows no panel until that check answers, so the first screen is ① Settings after "Start a new table", a reload during setup and "Reopen my last table", and the host's own lobby after a reload. Joining players are unchanged. New e2e `firstscreen` records every screen from the first frame.

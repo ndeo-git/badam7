@@ -10,6 +10,7 @@ relatives over WhatsApp links. No accounts for players.
   - **ARCHITECTURE.md:** how the code fits together (module map, data layout, the life of a move, the host lease,
     game modules).
   - **CHANGELOG.md:** what changed when, and each phase's detailed plan.
+  - **PERSONALITY.md:** the planned table personality, narrator and line banks. Not built yet.
 
 ## House rules (Badam 7)
 
@@ -203,6 +204,9 @@ relatives over WhatsApp links. No accounts for players.
   - the Phase B/C visuals.
 - **The lobby supports each game's player counts,** with AI players filling empty seats.
 - **One codebase:** browser, iPhone and Android apps cross-play at the same tables (e.g. Capacitor).
+- **Keep room for the personality layer** (PERSONALITY.md): each game reports its notable moments through `env.emit`
+  with a named moment type and plain facts (who, which card, scores), not finished sentences. Don't hard-code new
+  chatty player-facing text in game modules; keep announcement wording in the UI where practical.
 
 ### Design goal: efficiency (bandwidth and storage, every phase from A.15 on)
 
@@ -288,6 +292,19 @@ Done phases and their detailed plans: CHANGELOG.md.
     identical, the replay stays identical, and `mixed` runs against A.17.
 
 - **A.19 — Hard AI endgame awareness**
+  - **Name: Badam 7** (UI text only; stored keys, link and repo unchanged). A small, separate UI item:
+    - Main name becomes **Badam 7**; सत्ती लावणी stays visible as the Devanagari subtitle, so Satti Lavani keeps its
+      place.
+    - Change: `<title>` in index.html ("Badam 7") and admin.html ("Badam 7 — admin"); the index.html header (h1
+      "Badam 7", the `.sub` line "सत्ती लावणी · Satti Lavani"); admin.html's h1 ("Badam 7 admin"); the WhatsApp invite
+      in `js/ui/render.js` ("Badam 7! 🃏 Tap to join…"); the game module's `name` in `js/games/badam7/index.js`
+      ("Badam 7 (Satti Lavani)"); the CLAUDE.md title and project line.
+    - Add one line where the rules or help text appear: "Known in Vidarbha as Satti Lavani (सत्ती लावणी)."
+    - Check the header still fits at 390 px with the ⚙, Feedback and bell buttons, and that Yatra One still renders
+      the Devanagari subtitle.
+    - Do it as its own commit inside A.19, before the AI work: run `node tests/compare.js --allow-header` for that
+      commit (only the header strip should differ), then re-record the baselines.
+    - `mixed` must pass: old pages only see a different title and header text.
   - **A danger score** replaces the yes/no "near" flag:
     - 1 card is more urgent than 2 cards;
     - Sure is more urgent than Not sure, which is more urgent than no call;
@@ -395,13 +412,21 @@ Done phases and their detailed plans: CHANGELOG.md.
   - Players browse open tables by name (seats filled out of the maximum, whether watchers are allowed) and join one.
   - Enables "Yes (any)" watchers. Needs moderation basics: mute, remove, report.
 
-- **More games: 5-3-2 and 7-8** (after the server-side game)
-  - Trick-taking modules on the game-module interface (see the sketch in ARCHITECTURE.md).
+- **Table personality** (after the server-side game and per-move deltas; design in PERSONALITY.md)
+  - The host picks a mood (Ghar / Masti / Shaant) and a household (plain English by default); a game-agnostic
+    narrator and AI characters speak at the moments each game emits.
+  - Unveiled as one release, not piecemeal.
+  - A live AI commentator is a later paid host extra (see App Store).
+
+- **More games: 5-3-2, then Teen Patti, then 7-8** (after the server-side game)
+  - 5-3-2 and 7-8: trick-taking modules on the game-module interface (see the sketch in ARCHITECTURE.md).
   - Hidden hands and trump calls need the server-side game.
+  - Teen Patti is a betting game: chips only, never real money; hidden hands need the server-side game; the App
+    Store rates simulated gambling, so check its age rating before launch.
 
 - **App Store** (after the server-side game)
-  - **Pricing:** free to download and join. Optional paid extras for hosts (card decks, table themes, music), and a
-    tip jar ("Buy me a chai").
+  - **Pricing:** free to download and join. Optional paid extras for hosts (card decks, table themes, music,
+    personality packs and a live AI commentator), and a tip jar ("Buy me a chai").
   - **Audience:** Marathi and Indian diaspora families, via WhatsApp.
   - **Build:** one codebase (e.g. Capacitor), cross-play with the browser.
 
