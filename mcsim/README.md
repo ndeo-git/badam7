@@ -22,7 +22,7 @@ copy). Needs Node 22.12+ (it `require`s the repo's ES modules).
 Recommended settings for porting: K = 200 deals, `ctx = { mode: 'pts' }`, endgame on, `mc8` (the game's last 8 moves).
 
 **Open items before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
-remove the clip in `utility`'s points goal (`mc.js`); make `sim.js` call Sure / Not sure exactly as the game does,
-then rerun `mcptsK200`, `pts3`, `pts5` and `matchP`; settle the Mavshi case by exact enumeration.
+the clip on the points goal is removed (`utility` in `mc.js`; rerun: no measurable change). The Mavshi case
+accepts 3♣ as well as J♥. The Sure / Not-sure calls in `sim.js` match the game's (checked).
 
 `out/` and `node_modules/` are git-ignored.

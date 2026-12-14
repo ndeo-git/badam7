@@ -415,7 +415,7 @@ Fully specified positions (legal board, history, hand sizes, turn order, match s
 - Start with 30–40 high-value positions; add one every time a human spots a bad move.
 - Categories: gate preservation, free moves and tempo, immediate exit threats, last-card strategy, own-card dependencies, self-contained hands, forced release, match standings, threshold targeting, pass inference, deceptive opponent plays.
 - Positions with a proven outcome must pass on every seed. Uncertain positions are judged on aggregate.
-- **Settle disputed positions exactly.** When a hand-made case and the AI disagree and few cards are unseen, enumerate every deal consistent with the passes and calls and play each candidate out against all of them, rather than adding simulations. First: the Mavshi case in `tests/ai-cases.js` (the AI plays 3♣ where the case expects J♥).
+- **Settle disputed positions exactly.** When a hand-made case and the AI disagree and few cards are unseen, enumerate every deal consistent with the passes and calls and play each candidate out against all of them, rather than adding simulations. Example: the Mavshi case in `tests/ai-cases.js`, where the AI plays 3♣ and the case expected J♥; Nikhil accepts both.
 - The cases in `tests/ai-cases.js` move to this format: a set of acceptable moves per position, not one required move.
 
 ### 10.5 Blunder severity
@@ -500,6 +500,5 @@ From the stage 2 simulations and the review of the simulator code (Dec 14, 2026)
 - **BlockRisk:** hand sizes only inside the simulations; the pass-aware version is deferred (6.2, 11.1).
 - **Near-ties:** δ in points, within the estimate's noise, shipped only with no measurable loss (8.3).
 - **Golden positions:** disputed positions are settled by exact enumeration; cases list acceptable moves (10.4).
-- **Simulator fidelity:** the simulator must give the live AI the same Sure / Not-sure calls as the game (a call is renewed at 2 and at 1 card, and upgraded to Sure when a play frees the player). Headline results are rerun after that fix.
 
 **Not to change:** persistent particles, ISMCTS, fully Bayesian simulated opponents, phase weights, neural networks, reinforcement learning, full game-tree search. Individual opponent learning, archetypes and learned match models stay deferred.

@@ -383,10 +383,9 @@ Done phases and their detailed plans: CHANGELOG.md.
   - Then **Expert AI**: the Monte Carlo AI from `docs/ai/` (spec v2.2), as a new level alongside Hard; Hard stays
     the fallback. It must beat Hard in the simulator (`mcsim/`).
     - **Before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
-      1. remove the clip on the points goal;
-      2. give Hard the game's own Sure / Not-sure calls in `mcsim`, then rerun the headline experiments;
-      3. settle the Mavshi case by exact enumeration (the AI plays 3♣ where the case expects J♥); the cases then
-         list acceptable moves.
+      1. remove the clip on the points goal (done 2026-12-14: no measurable change);
+      2. the cases list acceptable moves; the Mavshi case accepts 3♣ as well as J♥ (Nikhil: a calculated risk).
+      - Checked, nothing to fix: `mcsim` gives Hard the same Sure / Not-sure calls as the game.
     - **Port:** points goal, 200 deals, priority-order endgame, the game's last 8 moves; the anytime loop (batches of
       25, stop at about 250 ms, fall back to Hard under 50 deals); 6–8 players benchmarked first or played as Hard.
     - **After porting:** a small random choice among near-equal moves (within 0.25 points), only with no measurable

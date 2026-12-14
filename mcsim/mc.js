@@ -107,9 +107,9 @@ function utility(pts, winner, me, ctx) {
   const n = pts.length;
   if (!ctx || ctx.mode === 'round' || ctx.mode === 'pts') {
     let opp = 0; for (let j = 0; j < n; j++) if (j !== me) opp += pts[j];
-    const q = Math.max(-1, Math.min(1, (opp / (n - 1) - pts[me]) / 50));
-    if (ctx && ctx.mode === 'pts') return q;
-    return 0.7 * (winner === me ? 1 : -1) + 0.3 * q;
+    const gap = (opp / (n - 1) - pts[me]) / 50; // points goal: not clipped (spec v2.2, 7.3); 50 only sets the scale
+    if (ctx && ctx.mode === 'pts') return gap;
+    return 0.7 * (winner === me ? 1 : -1) + 0.3 * Math.max(-1, Math.min(1, gap)); // v2.1 casual goal, unchanged
   }
   // limit match
   const totals = ctx.scores.map((s, j) => s + pts[j]);

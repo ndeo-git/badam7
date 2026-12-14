@@ -72,7 +72,7 @@ Ship it as a **new level alongside Hard** (for example “Expert”), not as a r
 - **Opponents:** your live AI file (`js/games/badam7/ai.js`, A.19), called exactly as the game calls it, with the game's 8-move history and Sure / Not-sure calls. Rules from your `rules.js`; points-limit matches use your live rules (limit reached ends the match; ties go to rounds won, then last-round points, then sudden death, counted here as a shared win).
 - **Fairness:** each deal is played once per seat with seats rotated; differences are paired per deal. Every AI move is checked for legality (none failed). The Monte Carlo AI is given only its own hand, the piles, hand sizes and the public history; its deal sampler was checked to produce every valid deal equally often (3 valid deals in the spec's example: 33.5% / 33.4% / 33.2% over 30,000 samples).
 - **Not built:** behavioural weighting, tactical check, time cap, per-player calibration (stage 3 and later of the spec).
-- **Caveats:** the simulator gives Hard slightly different Sure / Not-sure calls than the game does (a call, once made, is never renewed or upgraded), so the headline numbers are to be rerun after that fix (follow-up 2). Results are against your Hard AI, not humans; Hard may be easier or harder to beat than your relatives. Server timings, not phones. 6–8 player tables and rounds-mode matches were not tested. Match results have wide margins (±2 percentage points over 2,000 matches).
+- **Caveats:** results are against your Hard AI, not humans; Hard may be easier or harder to beat than your relatives. Server timings, not phones. 6–8 player tables and rounds-mode matches were not tested. Match results have wide margins (±2 percentage points over 2,000 matches).
 - **Rerun:** the simulator is the repo's `mcsim/` folder (it reads the live AI from the repo): `node exp.js <experiment> <shard> <shards>`, then `node analyze.js <experiment>`. `runall.sh` runs experiments two at a time. Experiments are listed at the top of `exp.js`.
 
 ## Follow-up: decisions after the code review (Dec 14, 2026)
@@ -81,11 +81,11 @@ Decided by Nikhil, in this order. Spec v2.2 records the design changes.
 
 | # | Item | Decision | Status |
 | --- | --- | --- | --- |
-| 1 | The points goal is clipped at a 50-point gap per round | Remove the clip (the divisor stays, as scale only). Rerun `mcptsK200` and `pts3`; expect no change at 4+ players, a small gain at 3 | To do, before porting |
-| 2 | The simulator's Sure / Not-sure calls are never renewed or upgraded | Call exactly as the game does, from the repo's own rules (at 2 and at 1 card, and "now SURE"). Rerun `mcptsK200`, `pts3`, `pts5`, `matchP`; if the −0.91 edge shrinks, the true edge was smaller | To do, before porting |
+| 1 | The points goal is clipped at a 50-point gap per round | Remove the clip (the divisor stays, as scale only). Rerun `mcptsK200` and `pts3`. Result: no change (4 players −0.91 ± 0.38, 27.9% rounds won; 3 players −1.93 ± 0.56, 37.1%): the clip almost never applied | Done |
+| 2 | Raised in review: the simulator's Sure / Not-sure calls might differ from the game's | Checked against the game's code: they match (recomputed after every play for each player at 1–2 cards with the same test, so renewed at 2 and 1 card and upgraded to Sure). Nothing to fix | Closed |
 | 3 | BlockRisk ignores passes | Leave it. Deferred ablation; try only if the AI is weak around opponents with 1–2 cards, keep only if it beats this version | Deferred |
 | 4 | `mcPick` always takes the first best move | Randomize among moves within 0.25 points of the best and within the estimate's noise; ship only with no measurable loss | After porting |
 | 5 | The `mc` bot sees the whole round | Port with the game's 8 moves; `mc8` is the reference bot. Don't lengthen the game's history (bandwidth) | Decided |
-| 6 | Mavshi case: the AI plays 3♣, the case expects J♥ | Settle by exact enumeration of the 60 consistent deals; then the case lists acceptable moves | To do, before porting |
+| 6 | Mavshi case: the AI plays 3♣, the case expects J♥ | Nikhil accepts 3♣ as a calculated risk (it keeps J♥ as the gate on Q♥ K♥, 25 points in others' hands, for the same 1-in-6 chance that Mavshi goes out at once). When the cases move to acceptable sets, this one accepts J♥ and 3♣. The exact enumeration of the 60 consistent deals is optional | Decided |
 
-Items 1, 2 and 6 come before any port into the game. Then this report gets the rerun numbers.
+Item 1 is done; the numbers above stand.
