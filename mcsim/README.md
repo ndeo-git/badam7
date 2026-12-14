@@ -1,6 +1,6 @@
 # mcsim — Monte Carlo AI simulator (research, not part of the game)
 
-Standalone Node simulator: the Monte Carlo AI from the spec (`docs/ai/hard-ai-strategy-spec-v2.md`, v2.1, stage 2)
+Standalone Node simulator: the Monte Carlo AI from the spec (`docs/ai/hard-ai-strategy-spec-v2.md`, v2.1 stage 2; the spec is now v2.2)
 against the live AI levels in this repo. Results: `docs/ai/hard-ai-simulation-results.md`.
 
 Nothing here is loaded by `index.html` or `admin.html`, and `tests/lint.js` doesn't check it. It reads the repo's
@@ -19,6 +19,10 @@ copy). Needs Node 22.12+ (it `require`s the repo's ES modules).
 | `cases.js` | runs `tests/ai-cases.js` from the repo with the Monte Carlo AI |
 | `test_sampler.js` | checks the deal sampler is uniform and valid |
 
-Recommended settings for porting: K = 200 deals, `ctx = { mode: 'pts' }`, endgame on.
+Recommended settings for porting: K = 200 deals, `ctx = { mode: 'pts' }`, endgame on, `mc8` (the game's last 8 moves).
+
+**Open items before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
+remove the clip in `utility`'s points goal (`mc.js`); make `sim.js` call Sure / Not sure exactly as the game does,
+then rerun `mcptsK200`, `pts3`, `pts5` and `matchP`; settle the Mavshi case by exact enumeration.
 
 `out/` and `node_modules/` are git-ignored.

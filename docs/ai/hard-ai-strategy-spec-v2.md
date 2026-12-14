@@ -1,8 +1,8 @@
-# Badam 7 Hard AI strategy spec v2.1
+# Badam 7 Hard AI strategy spec v2.2
 
 Dec 14, 2026 · @Nikhil Deo
 
-v2 makes the AI play to **win the match**, not just the round, and simplifies the machinery. It replaces [v1](https://claude.ai/artifact/JhBHJX5QJH1NaWytx1xaPp) and incorporates the external critical review and the reviewer's answers to eight design questions. v2.1 adds the corrections from the v2 critical review: a tactical safety check, a corrected match win probability, stricter tie handling, an interruptible time budget, clarified details and a quality-testing plan. The spec is now frozen for implementation; further changes should come from tests and playtesting. Guiding rule from that review: every layer of intelligence must earn its place by improving play within the same time budget.
+v2 makes the AI play to **win the match**, not just the round, and simplifies the machinery. It replaces [v1](https://claude.ai/artifact/JhBHJX5QJH1NaWytx1xaPp) and incorporates the external critical review and the reviewer's answers to eight design questions. v2.1 adds the corrections from the v2 critical review: a tactical safety check, a corrected match win probability, stricter tie handling, an interruptible time budget, clarified details and a quality-testing plan. v2.2 adopts the findings of the stage 2 simulations ([results](hard-ai-simulation-results.md)) and the review of the simulator code (11.4). The spec is now frozen for implementation; further changes should come from tests and playtesting. Guiding rule from that review: every layer of intelligence must earn its place by improving play within the same time budget.
 
 ## 1. Purpose, rules and match settings
 
@@ -27,7 +27,7 @@ The host picks one ending mode per game. A game never has both.
 - **Tie for lowest:** the tied player with more round wins wins. If still tied, they share the win equally: with k tied winners, each gets 1/k of a win.
 - **Threshold check:** “goes over X” means cumulative > X. Keep the comparison configurable (> or ≥) in code.
 - The host can also end a game early. The AI ignores this possibility.
-- With no match settings (a single casual round), the AI uses the single-round utility in section 7.3.
+- With no match settings, and by default in matches too (v2.2), the AI uses the round utility in section 7.3.
 
 ### Scope
 
@@ -92,6 +92,7 @@ The last row removes the v1 flaw where simulated players were effectively omnisc
 - **Pass rule:** when p passes, every card playable at that moment goes into `cannotHold[p]`, permanently.
 - **Play rule:** remove the card from `unseen`, add to `played`, decrement `handSize[p]`.
 - A valid deal gives each opponent exactly `handSize[p]` cards from `unseen`, none from `cannotHold[p]`.
+- **History length (v2.2):** the game keeps only the last 8 moves, so passes older than that are lost. Build with these 8 moves; the simulations showed no measurable difference from the whole round (+0.35 vs +0.26). Don't lengthen the game's history for the AI: it would grow every state write (bandwidth goal).
 
 ### 4.2 Fresh deal generation: completion-count sampling
 
@@ -185,6 +186,8 @@ r\_q is q's hand size; I\_q(c) is 0 if c is in `cannotHold[q]` (or, inside a rol
 
 θ\_q is how much q finishing hurts me in match terms: 1.0 if q is my competitive target, or if the round ending now would leave me losing the match; 0.25 otherwise. Indirect releases (I unlock a card for one player, which unlocks q) and “let a harmless player finish” are left to the simulations, which score them through the match utility.
 
+**As built (v2.2):** inside the simulations, P̂ uses hand sizes only (I\_q(c) = 1): the imagined players carry no pass history. A pass-aware version is a deferred ablation (11.1), to be tried only if the AI shows a weakness around opponents with 1–2 cards, and kept only if it beats this version.
+
 ### 6.3 Opponent choice model
 
 For a player with seat view V and legal set A (|A| ≥ 2):
@@ -214,6 +217,8 @@ P(a \mid V) = (1-\varepsilon)\,\frac{e^{\alpha\, s(a)}}{\sum_{a' \in A} e^{\alph
 ## 7. Match-aware utility
 
 Every simulated round ends with updated cumulative scores S′ and round wins W′. Utility U is on one scale from −1 (certain match loss) to +1 (certain match win).
+
+**Status (v2.2): behind a setting, off by default.** In simulations of matches to 100 points it won 26.8% of matches against 27.8% for the round utility (7.3), so it is not better yet. The AI uses 7.3 in every round until a test shows the match utility helps (for example with longer matches or rounds mode).
 
 ### 7.1 If the match ends after this round
 
@@ -245,9 +250,11 @@ This restores fairness under the model, though real scores are correlated within
 
 This is deliberately simple. It makes nearby rivals matter much more than distant ones, and it makes ending the match attractive when the AI is ahead and unattractive when behind.
 
-### 7.3 Single casual round (no match settings)
+### 7.3 Round utility: the points gap (every round, v2.2)
 
-Going out matters most: U = 0.7 × W + 0.3 × Q, where W = +1 if the AI goes out and −1 otherwise, and Q = (−my points + mean opponent points) / 50, clipped to \[−1, 1\]. The 0.7 / 0.3 split is configurable. Without W, a round loss with scores (1, 0, 45, 45) would rate above a round win with (0, 5, 8, 2).
+U = (mean opponent points − my points) / 50, **not clipped**. The divisor only sets the scale; clipping at ±1 would score a very lopsided round the same as a merely bad one, and the family plays for the lowest total.
+
+v2.1's casual-round utility (U = 0.7 × W + 0.3 × Q, with W = ±1 for going out) was tested and rejected: it wins more rounds but leaves the AI with more points (+0.26 against −0.51 points per round relative to Hard at 100 deals; +0.08 against −0.91 at 200).
 
 ### 7.4 Worked example: threshold targeting
 
@@ -286,7 +293,7 @@ For each candidate move m and each sampled deal i:
 
 - Play m, then let the simulator run to the end of the round.
 - Every simulated decision, mine and opponents', uses the shared policy (6) on that player's seat view only. Opponents sample with α = 0.25; the simulated AI samples with α = 2.
-- Score the result with the match utility (7).
+- Score the result with the utility (7: the round utility 7.3 by default).
 - **Common random numbers:** every candidate uses the same deals and, for deal i, the same random seed.
 
 A move's value is the weighted mean of U over deals.
@@ -309,7 +316,7 @@ For the current best move b and each other move m, use per-deal differences D\_i
 
 - Mean difference = weighted mean of D\_i. Standard error SE = weighted standard deviation of D\_i / √ESS.
 - **Successive elimination:** after each batch (minimum 50 deals), drop any m whose mean difference exceeds 2 SE.
-- **Near-ties:** statistical uncertainty is not equivalence. Normally play the move with the highest mean, and use uncertainty only to give close contenders more simulations. Randomize only among moves within δ = 0.01 of the best mean (about half a percentage point of win probability), so humans can't read the AI's hand from its habits. Never randomize away from a move the tactical check proved favourable. Use tactical safety, then heuristic score, as secondary tie-breaks.
+- **Near-ties:** statistical uncertainty is not equivalence. Normally play the move with the highest mean, and use uncertainty only to give close contenders more simulations. Randomize only among moves within δ of the best mean **and** within the noise of the estimate (2 SE), so humans can't read the AI's hand from its habits. With the points utility (7.3), δ = 0.25 points per round (0.005 on the utility scale). Ship the randomization only if a simulation run shows no measurable loss. Never randomize away from a move the tactical check proved favourable. Use tactical safety, then heuristic score, as secondary tie-breaks.
 
 ### 8.4 Time budget (anytime)
 
@@ -357,8 +364,10 @@ Starting values only. Tune by self-play on deals kept separate from evaluation d
 | Competitive-target band | Opponents this close to the main rival also count | 0.05 |
 | μ\_r, σ\_r | Default per-player round points: mean, spread | 15, 15 |
 | Quadrature | Grid for the win-probability integral | z from −4 to 4, step 0.25 |
-| Casual-round weights | Going out / point difference | 0.7 / 0.3 |
-| δ | Randomization band around the best mean (utility) | 0.01 |
+| Round utility | Points gap ÷ 50, not clipped (7.3) | — |
+| Match-aware utility (7.1–7.2) | Behind a setting | Off |
+| δ | Randomization band around the best mean | 0.25 points (0.005 utility), and within 2 SE |
+| History | Moves the AI can see | The game's last 8 |
 | Endgame trigger | My hand size for priority-order search | ≤ 3 (4 after benchmarking) |
 | Batch, minimum | Deals per batch; minimum before trusting search | 25; 50 |
 | No new batch after | Soft cutoff inside the budget | 250 ms |
@@ -406,6 +415,8 @@ Fully specified positions (legal board, history, hand sizes, turn order, match s
 - Start with 30–40 high-value positions; add one every time a human spots a bad move.
 - Categories: gate preservation, free moves and tempo, immediate exit threats, last-card strategy, own-card dependencies, self-contained hands, forced release, match standings, threshold targeting, pass inference, deceptive opponent plays.
 - Positions with a proven outcome must pass on every seed. Uncertain positions are judged on aggregate.
+- **Settle disputed positions exactly.** When a hand-made case and the AI disagree and few cards are unseen, enumerate every deal consistent with the passes and calls and play each candidate out against all of them, rather than adding simulations. First: the Mavshi case in `tests/ai-cases.js` (the AI plays 3♣ where the case expects J♥).
+- The cases in `tests/ai-cases.js` move to this format: a set of acceptable moves per position, not one required move.
 
 ### 10.5 Blunder severity
 
@@ -446,6 +457,7 @@ Win-rate goals for 4 players (25% is an equal share): 30% is a meaningful edge, 
 Each of these must beat the v2 AI within the same 300 ms budget before it is adopted.
 
 - Seat-aware OpenCost (chance each unlocked card is played before my next turn, using turn order).
+- Pass-aware BlockRisk inside the simulations (6.2).
 - Phase-dependent heuristic weights.
 - Per-player calibration of α, then style weights, then archetype mixtures (blocker, shedder, suit opener, finisher). Only once there is enough same-session data.
 - Learned match win probability from self-play round score vectors.
@@ -476,5 +488,18 @@ Each of these must beat the v2 AI within the same 300 ms budget before it is ado
 - Interruptible decision engine with progressive answers and a main-thread watchdog (8.4).
 - Tempering never touches the sampling-bias correction (5); historical hands include the card played (5); ten details clarified (6.4).
 - Quality testing: golden positions, blunder severity, reference AI, decision traces, opponent spectrum, release criteria (10.4–10.7).
+
+### 11.4 What changed in v2.2
+
+From the stage 2 simulations and the review of the simulator code (Dec 14, 2026):
+
+- **Round utility:** the points gap, not clipped, in every round (7.3). The casual-round utility is dropped.
+- **Match-aware utility:** behind a setting, off by default, until a test shows it helps (7).
+- **Deals per decision:** 200 (S, unchanged), with the anytime loop in 8.4.
+- **History:** the game's last 8 moves (4.1).
+- **BlockRisk:** hand sizes only inside the simulations; the pass-aware version is deferred (6.2, 11.1).
+- **Near-ties:** δ in points, within the estimate's noise, shipped only with no measurable loss (8.3).
+- **Golden positions:** disputed positions are settled by exact enumeration; cases list acceptable moves (10.4).
+- **Simulator fidelity:** the simulator must give the live AI the same Sure / Not-sure calls as the game (a call is renewed at 2 and at 1 card, and upgraded to Sure when a play frees the player). Headline results are rerun after that fix.
 
 **Not to change:** persistent particles, ISMCTS, fully Bayesian simulated opponents, phase weights, neural networks, reinforcement learning, full game-tree search. Individual opponent learning, archetypes and learned match models stay deferred.

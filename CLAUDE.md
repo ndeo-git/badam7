@@ -11,7 +11,7 @@ family and relatives over WhatsApp links. No accounts for players.
     game modules).
   - **CHANGELOG.md:** what changed when, and each phase's detailed plan.
   - **PERSONALITY.md:** the planned table personality, narrator and line banks. Not built yet.
-  - **docs/ai/:** the Monte Carlo Hard AI spec (v2.1) and its simulation results.
+  - **docs/ai/:** the Monte Carlo AI spec (v2.2) and its simulation results, with the follow-up decisions.
   - **mcsim/:** the offline Monte Carlo simulator (research only; the pages never load it).
 
 ## House rules (Badam 7)
@@ -136,6 +136,9 @@ family and relatives over WhatsApp links. No accounts for players.
   - `--before-after` plays this release's levels against the previous release's AI, frozen in `tests/ai-a18.js`
     (update the copy after each release that changes the AI).
   - `node tests/ai-cases.js`: hand-made positions Hard must play a set way (Nikhil's cases); also run by `ai-sim`.
+- **The Monte Carlo AI** (`mcsim/`, offline; see its README): `node exp.js <experiment> <shard> <shards>`, then
+  `node analyze.js <experiment>`; `node cases.js` runs Nikhil's cases with it, `node test_sampler.js` checks the
+  deal sampler.
 - **Tips:**
   - Cards bob, so automated tests use real pointer taps.
   - Card codes are `13S`, not `KS`.
@@ -377,8 +380,17 @@ Done phases and their detailed plans: CHANGELOG.md.
     6. **Checks:** re-record the replay and `ai-sim` baselines from A.18 first, then compare (screens identical apart
        from the header); `mixed` against A.18 (the AI runs only on the host; nothing stored changes).
     7. **Before pushing:** show Nikhil the before and after simulator numbers. Then the family test.
-  - Then **Expert AI** (opponent modelling from public information, which must beat Hard in the simulator), fed by
-    the Research findings.
+  - Then **Expert AI**: the Monte Carlo AI from `docs/ai/` (spec v2.2), as a new level alongside Hard; Hard stays
+    the fallback. It must beat Hard in the simulator (`mcsim/`).
+    - **Before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
+      1. remove the clip on the points goal;
+      2. give Hard the game's own Sure / Not-sure calls in `mcsim`, then rerun the headline experiments;
+      3. settle the Mavshi case by exact enumeration (the AI plays 3♣ where the case expects J♥); the cases then
+         list acceptable moves.
+    - **Port:** points goal, 200 deals, priority-order endgame, the game's last 8 moves; the anytime loop (batches of
+      25, stop at about 250 ms, fall back to Hard under 50 deals); 6–8 players benchmarked first or played as Hard.
+    - **After porting:** a small random choice among near-equal moves (within 0.25 points), only with no measurable
+      loss. Deferred: pass-aware BlockRisk, behavioural weighting, the tactical check, the match-aware goal.
 
 - **A.20 — Table identity and watchers** (friends' link tables)
   - **Table name:** the host names the table; the name shows in the lobby, in the WhatsApp invite and in admin.
@@ -476,13 +488,14 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Audience:** Marathi and Indian diaspora families, via WhatsApp.
   - **Build:** one codebase (e.g. Capacitor), cross-play with the browser.
 
-- **AI lab** (after the server-side game): a Monte Carlo Hard AI (sample hidden hands consistent with passes,
-  simulate each move, pick the best average), possibly self-play tuning; measured with `ai-sim` against the A.19
-  model.
+- **AI lab:** the Monte Carlo AI itself moved up to Expert AI (above), since it runs on the host phone within the
+  time budget. Left for after the server-side game: ISMCTS, self-play tuning, a learned match win probability
+  (spec v2.2, 11.1), measured in `mcsim` against the Monte Carlo AI.
 
-- **Research** (separate repo, `badam7-lab`; can run alongside)
-  - A fast simulator, information-set Monte Carlo search, self-play learning, and a strategy report.
-  - Public information only. Findings can feed later AI tuning (A.19, Expert AI).
+- **Research** (`mcsim/` in this repo; can run alongside)
+  - The fast simulator is `mcsim/`; next: information-set Monte Carlo search, self-play learning, and a strategy
+    report.
+  - Public information only. Findings feed Expert AI and later tuning.
 
 - **Portfolio**
   - A case study (decisions, testing, stats) and a short gameplay video.
