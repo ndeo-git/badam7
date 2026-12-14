@@ -397,7 +397,13 @@ Done phases and their detailed plans: CHANGELOG.md.
       opponent ends the round before Expert plays again. Measured: about 0.05 points per round; it must never make
       Expert weaker.
     - **After porting:** a small random choice among near-equal moves (within 0.25 points), only with no measurable
-      loss. Deferred: pass-aware BlockRisk, behavioural weighting, the tactical check, the match-aware goal.
+      loss. Deferred: pass-aware BlockRisk, behavioural weighting, the match-aware goal.
+    - **Later, a table setting for calls** (none, from 2 cards as today, or from 3 cards). Expert and `mcsim` already
+      take any threshold. The game needs two changes then:
+      - `makeCalls` (`js/games/badam7/index.js`) hard-codes 1–2 cards; it reads the setting instead;
+      - Hard (`ai.js`) treats "no call" at 1 card as Not sure, which is right only while calls are on: with calls off
+        it would wrongly rule out the playable cards for every 1-card player. No call must mean unknown. Hard also
+        ignores 3-card calls (harmless; it could use them).
 
 - **A.20 — Table identity and watchers** (friends' link tables)
   - **Table name:** the host names the table; the name shows in the lobby, in the WhatsApp invite and in admin.

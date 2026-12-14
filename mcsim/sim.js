@@ -15,9 +15,11 @@ function pilesObj(lo, hi) {
 
 /**
  * One round. lineup[i] = bot name at seat i. deck = shuffled int cards. ctx = match context for MC utility (or null).
- * Returns {pts, winner, mcMs (array of decision times)}.
+ * callAt = the table's call threshold: calls at that many cards or fewer (default 2, today's game; 0 = no calls).
+ * Returns {pts, winner, times (MC decision times, ms), stats}.
  */
-function playRound(lineup, deck, seed, mcOpts, ctxFor) {
+function playRound(lineup, deck, seed, mcOpts, ctxFor, callAt) {
+  if (callAt === undefined) callAt = 2;
   const n = lineup.length;
   const hands = lineup.map(() => []);
   deck.forEach((c, i) => hands[i % n].push(c));
@@ -39,8 +41,11 @@ function playRound(lineup, deck, seed, mcOpts, ctxFor) {
         const full = !bot.startsWith('mc8');
         const opts = Object.assign({}, mcOpts[bot] || {}, { seed: seed * 1000 + (decision++), stats });
         if (ctxFor) opts.ctx = ctxFor(turn);
-        c = MC.mcPick({ me: turn, hand: h, lo, hi, first, sizes: hands.map(x => x.length), history: full ? hist : hist.slice(-8), historyIsFull: full }, opts);
-        times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+        const auditBefore = stats.auditMs || 0;
+        // a call counts only while its card count is the player's current count (as the port reads AiView.calls)
+        const calls = hands.map((x, i) => (decl[i] && decl[i].cardsLeft === x.length ? decl[i].call === 'sure' : null));
+        c = MC.mcPick({ me: turn, hand: h, lo, hi, first, sizes: hands.map(x => x.length), history: full ? hist : hist.slice(-8), historyIsFull: full, calls }, opts);
+        times.push(Number(process.hrtime.bigint() - t0) / 1e6 - ((stats.auditMs || 0) - auditBefore));
       } else {
         const view = { me: turn, piles: pilesObj(lo, hi), isFirstMove: first, cardsLeft: hands.map(x => x.length), calls: decl,
           history: hist.slice(-8).map(e => ({ seat: e.seat, card: e.card < 0 ? 'pass' : C.toCode(e.card) })) };
@@ -50,7 +55,7 @@ function playRound(lineup, deck, seed, mcOpts, ctxFor) {
       if (!legal.includes(c)) throw new Error(`illegal move by ${lineup[turn]}: ${C.toCode(c)}`);
       h.splice(h.indexOf(c), 1); C.grow(lo, hi, c); first = false; hist.push({ seat: turn, card: c });
       if (!h.length) return { winner: turn, pts: hands.map(x => x.reduce((a, y) => a + y % 13 + 1, 0)), times, stats };
-      hands.forEach((x, i) => { if (x.length >= 1 && x.length <= 2) decl[i] = { call: C.goOutAlone(x, lo, hi) ? 'sure' : 'unsure', cardsLeft: x.length }; });
+      hands.forEach((x, i) => { if (x.length >= 1 && x.length <= callAt) decl[i] = { call: C.goOutAlone(x, lo, hi) ? 'sure' : 'unsure', cardsLeft: x.length }; });
     } else hist.push({ seat: turn, card: -1 });
     turn = (turn + 1) % n;
   }
@@ -73,14 +78,14 @@ function shuffled(seed) {
  * Duplicate rounds: each deal is played n times with the lineup rotated one seat each time.
  * Returns per-deal records: for each rotation, the bot at each seat, points and winner.
  */
-function duplicateRounds(lineup, deals, seedBase, mcOpts) {
+function duplicateRounds(lineup, deals, seedBase, mcOpts, callAt) {
   const n = lineup.length, out = [];
   for (let d = 0; d < deals; d++) {
     const deck = shuffled(seedBase + d), plays = [];
     for (let k = 0; k < n; k++) {
       const lu = lineup.map((_, i) => lineup[(i + k) % n]);
-      const res = playRound(lu, deck, (seedBase + d) * 31 + k, mcOpts, null);
-      plays.push({ lineup: lu, pts: res.pts, winner: res.winner, times: res.times });
+      const res = playRound(lu, deck, (seedBase + d) * 31 + k, mcOpts, null, callAt);
+      plays.push({ lineup: lu, pts: res.pts, winner: res.winner, times: res.times, stats: res.stats });
     }
     out.push(plays);
   }

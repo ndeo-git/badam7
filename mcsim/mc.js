@@ -124,13 +124,15 @@ const POL = { alphaOpp: 0.25, epsOpp: 0.1, alphaSelf: 2 };
 /**
  * Play to the end of the round. hands: array per seat (mutated), lo/hi mutated. turn = next seat to move.
  * myPolicy: null (shared policy, alphaSelf) or a priority array of my cards.
+ * stopAt: a seat certain to go out on its turn (a Sure 1-card opponent, spec 8.5), or -1: the round ends there.
  */
-function rollout(hands, lo, hi, turn, me, myOrder, rnd, w, pol) {
+function rollout(hands, lo, hi, turn, me, myOrder, rnd, w, pol, stopAt) {
   const n = hands.length;
   const own = hands.map(h => { const o = new Uint8Array(52); for (const c of h) o[c] = 1; return o; });
   const sizes = hands.map(h => h.length);
   const legal = [];
   for (let steps = 0; steps < 3000; steps++) {
+    if (turn === stopAt) { hands[turn].length = 0; return turn; }
     const h = hands[turn];
     C.legalOf(h, lo, hi, false, legal);
     if (legal.length) {
@@ -158,8 +160,10 @@ function permutations(a) {
 }
 
 /**
- * The MC AI's choice. view: {me, hand:int[], lo, hi, first, sizes, history:[{seat, card}], historyIsFull}
- * opts: {K, seed, ctx, w, pol, endgame (bool), stats (object to fill)}
+ * The MC AI's choice. view: {me, hand:int[], lo, hi, first, sizes, history:[{seat, card}], historyIsFull,
+ * calls (per seat: true = Sure, false = Not sure, null = no current call)}
+ * opts: {K, seed, ctx, w, pol, endgame (bool), useCalls (bool), tactical (bool), audit (bool), stats (object to fill)}
+ * stats.rej: per decision with rejection, {mean, max, capHits} tries per deal; stats.tac*: tactical-rule counts.
  */
 function mcPick(view, opts) {
   const { me, hand, lo, hi, first, sizes } = view;
@@ -182,13 +186,69 @@ function mcPick(view, opts) {
     if (opts.stats) opts.stats.badConstraints = (opts.stats.badConstraints || 0) + 1;
     sampler = makeSampler(unseen, opps, caps, cannot.map(() => new Uint8Array(52)));
   }
-  const endgame = opts.endgame !== false && hand.length <= 3;
+  // Sure / Not-sure calls (public, spec 4.2): a per-card constraint at 1 card, rejection at 2+ cards. Whatever the
+  // table announces is used: no threshold is assumed, and with calls switched off every entry is null.
+  const calls = opts.useCalls && view.calls ? view.calls : null;
+  const callChecks = [];
+  if (calls) {
+    let changed = false;
+    for (let j = 0; j < opps.length; j++) {
+      const q = opps[j], call = calls[q];
+      if (call == null) continue;
+      if (sizes[q] === 1) {
+        for (const c of unseen) if (C.fits(c, lo, hi, false) !== call) { cannot[q][c] = 1; changed = true; }
+      } else callChecks.push({ j, sure: call });
+    }
+    if (changed) sampler = makeSampler(unseen, opps, caps, cannot);
+    if (!(sampler.total > 0)) {
+      if (opts.stats) opts.stats.badConstraints = (opts.stats.badConstraints || 0) + 1;
+      sampler = makeSampler(unseen, opps, caps, cannot.map(() => new Uint8Array(52)));
+    }
+  }
+  const REJECT_TRIES = 200;
+  let triesSum = 0, triesMax = 0, capHits = 0;
+  const draw = rnd => {
+    for (let t = 1; t <= REJECT_TRIES; t++) {
+      const d = sampler.sample(rnd);
+      if (callChecks.every(k => C.goOutAlone(d[k.j], lo, hi) === k.sure)) {
+        triesSum += t; if (t > triesMax) triesMax = t;
+        return d;
+      }
+    }
+    triesSum += REJECT_TRIES; triesMax = REJECT_TRIES; capHits++;
+    return sampler.sample(rnd); // keep a deal that breaks a call rather than none (spec 4.2)
+  };
+  // Tactical rule (spec 8.5): a Sure 1-card opponent goes out on their turn, certainly (their card fits now and
+  // piles only grow), and every opponent moves before my next turn, so this is my last play of the round.
+  let stopAt = -1;
+  if (calls && opts.tactical) {
+    for (let k = 1; k < n && stopAt < 0; k++) {
+      const q = (me + k) % n;
+      if (sizes[q] === 1 && calls[q] === true) stopAt = q;
+    }
+  }
+  if (stopAt >= 0 && opts.stats) opts.stats.tacFired = (opts.stats.tacFired || 0) + 1;
+  if (stopAt === (me + 1) % n) {
+    // They move next: nobody else plays before the round ends, so the others' points are fixed and only my shed
+    // counts. The highest-value legal card is provably best: no simulation needed.
+    let best = legal[0];
+    for (const c of legal) if (c % 13 > best % 13) best = c;
+    if (opts.stats) {
+      opts.stats.tacNext = (opts.stats.tacNext || 0) + 1;
+      if (opts.audit) auditTactical(view, opts, best);
+      opts.stats.decisions = (opts.stats.decisions || 0) + 1;
+    }
+    return best;
+  }
+  // Someone moves in between: keep searching (my card may unlock a card for them), but only my first card matters,
+  // so skip the priority orders, and every simulation stops at the Sure player's turn.
+  const endgame = opts.endgame !== false && hand.length <= 3 && stopAt < 0;
   // candidates: either single moves, or priority orders whose first card is legal now
   const cands = endgame ? permutations(hand).filter(p => legal.includes(p[0])) : legal.map(c => [c]);
   const sums = new Float64Array(cands.length);
   const srnd = C.rng(opts.seed || 1);
   for (let i = 0; i < K; i++) {
-    const dealt = sampler.sample(srnd);
+    const dealt = draw(srnd);
     const seed = (opts.seed || 1) * 7919 + i;
     for (let ci = 0; ci < cands.length; ci++) {
       const hands = Array.from({ length: n }, () => []);
@@ -199,15 +259,31 @@ function mcPick(view, opts) {
       hands[me].splice(hands[me].indexOf(m), 1); C.grow(l, h, m);
       let winner;
       if (!hands[me].length) winner = me;
-      else winner = rollout(hands, l, h, (me + 1) % n, me, endgame ? cands[ci] : null, C.rng(seed), w, pol);
+      else winner = rollout(hands, l, h, (me + 1) % n, me, endgame ? cands[ci] : null, C.rng(seed), w, pol, stopAt);
       const pts = hands.map(x => x.reduce((a, c) => a + c % 13 + 1, 0));
       sums[ci] += utility(pts, winner, me, opts.ctx);
     }
   }
   let best = 0;
   for (let ci = 1; ci < cands.length; ci++) if (sums[ci] > sums[best]) best = ci;
-  if (opts.stats) { opts.stats.decisions = (opts.stats.decisions || 0) + 1; if (endgame) opts.stats.endgame = (opts.stats.endgame || 0) + 1; }
+  if (opts.stats) {
+    opts.stats.decisions = (opts.stats.decisions || 0) + 1;
+    if (endgame) opts.stats.endgame = (opts.stats.endgame || 0) + 1;
+    if (callChecks.length) (opts.stats.rej = opts.stats.rej || []).push({ mean: triesSum / K, max: triesMax, capHits });
+    if (stopAt >= 0) {
+      opts.stats.tacBetween = (opts.stats.tacBetween || 0) + 1;
+      if (opts.audit) auditTactical(view, opts, cands[best][0]);
+    }
+  }
   return cands[best][0];
+}
+
+/** Audit (experiments only): would the search without the tactical rule have chosen differently? Time excluded. */
+function auditTactical(view, opts, chosen) {
+  const t0 = process.hrtime.bigint();
+  const plain = mcPick(view, Object.assign({}, opts, { tactical: false, audit: false, stats: null }));
+  if (plain !== chosen) opts.stats.tacDiffer = (opts.stats.tacDiffer || 0) + 1;
+  opts.stats.auditMs = (opts.stats.auditMs || 0) + Number(process.hrtime.bigint() - t0) / 1e6;
 }
 
 module.exports = { mcPick, makeSampler, cannotHoldFrom, cannotHoldTruncated, utility, winProb, matchShare, POL };

@@ -35,12 +35,23 @@ EXPS.matchA = { kind: 'match', lineup: ['mc', 'hard', 'hard', 'hard'], matches: 
 EXPS.matchP = { kind: 'match', lineup: ['mc', 'hard', 'hard', 'hard'], matches: 2000, limit: 100, aware: false, mc: { mc: { K: 100, ctx: { mode: 'pts' } } } };
 EXPS.pts3 = { kind: 'rounds', lineup: ['mc', 'hard', 'hard'], deals: 500, mc: { mc: { K: 200, ctx: { mode: 'pts' } } } };
 EXPS.pts5 = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard', 'hard'], deals: 300, mc: { mc: { K: 200, ctx: { mode: 'pts' } } } };
+EXPS.mcptsK500 = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, mc: { mc: { K: 500, ctx: { mode: 'pts' } } } };
+// Sure / Not-sure calls (spec 4.2) and the tactical rule (8.5). callAt = the table's call threshold (0 = no calls).
+const PC = { K: 200, ctx: { mode: 'pts' }, useCalls: true };
+const PCT = Object.assign({}, PC, { tactical: true, audit: true });
+EXPS.calls2 = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 2, mc: { mc: PC } };
+EXPS.calls0 = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 0, mc: { mc: PC } };
+EXPS.calls3 = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 3, mc: { mc: PC } };
+EXPS.calls2_3p = { kind: 'rounds', lineup: ['mc', 'hard', 'hard'], deals: 500, callAt: 2, mc: { mc: PC } };
+EXPS.calls2T = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 2, mc: { mc: PCT } };
+EXPS.calls3T = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 3, mc: { mc: PCT } };
+EXPS.calls2T_3p = { kind: 'rounds', lineup: ['mc', 'hard', 'hard'], deals: 500, callAt: 2, mc: { mc: PCT } };
 const e = EXPS[name];
 if (!e) throw new Error('unknown experiment ' + name);
 const out = [];
 // the mcpts bot is the mc bot with the points-only utility: map its name for sim.js (startsWith 'mc')
 if (e.kind === 'rounds') {
-  for (let d = shard; d < e.deals; d += shards) out.push(S.duplicateRounds(e.lineup, 1, 50000 + d, e.mc || {})[0]);
+  for (let d = shard; d < e.deals; d += shards) out.push(S.duplicateRounds(e.lineup, 1, 50000 + d, e.mc || {}, e.callAt)[0]);
 } else {
   const n = e.lineup.length;
   for (let m = shard; m < e.matches; m += shards) {

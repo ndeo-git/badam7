@@ -54,6 +54,22 @@ The Monte Carlo AI now reads calls as hard facts in its deal sampler (spec, 4.2)
 - **Why so small:** passes already tell the AI most of what a call does, and its simulated players don't react to calls yet.
 - **The table setting barely changes the AI's edge.** With no calls the edge is slightly larger (−1.08), probably because your Hard AI leans on calls more than the Monte Carlo AI does; the differences are within the margins.
 
+### Calls and the tactical rule, rerun in the repo's `mcsim` (Dec 14, 2026)
+
+The merged simulator (calls, the unclipped points goal) plus the tactical rule of spec 8.5: a Sure 1-card opponent ends the round before the AI plays again. If they move next, the AI plays its highest-value legal card (provably best: nobody else plays before the round ends); otherwise it searches single moves, and every simulation stops at their turn. 500 deals each, against Hard, 200 deals per decision.
+
+| Players | Calls at | Reads calls | + tactical rule | Rounds won |
+| --- | --- | --- | --- | --- |
+| 4 | 2 cards (today) | −0.95 ± 0.38 | −0.95 ± 0.38 | 28.0% |
+| 4 | 3 cards | −0.89 ± 0.38 | −0.89 ± 0.38 | 27.8% |
+| 3 | 2 cards | −1.97 ± 0.56 | −1.97 ± 0.56 | 37.5% |
+
+- **The calls results reproduce** (−0.95 and −1.97 against −0.96 and −1.97 above).
+- **The tactical rule never makes the AI weaker:** paired deal by deal, all 500 deals give the same result with and without it, at every setting. It fired in about 2% of decisions (4 players: 317 of 13,723; the Sure player next 123, someone in between 194) and chose differently from the plain search 0 times: once calls are read, every imagined round already ends at the Sure player's turn. Its value is certainty, speed and a sure answer when time runs out.
+- **Rejection for 2+ card calls is cheap:** 1.6–1.7 tries per deal on average at 4 players (1.2 at 3), p95 of decision means 4.4. The 200-try cap was hit in 2 decisions in about 13,700 with calls at 2 cards, and 6 (22 deals) with calls at 3.
+- **3-card calls aren't slow:** decision times match calls at 2 (4 players: mean about 12 ms, p95 about 30 ms, max 108–231 ms, with six experiments sharing the machine). Exact sampling of the called player's hand isn't needed; it would only remove the rare cap hits.
+- **Checks** (`mcsim/checks.js`): with 2 cards and a Sure 1-card opponent next, the AI plays its higher-value legal card (Q♣ over 9♥); with three legal cards at 4 players, the highest; with someone in between, 9♥ rather than its highest card Q♣, which would free K♣ for that player (gap +2.5 against −1).
+
 ## What the numbers mean for spec v2.1
 
 | Spec feature | Verdict | Evidence |
@@ -104,6 +120,6 @@ Decided by Nikhil, in this order. Spec v2.2 records the design changes.
 | 4 | `mcPick` always takes the first best move | Randomize among moves within 0.25 points of the best and within the estimate's noise; ship only with no measurable loss | After porting |
 | 5 | The `mc` bot sees the whole round | Port with the game's 8 moves; `mc8` is the reference bot. Don't lengthen the game's history (bandwidth) | Decided |
 | 6 | Mavshi case: the AI plays 3♣, the case expects J♥ | Nikhil accepts 3♣ as a calculated risk (it keeps J♥ as the gate on Q♥ K♥, 25 points in others' hands, for the same 1-in-6 chance that Mavshi goes out at once). When the cases move to acceptable sets, this one accepts J♥ and 3♣. The exact enumeration of the 60 consistent deals is optional | Decided |
-| 7 | Sure / Not-sure calls are public facts the Monte Carlo AI ignored | Read them in the deal sampler (1 card: a per-card constraint; 2+ cards: reject non-matching deals, 200 tries), at whatever threshold the table announces. Measured: about 0.05 points per round better, never worse (see “Sure / Not-sure calls” above). Plus the tactical rule of spec 8.5 for a Sure 1-card opponent | Calls measured; merge into `mcsim` and the tactical rule planned |
+| 7 | Sure / Not-sure calls are public facts the Monte Carlo AI ignored | Read them in the deal sampler (1 card: a per-card constraint; 2+ cards: reject non-matching deals, 200 tries), at whatever threshold the table announces. Measured: about 0.05 points per round better, never worse (see “Sure / Not-sure calls” above). Plus the tactical rule of spec 8.5 for a Sure 1-card opponent | Done in `mcsim`: calls about 0.05 points per round better; the tactical rule changed no decision (never weaker); rejection cheap, 3-card calls not slow (see “Calls and the tactical rule” above) |
 
 Item 1 is done; the numbers above stand.
