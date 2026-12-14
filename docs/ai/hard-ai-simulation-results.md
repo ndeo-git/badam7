@@ -37,6 +37,23 @@ Each row: one AI against copies of your live Hard at the same table. Every deal 
 | Monte Carlo, points goal, 100 deals | 2,000 | **27.8% ± 2.0** |
 | Monte Carlo, match-aware goal (win probability), 100 deals | 2,000 | 26.8% ± 1.9 |
 
+### Sure / Not-sure calls (points goal, 200 deals, against Hard)
+
+The Monte Carlo AI now reads calls as hard facts in its deal sampler (spec, 4.2). “Calls announced at” is the table setting, applied to every player, including the Hard opponents (who read calls at 1–2 cards).
+
+| Players | Calls announced at | Monte Carlo reads calls | Deals | Points vs Hard |
+| --- | --- | --- | --- | --- |
+| 4 | 2 cards (today's game) | No | 500 | −0.91 ± 0.38 |
+| 4 | 2 cards (today's game) | **Yes** | 500 | **−0.96 ± 0.39** |
+| 4 | No calls | Yes (nothing to read) | 500 | −1.08 ± 0.39 |
+| 4 | 3 cards | Yes | 500 | −0.90 ± 0.38 |
+| 3 | 2 cards | No | 500 | −1.93 ± 0.56 |
+| 3 | 2 cards | **Yes** | 500 | **−1.97 ± 0.56** |
+
+- **Reading calls helps, but only a little:** about 0.05 points per round on the same deals (paired: −0.05 ± 0.06 at 4 players, −0.04 ± 0.05 at 3). It never hurt and costs no time, so keep it on.
+- **Why so small:** passes already tell the AI most of what a call does, and its simulated players don't react to calls yet.
+- **The table setting barely changes the AI's edge.** With no calls the edge is slightly larger (−1.08), probably because your Hard AI leans on calls more than the Monte Carlo AI does; the differences are within the margins.
+
 ## What the numbers mean for spec v2.1
 
 | Spec feature | Verdict | Evidence |
@@ -59,7 +76,7 @@ Each row: one AI against copies of your live Hard at the same table. Every deal 
 Ship it as a **new level alongside Hard** (for example “Expert”), not as a replacement, so the family can compare and Hard stays the fallback.
 
 1. **Port the two files** (`core.js`, `mc.js`, about 350 lines) into `js/games/badam7/` as ES modules, following the repo's rules: header comment, JSDoc, `@ts-check`, no `Math.random` (use the `random` passed to `pickCard`). Wire the new level into `pickCard`, `AI_LEVELS` and the level picker.
-2. **Settings:** points-only goal (not clipped, see below), 200 deals, priority-order endgame on, the AiView's last 8 moves are enough (`mc8` is the reference bot from now on).
+2. **Settings:** points-only goal (not clipped, see below), 200 deals, priority-order endgame on, the AiView's last 8 moves are enough (`mc8` is the reference bot from now on), and read Sure / Not-sure calls from the AiView whenever the table announces them (any threshold).
 3. **Time cap:** decisions here average 18 ms, p95 41 ms, worst 170 ms. Phones are roughly 3–5× slower, so the worst cases could approach a second. Add the spec's anytime loop: deals in batches of 25, stop at about 250 ms, and fall back to Hard's pick if fewer than 50 deals finished.
 4. **Large tables:** the deal sampler's table grows with the number of opponents. Tested at 3–5 players only. For 6–8 players, either benchmark first or let the new level play as Hard there.
 5. **Tests:** add the level to `tests/ai-sim.js` (keep its legality checks) and to the replay baseline.
@@ -87,5 +104,6 @@ Decided by Nikhil, in this order. Spec v2.2 records the design changes.
 | 4 | `mcPick` always takes the first best move | Randomize among moves within 0.25 points of the best and within the estimate's noise; ship only with no measurable loss | After porting |
 | 5 | The `mc` bot sees the whole round | Port with the game's 8 moves; `mc8` is the reference bot. Don't lengthen the game's history (bandwidth) | Decided |
 | 6 | Mavshi case: the AI plays 3♣, the case expects J♥ | Nikhil accepts 3♣ as a calculated risk (it keeps J♥ as the gate on Q♥ K♥, 25 points in others' hands, for the same 1-in-6 chance that Mavshi goes out at once). When the cases move to acceptable sets, this one accepts J♥ and 3♣. The exact enumeration of the 60 consistent deals is optional | Decided |
+| 7 | Sure / Not-sure calls are public facts the Monte Carlo AI ignored | Read them in the deal sampler (1 card: a per-card constraint; 2+ cards: reject non-matching deals, 200 tries), at whatever threshold the table announces. Measured: about 0.05 points per round better, never worse (see “Sure / Not-sure calls” above). Plus the tactical rule of spec 8.5 for a Sure 1-card opponent | Calls measured; merge into `mcsim` and the tactical rule planned |
 
 Item 1 is done; the numbers above stand.

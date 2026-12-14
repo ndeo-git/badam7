@@ -11,7 +11,8 @@ family and relatives over WhatsApp links. No accounts for players.
     game modules).
   - **CHANGELOG.md:** what changed when, and each phase's detailed plan.
   - **PERSONALITY.md:** the planned table personality, narrator and line banks. Not built yet.
-  - **docs/ai/:** the Monte Carlo AI spec (v2.2) and its simulation results, with the follow-up decisions.
+  - **docs/ai/:** the Monte Carlo AI spec (v2.2), its simulation results with the follow-up decisions, and a plain
+    explainer of the maths behind it.
   - **mcsim/:** the offline Monte Carlo simulator (research only; the pages never load it).
 
 ## House rules (Badam 7)
@@ -388,6 +389,13 @@ Done phases and their detailed plans: CHANGELOG.md.
       - Checked, nothing to fix: `mcsim` gives Hard the same Sure / Not-sure calls as the game.
     - **Port:** points goal, 200 deals, priority-order endgame, the game's last 8 moves; the anytime loop (batches of
       25, stop at about 250 ms, fall back to Hard under 50 deals); 6–8 players benchmarked first or played as Hard.
+    - **Sure / Not-sure calls** (spec 1, 4.1, 4.2, 8.5): read from `AiView.calls`, a call counting only while its
+      `cardsLeft` equals the player's current card count; passed to `mcPick` as `view.calls` (per seat: true = Sure,
+      false = Not sure, null = none) with `useCalls: true`. At 1 card a call is a `cannotHold` constraint; at 2+ cards,
+      sampled deals that don't match are rejected (200 tries, then keep the last). Nothing assumes calls start at 2
+      cards, so a future "no calls" or "from 3 cards" setting needs no change. Plus the tactical rule: a Sure 1-card
+      opponent ends the round before Expert plays again. Measured: about 0.05 points per round; it must never make
+      Expert weaker.
     - **After porting:** a small random choice among near-equal moves (within 0.25 points), only with no measurable
       loss. Deferred: pass-aware BlockRisk, behavioural weighting, the tactical check, the match-aware goal.
 

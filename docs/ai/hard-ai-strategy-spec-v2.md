@@ -15,6 +15,8 @@ The Hard AI picks a card whenever it has two or more legal cards. It aims to max
 - **Forced play:** a player with a legal card must play one. A player with none passes.
 - The round ends when a player plays their last card (the **round winner**). Everyone else scores the cards left in hand: A = 1, 2–10 face value, J = 11, Q = 12, K = 13.
 
+**Sure / Not-sure calls (table setting).** The game announces for each player, at a set number of cards or fewer, whether they can go out with no one's help (**Sure**: every card fits now, or will once their own other cards are down) or not (**Not sure**). It re-announces whenever the status changes. Today calls happen at 2 and 1 cards; a planned table setting allows no calls, or calls from 3 cards. The AI uses whatever the table announces, and nothing more.
+
 ### Match rules
 
 The host picks one ending mode per game. A game never has both.
@@ -93,6 +95,7 @@ The last row removes the v1 flaw where simulated players were effectively omnisc
 - **Play rule:** remove the card from `unseen`, add to `played`, decrement `handSize[p]`.
 - A valid deal gives each opponent exactly `handSize[p]` cards from `unseen`, none from `cannotHold[p]`.
 - **History length (v2.2):** the game keeps only the last 8 moves, so passes older than that are lost. Build with these 8 moves; the simulations showed no measurable difference from the whole round (+0.35 vs +0.26). Don't lengthen the game's history for the AI: it would grow every state write (bandwidth goal).
+- **Call rule:** `calls[p]` holds p's current call (Sure or Not sure) while p has no more cards than the table's call threshold. Because calls are re-announced on every change, the current call is a fact about p's hand **now**: Sure means p's hand can be played out alone on the current piles; Not sure means it can't. A stored call counts only while its card count equals p's current hand size. With calls switched off, this field stays empty.
 
 ### 4.2 Fresh deal generation: completion-count sampling
 
@@ -116,6 +119,12 @@ e\_p means one card for player p. Memoize C once per decision (key: i and r; one
 - With 3 opponents of 13 cards the table has at most about 40 × 14² entries: cheap.
 - For 5–6 players, benchmark separately. If too slow, fall back to **sequential importance sampling**: give each card to a random eligible player with capacity, record the proposal probability q of the whole deal, and multiply that deal's weight by 1/q to correct the bias.
 - If no valid deal exists, the knowledge engine has a bug. Log it and play the heuristic fallback.
+
+**Calls in the sampler.**
+
+- **1 card:** a per-card constraint, like a pass. Sure: p's card is one of the currently playable cards, so every other unseen card goes into `cannotHold[p]`. Not sure: every currently playable card goes into `cannotHold[p]`.
+- **2 or more cards:** the call is about the cards together, so it can't be a per-card constraint. Generate the deal as usual, then reject it if p's cards in that deal don't match the call (check with the same “can go out alone” test the game uses), and draw again. Cap at 200 attempts per deal; if all fail, keep the last deal and log it.
+- Rejection keeps sampling uniform over the deals that satisfy all constraints, and costs little because only one or two players' few cards are checked.
 
 ## 5. Belief weighting from history
 
@@ -337,6 +346,8 @@ A small deterministic check that uses **only certain facts** from the knowledge 
 - **Self-contained hand:** once I can play out my hand without help, spend free moves (A/K ends, run interiors) first and keep the most damaging gate for last.
 - **Remaining dependencies:** report how many of my cards still depend on opponents; the search uses this, the check does not override on it.
 
+**Using calls in the check.** A Sure player with 1 card goes out on their very next turn, with certainty: their card fits now, piles only grow, and nobody else holds it. If their turn comes before mine, this round ends before I play again, whatever I do now, so the check tells the search to treat this move as my last one (shed the most points now). A Not-sure player with 1 card can only go out after someone opens their card, so the check flags candidate moves that could open one of their possible cards.
+
 Only certain outcomes override the search. Uncertain preferences stay with the simulations: letting another player finish can be the winning move.
 
 **Example (golden position TACTICAL-EXIT-001).** AI holds 9♥, K♠, Q♦, 3♣. Opponent B, next to play, has one card, proven to be 10♥. Playing 9♥ lets B go out at once. If that ending is a certain loss and another legal card avoids it, 9♥ is excluded.
@@ -500,5 +511,6 @@ From the stage 2 simulations and the review of the simulator code (Dec 14, 2026)
 - **BlockRisk:** hand sizes only inside the simulations; the pass-aware version is deferred (6.2, 11.1).
 - **Near-ties:** δ in points, within the estimate's noise, shipped only with no measurable loss (8.3).
 - **Golden positions:** disputed positions are settled by exact enumeration; cases list acceptable moves (10.4).
+- **Sure / Not-sure calls** as hard facts (1, 4.1, 4.2, 8.5), with a table setting for none, 2 or 3 cards. Simulation results: the “Sure / Not-sure calls” section of the results report.
 
 **Not to change:** persistent particles, ISMCTS, fully Bayesian simulated opponents, phase weights, neural networks, reinforcement learning, full game-tree search. Individual opponent learning, archetypes and learned match models stay deferred.
