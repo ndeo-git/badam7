@@ -80,15 +80,16 @@ S.game = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
   const p = await join(fb, code, 'Kaka');
-  ok((await h.locator('#mid [data-a=ailvl][role=radio]').count()) === 4 && await h.getAttribute('[data-a=ailvl][data-l=normal]', 'aria-checked') === 'true', 'Easy / Normal / Hard / Expert radios next to Add AI player, Normal first time');
-  // Expert (A.20): the hint shows while it's picked; the four levels fit at 390 px with 44 px taps and unclipped names
-  ok(!(await h.locator('#mid .seghint').count()), 'no Expert hint while another level is picked');
-  await click(h, '[data-a=ailvl][data-l=expert]'); await until(() => state(fb, code).set.ai === 'hard' && state(fb, code).set.aix === 'expert', 5000, 'Expert picked: stored as hard + aix, which older pages read as Hard');
-  await until(async () => /Expert: thinks ahead with simulations \(plays as Hard at 6\+\)/.test(await txt(h, '#mid .seghint')), 5000, 'Expert hint');
+  ok((await h.locator('#mid [data-a=ailvl][role=radio]').count()) === 3 && (await h.locator('#mid [data-a=ailvl][data-l=hard]').count()) === 0 && await h.getAttribute('[data-a=ailvl][data-l=normal]', 'aria-checked') === 'true', 'Easy / Normal / Hard radios next to Add AI player (Hard is the expert level), Normal first time');
+  // Hard (A.20, the expert level): the hint shows while it's picked; the three levels fit at 390 px with 44 px taps
+  ok(!(await h.locator('#mid .seghint').count()), 'no Hard hint while another level is picked');
+  await click(h, '[data-a=ailvl][data-l=expert]'); await until(() => state(fb, code).set.ai === 'hard' && state(fb, code).set.aix === 'expert', 5000, 'Hard picked: stored as hard + aix, which older pages read as Hard');
+  await until(async () => (await txt(h, '#mid .seghint')) === 'Hard: thinks ahead with simulations', 5000, 'Hard hint');
+  ok(!/Expert/.test(await txt(h, 'body')), 'the word Expert shows nowhere');
   const lvlBoxes = await h.$$eval('#mid [data-a=ailvl]', els => els.map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, fits: e.scrollWidth <= e.clientWidth, right: e.getBoundingClientRect().right })));
-  ok(lvlBoxes.every(b => b.h >= 44 && b.w >= 44 && b.fits && b.right <= 390), 'the four levels fit at 390 px with 44 px taps', lvlBoxes);
-  await h.screenshot({ path: path.join(OUT, 'lobby-expert.png'), fullPage: true });
-  await addAI(h, 'hard'); await click(h, '#gear'); ok(!(await h.locator('#setpanel [data-f=ai]').count()), 'no AI level in the table settings'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
+  ok(lvlBoxes.every(b => b.h >= 44 && b.w >= 44 && b.fits && b.right <= 390), 'the three levels fit at 390 px with 44 px taps', lvlBoxes);
+  await h.screenshot({ path: path.join(OUT, 'lobby-hard.png'), fullPage: true });
+  await addAI(h, 'expert'); await click(h, '#gear'); ok(!(await h.locator('#setpanel [data-f=ai]').count()), 'no AI level in the table settings'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1, 10000, 'AI + think');
   ok(state(fb, code).seats[2].lvl === 'hard' && state(fb, code).set.ai === 'hard', 'the AI gets the level picked; it is remembered for next time', [state(fb, code).seats[2], state(fb, code).set]);
   await until(async () => /AI · Hard/.test(await p.textContent('#mid')) && /AI: Hard/.test(await txt(p, '#mid .sum')), 5000, 'players see the level');
@@ -170,8 +171,8 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     await click(h, '#mid [data-a=rm][data-i="0"]'); await until(async () => /Remove Aaji \(AI\)\?/.test(await txt(h, '#ask')), 5000, 'remove prompt');
     ok(/40 points \(1st\)/.test(await txt(h, '#ask')) && state(fb, code).seats.length === 4, 'prompt names the points and place; nothing removed yet', await txt(h, '#ask'));
     await h.screenshot({ path: path.join(OUT, 'aiseats-remove.png') });
-    ok((await h.locator('#ask [data-c="rep:expert"]').count()) === 1, 'the replace prompt offers New AI · Expert');
-    await click(h, '#ask [data-c="rep:hard"]'); await until(() => state(fb, code).seats[0].lvl === 'hard', 5000, 'replaced');
+    ok((await h.locator('#ask [data-c^="rep:"]').count()) === 3 && (await h.locator('#ask [data-c="rep:hard"]').count()) === 0 && !/Expert/.test(await txt(h, '#ask')), 'the replace prompt offers New AI · Easy, Normal and Hard (expert)');
+    await click(h, '#ask [data-c="rep:expert"]'); await until(() => state(fb, code).seats[0].lvl === 'hard' && state(fb, code).seats[0].lvx === 'expert', 5000, 'replaced');
     { const x = state(fb, code).seats[0]; ok(x.bot && x.name !== 'Aaji (AI)' && x.sid === 'sid001' && state(fb, code).scores[0] === 40 && x.m.w === 1, 'new AI at Hard keeps the seat’s points and record', x); }
     await click(h, '#mid [data-a=rm][data-i="3"]'); await click(h, '#ask [data-c=only]'); await until(() => state(fb, code).seats.length === 3, 5000, 'removed only');
     ok(state(fb, code).scores.join() === '40,50,60' && state(fb, code).round === 2 && !state(fb, code).mo, 'remove only: the match goes on without Tai', state(fb, code).scores);
@@ -188,16 +189,16 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     await click(h, '[data-a=tolobby]'); await until(() => state(fb, code).round === 0, 5000, 'new game');
     await addAI(h); await until(() => state(fb, code).seats.length === 4 && !(state(fb, code).asks || []).length, 5000, 'before round 1, Add AI is immediate again');
     ok(!h.errors.length, 'no page errors (AI seats)', h.errors); await h.ctxClose(); }
-  // A.20: an Expert AI is stored as hard + lvx (older pages read Hard), shows as Expert, and plays a whole round
+  // A.20: a Hard AI (the expert level) is stored as hard + lvx (older pages read Hard), shows as Hard, and plays a whole round
   { const { h, code } = await startTable(fb, '/', 'Asha'); const p = await join(fb, code, 'Kaka');
-    await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 3, 5000, 'Expert AI added');
-    { const x = state(fb, code).seats[2]; ok(x.bot && x.lvl === 'hard' && x.lvx === 'expert', 'an Expert AI is stored as lvl hard + lvx expert', x); }
-    await until(async () => /AI · Expert/.test(await txt(p, '#mid .seats')), 5000, 'another player sees AI · Expert');
+    await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 3, 5000, 'Hard AI added');
+    { const x = state(fb, code).seats[2]; ok(x.bot && x.lvl === 'hard' && x.lvx === 'expert', 'a Hard AI is stored as lvl hard + lvx expert', x); }
+    await until(async () => /AI · Hard/.test(await txt(p, '#mid .seats')) && !/Expert/.test(await txt(p, '#mid')), 5000, 'another player sees AI · Hard');
     await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt');
     await playOut(fb, code, [h, p]);
-    ok(state(fb, code).seats[2].lvx === 'expert', 'still Expert after a round');
-    ok(![h, p].some(x => x.errors.length), 'no page errors (Expert seat)', [h, p].map(x => x.errors)); await h.ctxClose(); await p.ctxClose(); }
+    ok(state(fb, code).seats[2].lvx === 'expert', 'still the expert level after a round');
+    ok(![h, p].some(x => x.errors.length), 'no page errors (Hard seat)', [h, p].map(x => x.errors)); await h.ctxClose(); await p.ctxClose(); }
   // a removed AI drops out of a pending sudden death; the one left wins first place
   { const code = 'aisd'; fb.put(`t/${code}/state`, JSON.stringify(seed({ scores: [40, 50, 40, 70], sd: ['sid001', 'sid003'] }))); const h = await host(code);
     await click(h, '#mid [data-a=rm][data-i="0"]'); await click(h, '#ask [data-c=only]');
@@ -259,7 +260,7 @@ S.replay = async () => {
   await advanceUntil(h, async () => (await h.locator('[data-a=setupok]').count()) > 0, 30000, 'setup screen');
   await h.fill('#mid .lenv[data-t=rounds]', '3'); await h.press('#mid .lenv[data-t=rounds]', 'Enter'); await click(h, '#mid [data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=setupok]'); await advance(h, 2000);
   await click(h, '#mid [data-a=rm][data-i="0"]'); await advance(h, 1000);
-  for (const l of ['easy', 'hard', 'normal']) { await click(h, `[data-a=ailvl][data-l=${l}]`); await click(h, '#mid [data-a=bot]'); await advance(h, 1000); }
+  for (const l of ['easy', 'expert', 'normal']) { await click(h, `[data-a=ailvl][data-l=${l}]`); await click(h, '#mid [data-a=bot]'); await advance(h, 1000); }
   for (let r = 1; r <= 4; r++) {
     await advanceUntil(h, async () => (await h.locator('#go [data-a=deal]').count()) > 0, 60000, 'deal button ' + r);
     await click(h, '#go [data-a=deal]');
@@ -688,7 +689,7 @@ S.seats = async () => {
   const k = await open(fb, 'player:Kaka', { pid: P.K }); await k.goto(ORIGIN + '/?t=' + code); await k.fill('#nick', 'Kaka');
   await until(async () => (await k.locator('[data-a=join]').count()) > 0, 15000, 'join button'); await click(k, '[data-a=join]');
   await until(() => state(fb, code).seats.length === 2, 10000, 'Kaka seated');
-  await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '#setpanel [data-a=lent][data-t=rounds]'); await h.fill('#setpanel .lenv[data-t=rounds]', '5'); await h.press('#setpanel .lenv[data-t=rounds]', 'Enter'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
+  await addAI(h, 'expert'); await click(h, '#gear'); await click(h, '#setpanel [data-a=lent][data-t=rounds]'); await h.fill('#setpanel .lenv[data-t=rounds]', '5'); await h.press('#setpanel .lenv[data-t=rounds]', 'Enter'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.len.v === 5, 10000, '5 rounds');
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   // Kaka leaves: the AI plays on with the seat's points; the host is told
@@ -780,7 +781,7 @@ S.settings = async () => {
   ok(await inView(h, '#go [data-a=deal]') && await inView(h, '#go .b-share'), 'lobby: Deal and the invite on screen without scrolling (A.18)');
   ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the bar has Deal and the WhatsApp invite; the invite box waits for the round');
   ok(!state(fb, code).setup, 'setup done');
-  await addAI(h, 'hard'); await addAI(h, 'easy'); await addAI(h, 'hard'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
+  await addAI(h, 'expert'); await addAI(h, 'easy'); await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
   await until(async () => /Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(k, '#mid .sum')), 5000, 'summary line for players');
   ok(/Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(h, '#mid [data-a=setx]')) && !(await k.locator('#mid [data-a=setx]').count()), 'the folding Settings for the host only, with the summary');
   await click(h, '#mid [data-a=setx]'); ok(/≈ 10 rounds with 5 players/.test(await txt(h, '#mid .est')), 'estimate follows the player count', await txt(h, '#mid .est'));
@@ -822,7 +823,7 @@ S.settings = async () => {
   await click(old, '[data-a=join]'); await until(() => state(fb, c2).seats.some(x => x.name === 'Tai'), 15000, 'Tai seated');
   await until(async () => /Tai is on an older page/.test(await txt(h, '#updb')), 10000, 'old page named');
   await h.screenshot({ path: path.join(OUT, 'settings-banner.png') });
-  ok(await h.getAttribute('[data-a=ailvl][data-l=hard]', 'aria-checked') === 'true', 'last level picked is pre-selected on the new table');
+  ok(await h.getAttribute('[data-a=ailvl][data-l=expert]', 'aria-checked') === 'true', 'last level picked is pre-selected on the new table');
   await addAI(h); await click(h, '[data-a=deal]'); await until(() => state(fb, c2).phase === 'play', 5000, 'dealt');
   await sleep(400); ok(!(await h.isVisible('#updb')), 'no banner mid-round');
   await click(h, '[data-a=lobby]'); await until(async () => await h.isVisible('#updb'), 5000, 'banner back between rounds');
@@ -985,9 +986,9 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     ok(Object.values(fb.get('feedback')).find(x => x.src === 'round').rd === 1, 'old host + new player: round-end feedback saved with its round count');
     ok(![h, p, q].some(x => x.errors.length), 'old host + new players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html'), q = await join(fb, code, 'Old player 2', '/old.html');
-    await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 4, 5000, 'Expert AI added');
-    await until(async () => /AI · Hard/.test(await txt(p, '#mid .seats')), 8000, 'an old player sees the Expert AI as Hard');
-    ok(/AI · Expert/.test(await txt(h, '#mid .seats')), 'the new host sees it as Expert');
+    await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 4, 5000, 'Hard AI added');
+    await until(async () => /AI · Hard/.test(await txt(p, '#mid .seats')), 8000, 'an old player sees the Hard AI (expert) as Hard');
+    ok(/AI · Hard/.test(await txt(h, '#mid .seats')), 'the new host sees it as Hard');
     await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(q, code, '🙏');
     await playOut(fb, code, [h, p, q]);
@@ -1009,6 +1010,20 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     const e = state(fb, code);
     ok(e.phase === 'over' && e.seats[0].lvl === 'hard' && e.seats[0].lvx === 'expert' && e.set.aix === 'expert', `old host (${OLD_VER}) plays an Expert seat as Hard and keeps the marker`, [e.seats[0], e.set]);
     ok(![h, k].some(x => x.errors.length), 'old host + Expert seat: no errors', [h, k].map(x => x.errors)); await h.ctxClose(); await k.ctxClose(); }
+  // A.20: a new host at a table where an older host added a plain Hard AI (lvl hard, no marker) plays it as the public
+  // Hard (the expert style; tests/expert-fidelity.js checks the mapping) and leaves the seat's stored level alone
+  { const code = 'newhard';
+    const st = { ...seedState({ round: 1, fr: 0, scores: [0, 0, 0], m: [[0, []], [0, []], [0, []]], len: { t: 'open' },
+      rows: { S: [1, 11], H: [2, 13], C: [1, 12], D: [1, 13] }, hands: [['12S', '1H'], ['13S'], ['13C']] }), turn: 0 };
+    st.seats[0] = { ...st.seats[0], lvl: 'hard' }; delete st.seats[0].lvx; st.set = { ...st.set, ai: 'hard' }; delete st.set.aix;
+    fb.put(`t/${code}/state`, JSON.stringify(st));
+    const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/?t=' + code);
+    const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/old.html?t=' + code);
+    await until(() => (fb.get(`t/${code}/host`) || {}).k === P.A, 15000, 'the new page hosts');
+    await playOut(fb, code, [h, k]);
+    const e = state(fb, code);
+    ok(e.phase === 'over' && e.seats[0].lvl === 'hard' && !e.seats[0].lvx, `new host plays a plain Hard seat (from ${OLD_VER}) and keeps its stored level`, e.seats[0]);
+    ok(![h, k].some(x => x.errors.length), 'new host + plain Hard seat: no errors', [h, k].map(x => x.errors)); await h.ctxClose(); await k.ctxClose(); }
   ok(statDenied(fb).length === 0, 'mixed: no refused writes', statDenied(fb).map(d => d.path));
 };
 

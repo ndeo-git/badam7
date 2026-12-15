@@ -27,7 +27,7 @@ import {
   isMatchOn,
   ordinal,
   tableSettings,
-  AI_LEVELS,
+  PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
 } from './view.js?v=A.20';
 
@@ -357,7 +357,7 @@ function aiSeatQuestionHtml() {
   const left = state.seats.length - 1;
   return (
     `<div class="cph"><b>Remove ${escapeHtml(player.name)}?</b></div><p>${shortName} has ${points} points (${ordinal(standings(state).indexOf(seat) + 1)}). The match has started, so choose:</p>` +
-    `<p class="note">Replace with a new AI that keeps the ${points} points:</p><div class="btns">${AI_LEVELS.map(level => button('rep:' + level, 'New AI · ' + AI_LEVEL_NAMES[level], 'alt')).join('')}</div>` +
+    `<p class="note">Replace with a new AI that keeps the ${points} points:</p><div class="btns">${PUBLIC_AI_LEVELS.map(level => button('rep:' + level, 'New AI · ' + AI_LEVEL_NAMES[level], 'alt')).join('')}</div>` +
     `<div class="btns">${button('only', 'Remove only — the match goes on without ' + shortName, 'alt')}${button('end', 'End match, new game', 'x')}${button('cancel', 'Cancel', 'x')}</div>` +
     `${left < 3 ? `<p class="note">Only ${left} players left — add someone to keep playing.</p>` : ''}`
   );

@@ -5,6 +5,7 @@
 // 2. The time budget: a slow clock stops the search and Hard plays instead.
 // 3. Calls and the tactical rule: mcsim's hand-made positions (mcsim/checks.js), played by the port.
 // 4. The deal sampler: every valid deal equally likely, and no deal breaks a constraint.
+// 5. The public Hard: seats at level 'hard' or 'expert' are both played with the expert style.
 // node tests/expert-fidelity.js [positions = 500] [first seed = 1]
 // Positions: 3–5 players (Expert plays as Hard at 6+), played part-way by the spec policy, with Sure / Not-sure calls
 // from 2 cards (the game today), from 3 cards, or none (a future table setting), and the game's last 8 moves.
@@ -143,4 +144,21 @@ process.exitCode = differ ? 1 : 0;
   for (let i = 0; i < 2000; i++) big.sample(rr).forEach((hand, j) => { if (hand.length !== 13) broken++; for (const x of hand) if (cannotBig[j + 1][x]) broken++; });
   console.log(broken === 0 ? 'PASS' : 'FAIL', `sampler: 2000 deals of 39 cards with constraints, ${broken} broken`);
   if (!uniform || broken) process.exitCode = 1;
+}
+
+// The public Hard (A.20): the host plays an AI seat at level 'hard' (a table from before A.20, or a seat an older host
+// added) and one at 'expert' both with the expert style; Easy and Normal keep theirs, and people away get Classic.
+{
+  const { moveForTurn } = require('../js/engine/round.js');
+  const styleFor = (aiLevel, isAI = true) => {
+    let seen = null;
+    const gameState = { turn: 0, seats: [{ isAI, aiLevel }], settings: { aiLevel: 'normal' } };
+    const env = { random: Math.random, now: () => 0, emit() {}, game: { legalMoves: () => ['7H'], ai: { pick: style => { seen = style; return null; } } } };
+    moveForTurn(gameState, null, env);
+    return seen;
+  };
+  const got = [styleFor('easy'), styleFor('normal'), styleFor('hard'), styleFor('expert'), styleFor(undefined, false)];
+  const ok = got.join() === 'easy,normal,expert,expert,classic';
+  console.log(ok ? 'PASS' : 'FAIL', `public Hard: levels easy, normal, hard, expert and a person away play as ${got.join(', ')}`);
+  if (!ok) process.exitCode = 1;
 }

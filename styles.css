@@ -2165,7 +2165,6 @@ button.b-icon {
 .seg .lvls button {
   flex: 1;
   min-height: var(--tap);
-  padding: 2px 4px;
   border: 0;
   border-radius: 0;
 }

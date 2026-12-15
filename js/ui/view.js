@@ -21,7 +21,14 @@ import {
 import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.20';
 import { gameFor } from '../games/index.js?v=A.20';
 import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.20';
-import { settingsOf, lengthOf, AI_LEVELS, AI_LEVEL_NAMES } from '../model/settings.js?v=A.20';
+import {
+  settingsOf,
+  lengthOf,
+  AI_LEVELS,
+  PUBLIC_AI_LEVELS,
+  AI_LEVEL_NAMES,
+  publicAiLevel,
+} from '../model/settings.js?v=A.20';
 import { escapeHtml, andList } from './dom.js?v=A.20';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
@@ -79,7 +86,16 @@ export const tableSettings = () => settingsOf(session.gameState);
 /** The game length in force. */
 export const gameLength = () => lengthOf(session.gameState);
 
-export { isMatchOn, isGameOverShown, seatIndexById, AI_LEVELS, AI_LEVEL_NAMES, MAX_SEATS };
+export {
+  isMatchOn,
+  isGameOverShown,
+  seatIndexById,
+  AI_LEVELS,
+  PUBLIC_AI_LEVELS,
+  AI_LEVEL_NAMES,
+  publicAiLevel,
+  MAX_SEATS,
+};
 
 /**
  * Do playable cards glow? The table decides; when the host allows it, each player may override it on their phone.
@@ -315,7 +331,7 @@ export function limitBustText() {
 export function settingsSummary() {
   const settings = tableSettings();
   const aiSeats = game().seats.filter(seat => seat.isAI);
-  const levels = [...new Set(aiSeats.map(aiLevelOfSeat))];
+  const levels = [...new Set(aiSeats.map(seat => publicAiLevel(aiLevelOfSeat(seat))))];
   const length = gameLength();
   let lengthWords = 'Limit ' + length.value;
   if (length.type === 'open') lengthWords = 'Open-ended';
@@ -324,7 +340,7 @@ export function settingsSummary() {
     'Hints ' + (settings.hints ? 'on' : 'off'),
     aiSeats.length
       ? 'AI: ' +
-        AI_LEVELS.filter(level => levels.includes(level))
+        PUBLIC_AI_LEVELS.filter(level => levels.includes(level))
           .map(level => AI_LEVEL_NAMES[level])
           .join(', ')
       : '',

@@ -10,11 +10,29 @@
 /** @typedef {import('./schema.js').GameLength} GameLength */
 /** @typedef {import('./schema.js').AiLevel} AiLevel */
 
-/** The AI levels a host can pick, weakest first. */
+/**
+ * Every AI level a seat or the settings may hold, weakest first. 'hard' is the A.19 Hard (stored by older hosts, and
+ * still a level in the simulator); 'expert' is the Monte Carlo AI. Validation uses this list, so both stay valid.
+ */
 export const AI_LEVELS = /** @type {AiLevel[]} */ (['easy', 'normal', 'hard', 'expert']);
 
-/** How the levels are written on screen. */
-export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
+/**
+ * The levels a host can pick, weakest first (A.20). The public Hard is the 'expert' level: three levels people can tell
+ * apart are clearer than four, and Expert beat the old Hard in every match test (docs/ai/hard-ai-simulation-results.md).
+ */
+export const PUBLIC_AI_LEVELS = /** @type {AiLevel[]} */ (['easy', 'normal', 'expert']);
+
+/** How the levels are written on screen. Both Hards read "Hard": the old one is only ever played as the new one. */
+export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Hard' };
+
+/**
+ * The public level a stored level stands for, which is also how it plays (A.20): a plain 'hard' seat, from a table
+ * started before A.20 or added by an older host, is the public Hard, so an A.20 host plays it as 'expert'. The
+ * internal 'hard' style stays as Expert's fallback (6+ players, too few deals in time) and in the simulator.
+ * @param {AiLevel} level
+ * @returns {AiLevel}
+ */
+export const publicAiLevel = level => (level === 'hard' ? 'expert' : level);
 
 /** AI think time choices, in seconds. */
 export const THINK_SECONDS = [1, 2, 3, 4, 5];

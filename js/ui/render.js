@@ -68,8 +68,9 @@ import {
   iAmCreator,
   isGameOverShown,
   tableSettings,
-  AI_LEVELS,
+  PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
+  publicAiLevel,
   MAX_SEATS,
   CARD_PATTERN,
   cardText,
@@ -282,17 +283,17 @@ function openSeatRows() {
   return row.repeat(count);
 }
 
-/** What Expert is, under the level picker while it's picked (it plays as Hard at bigger tables: CLAUDE.md, A.20). */
-const EXPERT_HINT = 'Expert: thinks ahead with simulations (plays as Hard at 6+)';
+/** What Hard is, under the level picker while it's picked (the Monte Carlo AI: CLAUDE.md, A.20). */
+const HARD_HINT = 'Hard: thinks ahead with simulations';
 
 /** The level for the AI players the host adds (radio buttons: one level is always on, A.12). */
 function aiLevelPicker() {
-  const level = tableSettings().aiLevel;
-  const levels = AI_LEVELS.map(
+  const level = publicAiLevel(tableSettings().aiLevel);
+  const levels = PUBLIC_AI_LEVELS.map(
     option =>
       `<button type="button" role="radio" data-a="ailvl" data-l="${option}" aria-checked="${option === level}">${AI_LEVEL_NAMES[option]}</button>`
   ).join('');
-  const hint = level === 'expert' ? `<p class="seghint">${EXPERT_HINT}</p>` : '';
+  const hint = level === 'expert' ? `<p class="seghint">${HARD_HINT}</p>` : '';
   return `<div class="seg"><span>AI level</span><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${levels}</span></div>${hint}`;
 }
 

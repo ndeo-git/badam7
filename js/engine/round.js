@@ -15,7 +15,7 @@
 
 import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.20';
 import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.20';
-import { settingsOf } from '../model/settings.js?v=A.20';
+import { settingsOf, publicAiLevel } from '../model/settings.js?v=A.20';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Card} Card */
@@ -282,7 +282,7 @@ export function moveForTurn(gameState, reason, env) {
   const seat = gameState.turn;
   const player = gameState.seats[seat];
   if (env.game.legalMoves(gameState, seat).length > 0) {
-    const style = player.isAI ? aiLevelOf(gameState, player) : 'classic';
+    const style = player.isAI ? publicAiLevel(aiLevelOf(gameState, player)) : 'classic';
     const card = env.game.ai.pick(style, gameState, seat, env.random, env.now);
     if (!card || !playCard(gameState, seat, card, env)) return false;
     if (reason === 'away') gameState.statusLine += ' (AI stood in)';
