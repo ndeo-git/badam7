@@ -21,7 +21,7 @@ import {
   clearBoard,
 } from './round.js?v=A.20';
 import {
-  MAX_SEATS,
+  seatLimit,
   newSeat,
   newShortId,
   addAiPlayer,
@@ -45,6 +45,7 @@ import {
   LENGTH_PRESETS,
   isValidLength,
   settingsOf,
+  PLAYER_LIMITS,
 } from '../model/settings.js?v=A.20';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
@@ -175,7 +176,7 @@ function joinTable(gameState, playerId, typedName, env, skipNameMatch = false) {
   }
   const removed = gameState.removedSeats && gameState.removedSeats[playerId];
   if (removed && isMatchOn(gameState)) {
-    if (gameState.seats.length + gameState.waitingSeats.length >= MAX_SEATS) return;
+    if (gameState.seats.length + gameState.waitingSeats.length >= seatLimit(gameState)) return;
     delete (/** @type {*} */ (gameState.removedSeats)[playerId]);
     gameState.hostQuestions = gameState.hostQuestions.filter(question => question.playerId !== playerId);
     if (gameState.phase === 'play') {
@@ -212,7 +213,7 @@ function joinTable(gameState, playerId, typedName, env, skipNameMatch = false) {
     return;
   }
   const roundEndShowing = gameState.phase === 'over' && !isGameOverShown(gameState);
-  if (gameState.phase === 'play' || roundEndShowing || gameState.seats.length >= MAX_SEATS) return;
+  if (gameState.phase === 'play' || roundEndShowing || gameState.seats.length >= seatLimit(gameState)) return;
   gameState.seats.push(newSeat(playerId, name, env));
   gameState.scores.push(0);
 }
@@ -359,7 +360,7 @@ function answerBackOnAnotherDevice(gameState, question, choice, env) {
  * (it's locked during a match); the pace settings only between rounds. Values must be allowed ones.
  * @param {GameState} gameState
  * @param {{field: string, value: *}} change  field: hints | playersCanChangeHints | length | aiThinkSeconds |
- *   turnTimerSeconds | aiLevel. A length is a preset index or a {type, value}; an AI level is an index.
+ *   turnTimerSeconds | aiLevel | maxPlayers. A length is a preset index or a {type, value}; an AI level is an index.
  * @param {EngineEnv} env
  * @returns {boolean}
  */
@@ -375,6 +376,11 @@ function changeSetting(gameState, { field, value }, env) {
     else if (LENGTH_PRESETS[value]) length = { ...LENGTH_PRESETS[value] };
     if (!isValidLength(length)) return false;
     gameState.settings = { ...settings, length };
+  } else if (field === 'maxPlayers') {
+    // any time, but never below the people already seated or waiting for the next deal (A.21)
+    const taken = gameState.seats.length + (gameState.waitingSeats || []).length;
+    if (!PLAYER_LIMITS.includes(value) || value < taken) return false;
+    gameState.settings = { ...settings, maxPlayers: value };
   } else if (gameState.phase === 'play') {
     return false; // pace settings only between rounds
   } else if (field === 'aiThinkSeconds' && THINK_SECONDS.includes(value)) {
@@ -404,7 +410,7 @@ const HOST_CONTROLS = {
   },
   /** Add AI player (before round 1 or after a match): at the level picked next to the button. */
   bot(gameState, _value, env) {
-    if (gameState.seats.length >= MAX_SEATS || gameState.phase !== 'lobby' || isMatchOn(gameState))
+    if (gameState.seats.length >= seatLimit(gameState) || gameState.phase !== 'lobby' || isMatchOn(gameState))
       return false;
     addAiPlayer(gameState, settingsOf(gameState).aiLevel, 0, env);
   },
@@ -424,7 +430,11 @@ const HOST_CONTROLS = {
   },
   /** Add an AI player mid-match: it starts at the highest total, like any new seat. */
   aiadd(gameState, _value, env) {
-    if (!isMatchOn(gameState) || gameState.phase !== 'lobby' || gameState.seats.length >= MAX_SEATS)
+    if (
+      !isMatchOn(gameState) ||
+      gameState.phase !== 'lobby' ||
+      gameState.seats.length >= seatLimit(gameState)
+    )
       return false;
     const highest = Math.max(0, ...gameState.scores);
     addAiPlayer(gameState, settingsOf(gameState).aiLevel, highest, env);
@@ -441,7 +451,7 @@ const HOST_CONTROLS = {
         gameState.seats.splice(index, 1);
         gameState.scores.splice(index, 1);
       }
-    } else if (gameState.seats.length < MAX_SEATS) {
+    } else if (gameState.seats.length < seatLimit(gameState)) {
       addAiPlayer(gameState, settingsOf(gameState).aiLevel, 0, env);
     }
   },

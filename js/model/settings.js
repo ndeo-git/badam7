@@ -34,6 +34,12 @@ export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard', ex
  */
 export const publicAiLevel = level => (level === 'hard' ? 'expert' : level);
 
+/** Players-per-table choices (A.21): 3 to deal, 8 at most (the game's limit). */
+export const PLAYER_LIMITS = [3, 4, 5, 6, 7, 8];
+
+/** Tables from before A.21 have no limit stored: they keep the 8 seats they always had. */
+export const OLD_TABLE_MAX_PLAYERS = 8;
+
 /** AI think time choices, in seconds. */
 export const THINK_SECONDS = [1, 2, 3, 4, 5];
 
@@ -52,6 +58,7 @@ export const DEFAULT_SETTINGS = {
   turnTimerSeconds: 30,
   aiLevel: 'normal',
   length: { type: 'open', value: 0 },
+  maxPlayers: 4,
 };
 
 /** The game-length presets, in the order the buttons show them. */
@@ -93,7 +100,11 @@ export function isValidLength(length) {
  * @returns {Settings}
  */
 export function settingsOf(gameState) {
-  return { ...DEFAULT_SETTINGS, ...((gameState && gameState.settings) || {}) };
+  return {
+    ...DEFAULT_SETTINGS,
+    maxPlayers: OLD_TABLE_MAX_PLAYERS, // a table with no limit stored is older than A.21
+    ...((gameState && gameState.settings) || {}),
+  };
 }
 
 /**
@@ -134,6 +145,7 @@ export function validSavedSettings(saved) {
   if (THINK_SECONDS.includes(saved.aiThinkSeconds)) valid.aiThinkSeconds = saved.aiThinkSeconds;
   if (TIMER_SECONDS.includes(saved.turnTimerSeconds)) valid.turnTimerSeconds = saved.turnTimerSeconds;
   if (AI_LEVELS.includes(saved.aiLevel)) valid.aiLevel = saved.aiLevel;
+  if (PLAYER_LIMITS.includes(saved.maxPlayers)) valid.maxPlayers = saved.maxPlayers;
   if (isValidLength(saved.length)) {
     valid.length = { type: saved.length.type, value: saved.length.type === 'open' ? 0 : saved.length.value };
   }

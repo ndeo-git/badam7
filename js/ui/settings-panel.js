@@ -21,13 +21,14 @@ import {
   THINK_SECONDS,
   TIMER_SECONDS,
   CUSTOM_LENGTH_RANGE,
+  PLAYER_LIMITS,
   lengthText,
   estimateText,
 } from '../model/settings.js?v=A.20';
 import { byId, escapeHtml } from './dom.js?v=A.20';
 import { isSoundOn } from './sound.js?v=A.20';
 import { openFeedback } from './feedback.js?v=A.20';
-import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.20';
+import { tableSettings, gameLength, settingsSummary, tableName, tableSeatLimit } from './view.js?v=A.20';
 import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.20';
 
 /** @typedef {'rounds'|'pts'} CustomLengthType */
@@ -157,8 +158,20 @@ function tableRows(explained) {
   const nameRow =
     `<div class="opt tnrow">${labelHtml('Table name', explain('Optional. Shows in the lobby and the invite.'))}` +
     `<input class="tnv" type="text" maxlength="${TABLE_NAME_LENGTH}" value="${escapeHtml(tableName())}" placeholder="e.g. Deo family" aria-label="Table name" autocomplete="off"></div>`;
+  // never below the people already seated or waiting (the host refuses it too)
+  const taken = state.seats.length + (state.waitingSeats || []).length;
+  const limits = PLAYER_LIMITS.filter(limit => limit >= taken);
+  const playersRow = stepRow(
+    'Players',
+    'max',
+    limits,
+    tableSeatLimit(),
+    value => String(value),
+    '',
+    explain('Seats at the table, AI players included.')
+  );
   return (
-    `<p class="sec">Table</p>${nameRow}` +
+    `<p class="sec">Table</p>${nameRow}${playersRow}` +
     `<p class="sec">Game length</p>${lengthLocked ? `<p class="lock">🔒 ${lengthLocked}</p>` : ''}` +
     `<div class="lens${lengthLocked ? ' locked' : ''}" role="radiogroup" aria-label="Game length">` +
     lengthOption('open', chosen === 'open', lengthLocked, explain('Play as long as you like')) +

@@ -689,8 +689,9 @@ S.seats = async () => {
   const k = await open(fb, 'player:Kaka', { pid: P.K }); await k.goto(ORIGIN + '/?t=' + code); await k.fill('#nick', 'Kaka');
   await until(async () => (await k.locator('[data-a=join]').count()) > 0, 15000, 'join button'); await click(k, '[data-a=join]');
   await until(() => state(fb, code).seats.length === 2, 10000, 'Kaka seated');
-  await addAI(h, 'expert'); await click(h, '#gear'); await click(h, '#setpanel [data-a=lent][data-t=rounds]'); await h.fill('#setpanel .lenv[data-t=rounds]', '5'); await h.press('#setpanel .lenv[data-t=rounds]', 'Enter'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
-  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.len.v === 5, 10000, '5 rounds');
+  await addAI(h, 'expert'); await click(h, '#gear'); await click(h, '#setpanel [data-a=lent][data-t=rounds]'); await h.fill('#setpanel .lenv[data-t=rounds]', '5'); await h.press('#setpanel .lenv[data-t=rounds]', 'Enter'); await click(h, '[data-a=set][data-f=think][data-v="1"]');
+  await click(h, '#setpanel [data-a=set][data-f=max][data-v="5"]'); await until(() => state(fb, code).set.max === 5, 5000, '5 seats'); await click(h, '#setpanel [data-a=set][data-f=max][data-v="6"]'); await click(h, '[data-a=gearx]'); // A.21: room for Ravi, Mira and Tai
+  await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.len.v === 5 && state(fb, code).set.max === 6, 10000, '5 rounds, 6 seats');
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
   // Kaka leaves: the AI plays on with the seat's points; the host is told
   const ks = state(fb, code).seats.find(x => x.k === P.K).sid;
@@ -780,6 +781,10 @@ S.settings = async () => {
   // the table's name (A.21): typed on the setup screen, cleaned by the host, shown in the lobby, the invite and the title
   await h.fill('#mid .tnv', '  Deo   family <b>tea</b>'); await h.press('#mid .tnv', 'Enter');
   await until(() => state(fb, code).tn === 'Deo family <b>tea</b>', 5000, 'table name stored, cleaned');
+  // players per table (A.21): new tables start at 4; + steps up
+  ok(state(fb, code).set.max === 4 && (await txt(h, '#mid [aria-label=Players] .val')) === '4', 'a new table has 4 seats', state(fb, code).set);
+  await click(h, '#mid [data-a=set][data-f=max][data-v="5"]'); await until(() => state(fb, code).set.max === 5, 5000, 'Players 5');
+  await click(h, '#mid [data-a=set][data-f=max][data-v="6"]'); await until(() => state(fb, code).set.max === 6, 5000, 'Players 6');
   await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
   ok(await inView(h, '#go [data-a=deal]') && await inView(h, '#go .b-share'), 'lobby: Deal and the invite on screen without scrolling (A.18)');
   ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the bar has Deal and the WhatsApp invite; the invite box waits for the round');
@@ -793,6 +798,12 @@ S.settings = async () => {
   ok(/Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(h, '#mid [data-a=setx]')) && !(await k.locator('#mid [data-a=setx]').count()), 'the folding Settings for the host only, with the summary');
   await click(h, '#mid [data-a=setx]'); ok(/≈ 10 rounds with 5 players/.test(await txt(h, '#mid .est')), 'estimate follows the player count', await txt(h, '#mid .est'));
   await click(h, '#mid [data-a=setx]'); ok(!(await h.locator('#mid .lens').count()), 'Settings folds again');
+  // the limit never goes below the people seated: 6 → 5 works, then − is off with 5 seated; a full table has no open seat
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=max][data-v="5"]'); await until(() => state(fb, code).set.max === 5, 5000, 'Players 5 in ⚙');
+  await until(async () => (await h.locator('#setpanel [data-f=max][disabled]').count()) === 1, 5000, '− off at 5 seated');
+  ok(!(await h.locator('#mid .seats li.open').count()) && !(await h.locator('#mid [data-a=bot]').count()), 'a full table: no open seat, no Add AI');
+  await click(h, '#setpanel [data-a=set][data-f=max][data-v="6"]'); await until(() => state(fb, code).set.max === 6, 5000, 'back to 6'); await click(h, '[data-a=gearx]');
+  ok(/3–6 players/.test(await txt(h, '#mid .cue')), 'the host note gives the range', await txt(h, '#mid .cue'));
   await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=hintOv][data-v="1"]'); await until(() => state(fb, code).set.hintOv === true, 5000, 'players may change hints');
   await h.screenshot({ path: path.join(OUT, 'settings-host.png') }); await click(h, '[data-a=gearx]');
   // a player's own settings

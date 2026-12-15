@@ -53,6 +53,7 @@ const SETTING_FIELDS = {
   think: 'aiThinkSeconds',
   timer: 'turnTimerSeconds',
   ai: 'aiLevel',
+  max: 'maxPlayers',
 };
 /** A risky button (end the match, leave, new table) needs a second tap within this time. */
 const CONFIRM_MS = 5000;

@@ -72,7 +72,7 @@ import {
   PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
   publicAiLevel,
-  MAX_SEATS,
+  tableSeatLimit,
   CARD_PATTERN,
   cardText,
   isRedSuit,
@@ -278,7 +278,8 @@ function seatRow(seat, index, me) {
  */
 function openSeatRows() {
   const players = game().seats.length;
-  const count = players < MIN_PLAYERS ? MIN_PLAYERS - players : players < MAX_SEATS && session.isHost ? 1 : 0;
+  const count =
+    players < MIN_PLAYERS ? MIN_PLAYERS - players : players < tableSeatLimit() && session.isHost ? 1 : 0;
   const row = session.isHost
     ? `<li class="open"><span class="av" aria-hidden="true">+</span><span class="fill"><button type="button" class="b-secondary" data-a="bot">＋ Add AI</button><a class="b-secondary" href="${whatsappLink()}" target="_blank" rel="noopener">Invite</a></span></li>`
     : '<li class="open"><span class="av" aria-hidden="true">+</span><span class="nm">Open seat</span></li>';
@@ -314,6 +315,12 @@ function hostActions() {
   return `${need}${match}`;
 }
 
+/** "3–8 players", or "3 players" at a table of 3 (A.21: the host's players-per-table setting). */
+function seatsWords() {
+  const limit = tableSeatLimit();
+  return limit > MIN_PLAYERS ? MIN_PLAYERS + '–' + limit + ' players' : limit + ' players';
+}
+
 /** The lobby. @param {number} me */
 function lobbyPanel(me) {
   const state = game();
@@ -326,7 +333,7 @@ function lobbyPanel(me) {
     ? (escapeHtml(state.hostName) || 'The host') + ' is setting up the table…'
     : 'Waiting for ' + hostName + ' to deal.';
   const note = session.isHost
-    ? 'You’re hosting. If you step away, another player takes over automatically. 3–8 players.'
+    ? 'You’re hosting. If you step away, another player takes over automatically. ' + seatsWords() + '.'
     : waiting + (me < 0 ? ' Type your name at the top first.' : '');
   const actions = session.isHost
     ? hostActions()
@@ -340,7 +347,7 @@ function lobbyPanel(me) {
     `<section class="panel lobbyp">${name ? `<p class="tname">${escapeHtml(name)}</p>` : ''}<div class="card-h"><h2>Players</h2><span class="count${ready ? ' ok' : ''}">${count}</span></div>` +
     `${hostLine(true)}${progress ? `<p class="prog">${progress}</p>` : ''}` +
     `<ol class="seats">${state.seats.map((seat, index) => seatRow(seat, index, me)).join('')}${openSeatRows()}</ol>` +
-    `${session.isHost && players < MAX_SEATS ? aiLevelPicker() : ''}${actions}<p class="cue">${note}</p>${settings}${footer}</section>`
+    `${session.isHost && players < tableSeatLimit() ? aiLevelPicker() : ''}${actions}<p class="cue">${note}</p>${settings}${footer}</section>`
   );
 }
 

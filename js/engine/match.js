@@ -15,7 +15,7 @@
  */
 
 import { clearBoard, nameOfSeat, seatNames, humanCount, seatOfPlayer } from './round.js?v=A.20';
-import { settingsOf, lengthOf, AI_LEVELS } from '../model/settings.js?v=A.20';
+import { settingsOf, lengthOf, AI_LEVELS, PLAYER_LIMITS } from '../model/settings.js?v=A.20';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Seat} Seat */
@@ -25,6 +25,17 @@ import { settingsOf, lengthOf, AI_LEVELS } from '../model/settings.js?v=A.20';
 
 /** A table holds 3–8 players. */
 export const MAX_SEATS = 8;
+
+/**
+ * How many seats this table has (A.21): the host's players-per-table setting, never more than MAX_SEATS. An
+ * unknown value (anyone can write the state) counts as MAX_SEATS, which is what older hosts allow.
+ * @param {GameState} gameState
+ * @returns {number}
+ */
+export function seatLimit(gameState) {
+  const limit = settingsOf(gameState).maxPlayers;
+  return PLAYER_LIMITS.includes(limit) ? Math.min(limit, MAX_SEATS) : MAX_SEATS;
+}
 /** Names given to AI players, in order; "(AI)" is added. */
 export const AI_NAMES = ['Aaji', 'Kaka', 'Mavshi', 'Atya', 'Mama', 'Dada', 'Tai'];
 /** Per-seat round points are kept for the averages and worst round; a match won't get near this. */
@@ -115,7 +126,8 @@ export function addAiPlayer(gameState, level, score, env) {
  */
 export function seatWaitingPlayers(gameState, env) {
   for (const waiting of gameState.waitingSeats || []) {
-    if (seatOfPlayer(gameState, waiting.playerId) >= 0 || gameState.seats.length >= MAX_SEATS) continue;
+    if (seatOfPlayer(gameState, waiting.playerId) >= 0 || gameState.seats.length >= seatLimit(gameState))
+      continue;
     const seat = newSeat(waiting.playerId, waiting.name, env); // always draws an id, even when a returning seat's id replaces it
     if (waiting.seatId) seat.seatId = waiting.seatId;
     if (waiting.record) seat.record = waiting.record;
@@ -514,7 +526,7 @@ export function startNewGame(gameState, env) {
       question.type === 'join' && seatOfPlayer(gameState, /** @type {string} */ (question.playerId)) < 0
   );
   for (const question of joiners) {
-    if (gameState.seats.length < MAX_SEATS) {
+    if (gameState.seats.length < seatLimit(gameState)) {
       gameState.seats.push(newSeat(/** @type {string} */ (question.playerId), question.name, env));
       gameState.scores.push(0);
     }
@@ -562,7 +574,7 @@ export function answerHostQuestion(gameState, questionId, choice, env) {
     if (
       question.type === 'join' &&
       seatOfPlayer(gameState, playerId) < 0 &&
-      gameState.seats.length < MAX_SEATS
+      gameState.seats.length < seatLimit(gameState)
     ) {
       gameState.seats.push(newSeat(playerId, question.name, env));
       gameState.scores.push(0);
@@ -596,7 +608,7 @@ export function answerHostQuestion(gameState, questionId, choice, env) {
     gameState.statusLine =
       question.name + ' takes over the seat with ' + (gameState.scores[index] || 0) + ' points';
   } else if (choice === 'new') {
-    if (gameState.seats.length + (gameState.waitingSeats || []).length >= MAX_SEATS) return;
+    if (gameState.seats.length + (gameState.waitingSeats || []).length >= seatLimit(gameState)) return;
     if (gameState.phase === 'play') {
       gameState.waitingSeats = (gameState.waitingSeats || []).concat([
         { playerId, name: question.name, atHighestTotal: true },

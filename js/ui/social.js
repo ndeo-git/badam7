@@ -14,7 +14,7 @@ import { session } from '../session.js?v=A.20';
 import { VERSION } from '../version.js?v=A.20';
 import { isNewerVersion } from '../sync/updates.js?v=A.20';
 import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.20';
-import { standings, seatIndexById, MAX_SEATS } from '../engine/match.js?v=A.20';
+import { standings, seatIndexById } from '../engine/match.js?v=A.20';
 import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.20';
 import { ding, sureDing } from './sound.js?v=A.20';
 import { drawChips, flashEndsAt } from './board.js?v=A.20';
@@ -29,6 +29,7 @@ import {
   tableSettings,
   PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
+  tableSeatLimit,
 } from './view.js?v=A.20';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -337,7 +338,7 @@ function aiSeatQuestionHtml() {
     `<button type="button" class="${className}" data-a="hq" data-c="${choice}">${text}</button>`;
   const highest = Math.max(0, ...state.scores);
   if (aiSeatQuestion.type === 'add') {
-    if (state.seats.length >= MAX_SEATS) {
+    if (state.seats.length >= tableSeatLimit()) {
       aiSeatQuestion = null;
       return '';
     }
@@ -421,7 +422,7 @@ export function drawHostPrompt() {
       .map((_, seat) => seat)
       .filter(seat => state.seats[seat].isAI)
       .sort((a, b) => Number(isHeld(a)) - Number(isHeld(b)) || a - b);
-    const full = state.seats.length + (state.waitingSeats || []).length >= MAX_SEATS;
+    const full = state.seats.length + (state.waitingSeats || []).length >= tableSeatLimit();
     const takeOver = aiSeats
       .map((seat, index) => {
         const name = escapeHtml(nameOf(seat).replace(/ \(AI\)$/, ''));

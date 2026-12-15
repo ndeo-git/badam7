@@ -32,6 +32,7 @@
  * @property {number} turnTimerSeconds        0 = no timer.
  * @property {AiLevel} aiLevel                The last AI level the host picked (pre-selected next time; older hosts play it).
  * @property {GameLength} length              Open-ended, a number of rounds, or a points limit.
+ * @property {number} maxPlayers              Seats at the table, AI players included (A.21; 8 for older tables).
  */
 
 /** @typedef {{roundsWon: number, roundPoints: number[]}} SeatRecord  This match: rounds won, points left per finished round. */
@@ -128,6 +129,7 @@ const SETTINGS = {
   ai: 'aiLevel',
   len: ['length', GAME_LENGTH],
   $level: ['ai', 'aix'],
+  max: 'maxPlayers',
 };
 const SEAT_RECORD = { w: 'roundsWon', rp: 'roundPoints' };
 const SEAT = {

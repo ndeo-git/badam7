@@ -21,7 +21,14 @@ import {
 import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.20';
 import { cleanTableName } from '../engine/actions.js?v=A.20';
 import { gameFor } from '../games/index.js?v=A.20';
-import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.20';
+import {
+  seatIndexById,
+  aiLevelOf,
+  isMatchOn,
+  isGameOverShown,
+  MAX_SEATS,
+  seatLimit,
+} from '../engine/match.js?v=A.20';
 import {
   settingsOf,
   lengthOf,
@@ -86,6 +93,9 @@ export const tableSettings = () => settingsOf(session.gameState);
 
 /** The game length in force. */
 export const gameLength = () => lengthOf(session.gameState);
+
+/** How many seats the table has (A.21: the host's setting; 8 for older tables). */
+export const tableSeatLimit = () => seatLimit(game());
 
 /** The table's name (A.21), cleaned again since anyone can write the state; '' when it has none. */
 export const tableName = () => cleanTableName(session.gameState && session.gameState.tableName);
@@ -414,6 +424,6 @@ export function takeSeatButton() {
     return '<p class="note">Waiting for the host to seat you…</p>';
   }
   const duringMatch = isMatchOn(state);
-  const full = !duringMatch && state.seats.length >= MAX_SEATS;
+  const full = !duringMatch && state.seats.length >= seatLimit(state);
   return `<button data-a="join" ${full ? 'disabled' : ''}>${duringMatch ? 'Ask to take a seat' : 'Take a seat'}</button>`;
 }
