@@ -1,17 +1,19 @@
 // @ts-check
 /**
- * ai.js — the AI players: Easy, Normal, Hard, and Classic (who plays for people who are away or out of time).
+ * ai.js — the AI players: Easy, Normal, Hard, Expert (./expert.js), and Classic (who plays for people who are away or
+ * out of time).
  *
  * The AI sees only what a person at the table could see: its own hand and an AiView (piles, cards left per player,
  * recent moves, Sure / Not-sure calls). It is never given other hands, so it can't peek even by mistake.
  * tests/ai-sim.js plays thousands of rounds with this same file; the weights were tuned there for the family's
  * scoring (fewest points left in hand). Changing any arithmetic here changes every simulated result.
  *
- * Depends on: ./rules.js. Used by: the Badam 7 module (./index.js), tests/ai-sim.js.
+ * Depends on: ./rules.js, ./expert.js. Used by: the Badam 7 module (./index.js), tests/ai-sim.js.
  * Never put here: DOM, Firebase, Date.now() or Math.random(). The random function is always passed in.
  */
 
 import { fitsPiles, growPiles, canGoOutAlone } from './rules.js?v=A.19';
+import { expertPick, EXPERT_MAX_PLAYERS } from './expert.js?v=A.19';
 
 /** @typedef {import('../../model/schema.js').Card} Card */
 /** @typedef {import('../../model/schema.js').Piles} Piles */
@@ -601,22 +603,30 @@ export function explainModel(hand, view, model) {
  * Chooses the card an AI plays, or null when nothing fits (then it passes). With one legal card there's no choice,
  * so no random number is drawn. Easy plays a random legal card. Normal slips like a person: on a share of its moves
  * (AI_OPTIONS.slip) it plays a random legal card, and otherwise plays the model with NORMAL_MODEL. Hard always plays its
- * best. Classic (away or timed-out people) is unchanged since A.14.
+ * best. Expert runs the Monte Carlo search (./expert.js) at tables of up to EXPERT_MAX_PLAYERS; at bigger tables, or
+ * when the host's phone ran out of time before enough deals, it plays Hard. Classic (away or timed-out people) is
+ * unchanged since A.14.
  * @param {AiStyle} style
  * @param {Card[]} hand
  * @param {AiView} view
  * @param {() => number} random  Like Math.random.
  * @param {typeof HARD_WEIGHTS | typeof HARD_MODEL} [weights]  Only the tuner passes others (Hard's or Normal's).
+ * @param {() => number} [now]  The host's clock in ms, for Expert's time budget. Without it Expert always runs its
+ *   full search (the simulator and tests).
  * @returns {Card|null}
  */
-export function pickCard(style, hand, view, random, weights) {
+export function pickCard(style, hand, view, random, weights, now) {
   const legal = hand.filter(card => fitsPiles(card, view.piles, view.isFirstMove));
   if (!legal.length) return null;
   if (legal.length === 1) return legal[0];
   if (style === 'easy' || (style === 'normal' && random() < AI_OPTIONS.slip)) {
     return legal[Math.floor(random() * legal.length)];
   }
-  if (style === 'hard') {
+  if (style === 'expert' && view.cardsLeft.length <= EXPERT_MAX_PLAYERS) {
+    const card = expertPick(hand, view, random, now);
+    if (card) return card;
+  }
+  if (style === 'hard' || style === 'expert') {
     return scoredPick(
       hand,
       legal,

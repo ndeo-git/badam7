@@ -21,7 +21,7 @@
 /** @typedef {[number, number]} PileRange  Lowest and highest rank on a suit's pile; a pile starts at [7, 7]. */
 /** @typedef {{S: PileRange|null, H: PileRange|null, C: PileRange|null, D: PileRange|null}} Piles */
 /** @typedef {'easy'|'normal'|'hard'} AiLevel */
-/** @typedef {'easy'|'normal'|'hard'|'classic'} AiStyle  'classic' only plays for away or timed-out people. */
+/** @typedef {'easy'|'normal'|'hard'|'expert'|'classic'} AiStyle  'classic' only plays for away or timed-out people. */
 /** @typedef {{type: 'open'|'rounds'|'pts', value: number}} GameLength */
 
 /**

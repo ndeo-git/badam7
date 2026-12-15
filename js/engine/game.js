@@ -43,7 +43,7 @@
  *   (Badam 7: Sure / Not-sure). Runs after every play and when a new host takes over.
  *
  * AI
- * @property {{pick: (style: AiStyle, gameState: GameState, seat: number, random: () => number) => Card|null}} ai
+ * @property {{pick: (style: AiStyle, gameState: GameState, seat: number, random: () => number, now?: () => number) => Card|null}} ai
  *   The card an AI plays (or null: pass). It must use only what the seat may see.
  *
  * Settings

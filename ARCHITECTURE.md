@@ -43,7 +43,9 @@ js/engine/actions.js    player requests and host controls, validated; taking ove
 js/games/index.js       the games by id (GAMES, gameFor); tables without t/<code>/game are 'badam7'
 js/games/badam7/index.js  Badam 7 as a game module: deal, legal moves, play, round winner and points, Sure calls
 js/games/badam7/rules.js  piles, which card fits, how a pile grows, card points, "can go out alone"
-js/games/badam7/ai.js     Easy / Normal / Hard / Classic; what an AI may see
+js/games/badam7/ai.js     Easy / Normal / Hard / Expert / Classic; what an AI may see
+js/games/badam7/expert.js Expert: the Monte Carlo search (deals consistent with passes and calls); 3–5 players
+js/games/badam7/expert-policy.js  Expert's card numbers 0–51 and the imagined players' quick move score
 js/games/badam7/view.js   the four suit piles in the middle of the table
 
 js/sync/firebase.js     the Firebase connection and the server clock
@@ -123,7 +125,7 @@ The engine runs any game that implements `GameModule` (`js/engine/game.js`). A t
 | `roundWinner(state, seat)` | whether the play ended the round | the player who went out |
 | `roundPoints(state)` | each seat's points for the round (lowest total leads) | cards left, face value |
 | `updateCalls(state, env)` | game notices that follow from the state | Sure / Not sure |
-| `ai.pick(style, state, seat, random)` | the AI's card, from what the seat may see | Easy / Normal / Hard / Classic |
+| `ai.pick(style, state, seat, random, now)` | the AI's card, from what the seat may see (`now`: the host's clock, for a time budget) | Easy / Normal / Hard / Expert / Classic |
 | `settings` | the game's own settings | none yet |
 
 The engine owns everything else: turns and the move history, the settle time, passing, the timer and away players,

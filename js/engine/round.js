@@ -283,7 +283,7 @@ export function moveForTurn(gameState, reason, env) {
   const player = gameState.seats[seat];
   if (env.game.legalMoves(gameState, seat).length > 0) {
     const style = player.isAI ? aiLevelOf(gameState, player) : 'classic';
-    const card = env.game.ai.pick(style, gameState, seat, env.random);
+    const card = env.game.ai.pick(style, gameState, seat, env.random, env.now);
     if (!card || !playCard(gameState, seat, card, env)) return false;
     if (reason === 'away') gameState.statusLine += ' (AI stood in)';
   } else {

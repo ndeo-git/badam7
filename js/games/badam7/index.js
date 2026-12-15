@@ -139,8 +139,8 @@ export const badam7 = {
   updateCalls: makeCalls,
 
   ai: {
-    pick: (style, gameState, seat, random) =>
-      pickCard(style, gameState.hands[seat], aiViewFor(gameState, seat), random),
+    pick: (style, gameState, seat, random, now) =>
+      pickCard(style, gameState.hands[seat], aiViewFor(gameState, seat), random, undefined, now),
   },
   settings: {},
 };
