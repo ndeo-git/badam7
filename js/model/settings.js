@@ -11,10 +11,10 @@
 /** @typedef {import('./schema.js').AiLevel} AiLevel */
 
 /** The AI levels a host can pick, weakest first. */
-export const AI_LEVELS = /** @type {AiLevel[]} */ (['easy', 'normal', 'hard']);
+export const AI_LEVELS = /** @type {AiLevel[]} */ (['easy', 'normal', 'hard', 'expert']);
 
 /** How the levels are written on screen. */
-export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert' };
 
 /** AI think time choices, in seconds. */
 export const THINK_SECONDS = [1, 2, 3, 4, 5];

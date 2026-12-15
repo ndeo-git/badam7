@@ -282,6 +282,9 @@ function openSeatRows() {
   return row.repeat(count);
 }
 
+/** What Expert is, under the level picker while it's picked (it plays as Hard at bigger tables: CLAUDE.md, A.20). */
+const EXPERT_HINT = 'Expert: thinks ahead with simulations (plays as Hard at 6+)';
+
 /** The level for the AI players the host adds (radio buttons: one level is always on, A.12). */
 function aiLevelPicker() {
   const level = tableSettings().aiLevel;
@@ -289,7 +292,8 @@ function aiLevelPicker() {
     option =>
       `<button type="button" role="radio" data-a="ailvl" data-l="${option}" aria-checked="${option === level}">${AI_LEVEL_NAMES[option]}</button>`
   ).join('');
-  return `<div class="seg"><span>AI level</span><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${levels}</span></div>`;
+  const hint = level === 'expert' ? `<p class="seghint">${EXPERT_HINT}</p>` : '';
+  return `<div class="seg"><span>AI level</span><span class="lvls" role="radiogroup" aria-label="Level for the AI players you add">${levels}</span></div>${hint}`;
 }
 
 /** The host's notes and match buttons in the card (Deal and the invite are in the bar below, A.18). */

@@ -80,7 +80,14 @@ S.game = async () => {
   const fb = new FakeFB({});
   const { h, code } = await startTable(fb, '/', 'Asha');
   const p = await join(fb, code, 'Kaka');
-  ok((await h.locator('#mid [data-a=ailvl][role=radio]').count()) === 3 && await h.getAttribute('[data-a=ailvl][data-l=normal]', 'aria-checked') === 'true', 'Easy / Normal / Hard radios next to Add AI player, Normal first time');
+  ok((await h.locator('#mid [data-a=ailvl][role=radio]').count()) === 4 && await h.getAttribute('[data-a=ailvl][data-l=normal]', 'aria-checked') === 'true', 'Easy / Normal / Hard / Expert radios next to Add AI player, Normal first time');
+  // Expert (A.20): the hint shows while it's picked; the four levels fit at 390 px with 44 px taps and unclipped names
+  ok(!(await h.locator('#mid .seghint').count()), 'no Expert hint while another level is picked');
+  await click(h, '[data-a=ailvl][data-l=expert]'); await until(() => state(fb, code).set.ai === 'expert', 5000, 'Expert picked');
+  await until(async () => /Expert: thinks ahead with simulations \(plays as Hard at 6\+\)/.test(await txt(h, '#mid .seghint')), 5000, 'Expert hint');
+  const lvlBoxes = await h.$$eval('#mid [data-a=ailvl]', els => els.map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, fits: e.scrollWidth <= e.clientWidth, right: e.getBoundingClientRect().right })));
+  ok(lvlBoxes.every(b => b.h >= 44 && b.w >= 44 && b.fits && b.right <= 390), 'the four levels fit at 390 px with 44 px taps', lvlBoxes);
+  await h.screenshot({ path: path.join(OUT, 'lobby-expert.png'), fullPage: true });
   await addAI(h, 'hard'); await click(h, '#gear'); ok(!(await h.locator('#setpanel [data-f=ai]').count()), 'no AI level in the table settings'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]');
   await until(() => state(fb, code).seats.length === 3 && state(fb, code).set.think === 1, 10000, 'AI + think');
   ok(state(fb, code).seats[2].lvl === 'hard' && state(fb, code).set.ai === 'hard', 'the AI gets the level picked; it is remembered for next time', [state(fb, code).seats[2], state(fb, code).set]);
