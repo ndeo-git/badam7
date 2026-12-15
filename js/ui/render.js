@@ -7,9 +7,9 @@
  * Depends on: session.js, storage.js, ui/* modules. Never put here: Firebase code or game rules.
  */
 
-import { session } from '../session.js?v=A.20';
-import { storage } from '../storage.js?v=A.20';
-import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.20';
+import { session } from '../session.js?v=A.21';
+import { storage } from '../storage.js?v=A.21';
+import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.21';
 import {
   drawPiles,
   animateNewMove,
@@ -20,7 +20,7 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
-} from './board.js?v=A.20';
+} from './board.js?v=A.21';
 import {
   syncShowWithState,
   showRunning,
@@ -31,7 +31,7 @@ import {
   endedEarlyText,
   TIE_BREAK_TEXT,
   stopShow,
-} from './show.js?v=A.20';
+} from './show.js?v=A.21';
 import {
   checkReactions,
   checkAnnouncements,
@@ -39,10 +39,10 @@ import {
   drawChatLog,
   drawHostPrompt,
   drawUpdateBanner,
-} from './social.js?v=A.20';
-import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.20';
-import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.20';
-import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.20';
+} from './social.js?v=A.21';
+import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.21';
+import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.21';
+import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.21';
 import {
   game,
   mySeat,
@@ -79,7 +79,7 @@ import {
   cardText,
   isRedSuit,
   parseCard,
-} from './view.js?v=A.20';
+} from './view.js?v=A.21';
 
 /**
  * Is there a table to show yet? Not before the first real state, and not while this phone, the table's creator,

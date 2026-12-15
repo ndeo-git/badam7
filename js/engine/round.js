@@ -13,9 +13,9 @@
  * Never put here: DOM, Firebase, Date.now(), Math.random(), localStorage.
  */
 
-import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.20';
-import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.20';
-import { settingsOf, publicAiLevel } from '../model/settings.js?v=A.20';
+import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.21';
+import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.21';
+import { settingsOf, publicAiLevel } from '../model/settings.js?v=A.21';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Card} Card */

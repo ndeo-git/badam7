@@ -26,7 +26,7 @@ import {
   legalOf,
   goOutAlone,
   policyPick,
-} from './expert-policy.js?v=A.20';
+} from './expert-policy.js?v=A.21';
 
 /** @typedef {import('../../model/schema.js').Card} Card */
 /** @typedef {import('./ai.js').AiView} AiView */

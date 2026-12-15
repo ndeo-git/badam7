@@ -12,10 +12,10 @@
  * Depends on: session.js, ui/view.js, ui/dom.js, ui/sound.js, ui/render.js. Never put here: Firebase code.
  */
 
-import { session } from '../session.js?v=A.20';
-import { byId, escapeHtml, reducedMotion, toast } from './dom.js?v=A.20';
-import { finaleSound, winnerFanfare, revealSound, championFanfare, boing } from './sound.js?v=A.20';
-import { render } from './render.js?v=A.20';
+import { session } from '../session.js?v=A.21';
+import { byId, escapeHtml, reducedMotion, toast } from './dom.js?v=A.21';
+import { finaleSound, winnerFanfare, revealSound, championFanfare, boing } from './sound.js?v=A.21';
+import { render } from './render.js?v=A.21';
 import {
   game,
   mySeat,
@@ -31,8 +31,8 @@ import {
   standingName,
   standingPlaces,
   SEAT_COLORS,
-} from './view.js?v=A.20';
-import { NO_ROUND_MATCH_END } from '../engine/match.js?v=A.20';
+} from './view.js?v=A.21';
+import { NO_ROUND_MATCH_END } from '../engine/match.js?v=A.21';
 
 /** How long the final card is shown before the winner banner (shorter with reduced motion). */
 export const finaleMs = () => (reducedMotion.matches ? 2800 : 4800);

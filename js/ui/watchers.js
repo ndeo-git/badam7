@@ -26,8 +26,8 @@
  * Never put here: Firebase code or game rules; the host's choices go through controls.js.
  */
 
-import { session } from '../session.js?v=A.20';
-import { byId, escapeHtml, toast } from './dom.js?v=A.20';
+import { session } from '../session.js?v=A.21';
+import { byId, escapeHtml, toast } from './dom.js?v=A.21';
 import {
   game,
   watchers,
@@ -37,9 +37,9 @@ import {
   isMuted,
   mySeat,
   nameOf,
-} from './view.js?v=A.20';
-import { seatOfPlayer } from '../engine/round.js?v=A.20';
-import { joinChime, msSinceTurnSound } from './sound.js?v=A.20';
+} from './view.js?v=A.21';
+import { seatOfPlayer } from '../engine/round.js?v=A.21';
+import { joinChime, msSinceTurnSound } from './sound.js?v=A.21';
 
 /** Is the "Watching" popup open? Only on this phone. */
 let panelOpen = false;
