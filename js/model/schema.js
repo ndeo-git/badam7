@@ -259,6 +259,7 @@ export const ARCHIVE_SUMMARY = {
   v: 'version',
   g: 'gameId',
   why: 'reason',
+  tn: 'tableName',
 };
 
 /**

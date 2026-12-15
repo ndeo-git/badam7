@@ -968,7 +968,7 @@ S.admin = async () => {
   // Day view (A.14): seeded tables with and without an event log
   { const D0 = new Date(); D0.setHours(10, 0, 0, 0); const t0 = D0.getTime(), M = 60000;
     const seats = [{ k: 'paaa1', name: 'Asha', m: { w: 1, rp: [13] } }, { k: 'pkkk2', name: 'Tai <b>x</b>', m: { w: 1, rp: [0] } }, { k: 'bot9', name: 'Aaji (AI)', bot: true, lvl: 'hard', m: { w: 0, rp: [20] } }];
-    fb.put('t/daytbl', { state: st({ seats, scores: [20, 35, 50], phase: 'over', round: 3, fr: 3, host: 'Kaka', ownN: 'Asha', upd: t0 + 120 * M, set: { hints: false, timer: 45, think: 2, len: { t: 'rounds', v: 3 } } }),
+    fb.put('t/daytbl', { state: st({ seats, scores: [20, 35, 50], phase: 'over', round: 3, fr: 3, host: 'Kaka', ownN: 'Asha', tn: 'Deo <b>fam</b>', upd: t0 + 120 * M, set: { hints: false, timer: 45, think: 2, len: { t: 'rounds', v: 3 } } }),
       log: { a: { e: 'host', name: 'X', why: 'claim', at: t0 - D }, b: { e: 'host', name: 'Asha', why: 'new', at: t0 }, c: { e: 'deal', r: 1, sd: false, s: ['Asha', 'Tai <b>x</b>', 'Aaji (AI)'], ai: 1, at: t0 + M },
         d: { e: 'round', r: 1, sd: false, ms: 600000, w: 'Tai <b>x</b>', n: ['Asha', 'Tai <b>x</b>', 'Aaji (AI)'], p: [13, 0, 20], t: [13, 0, 20], at: t0 + 11 * M },
         e: { e: 'host', name: 'Kaka', why: 'standin', at: t0 + 12 * M }, f: { e: 'host', name: 'Asha', why: 'back', at: t0 + 15 * M }, g: { e: 'match', how: 'won', len: { t: 'rounds', v: 3 }, fr: 3, champ: 'Aaji (AI)', bot: true, tb: '', at: t0 + 40 * M } } });
@@ -983,6 +983,7 @@ S.admin = async () => {
     ok(/Host: Asha — started the table/.test(det) && /Host: Kaka — took over \(the creator’s phone went quiet\)/.test(det) && /Host: Asha — got the table back/.test(det) && !/Host: X/.test(det), 'timeline: host changes that day', det);
     ok(/Round 1 finished in 10 min 00 s — Tai <b>x<\/b> went out first/.test(det) && /Aaji \(AI\) \+20 \(20\)/.test(det) && /Match over: 3 rounds · Aaji \(AI\) is the champion · 3 rounds/.test(det), 'timeline: rounds with winner and points, match result', det);
     ok(/round 3 finished · host Kaka · started by Asha/.test(det) && /Hints off/.test(det) && /45 s timer/.test(det) && /AI · Hard/.test(det) && !(await a.locator('#dayv #det td b:text-is("x")').count()), 'current state, names escaped', det);
+    ok(det.includes('“Deo <b>fam</b>”') && !(await a.locator('#dayv #det b b').count()), 'the table’s name (A.21), escaped', det);
     await a.screenshot({ path: path.join(OUT, 'admin-day.png'), fullPage: true });
     await click(a, '#dayv [data-c=oldday]'); ok(/an AI went out first/.test(await txt(a, '#dayv #det')) && /older page/.test(await txt(a, '#dayv #det')), 'older table: rounds from stats without names');
     ok(await a.getAttribute('#dayv [data-a=dnext]', 'disabled') !== null, 'no next day after today');

@@ -15,6 +15,7 @@ import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.21';
 import { parseStoredState } from '../sync/table.js?v=A.21';
 import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.21';
 import { fromStored, toStored, LOG_ENTRY, FEEDBACK, ARCHIVE_SUMMARY } from '../model/schema.js?v=A.21';
+import { cleanTableName } from '../engine/actions.js?v=A.21';
 import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.21';
 import { escapeHtml as esc } from '../ui/dom.js?v=A.21';
 
@@ -740,7 +741,8 @@ function dayDetail(table) {
   if (!state && table.archived) {
     const summary = table.archived.summary;
     const how = summary.reason === 'closed' ? 'closed by you' : 'cleaned up';
-    now0 = `<p class="empty">Archived ${esc(formatTime(table.archived.at))} (${how}). It was ${esc(STATUS_WORDS[summary.endState] || summary.endState || '—')}: ${num(summary.rounds) ?? 0} round${summary.rounds === 1 ? '' : 's'} dealt, ${num(summary.humans) ?? 0} people${summary.aiPlayers ? ` + ${num(summary.aiPlayers)} AI` : ''}.</p>`;
+    const subject = summary.tableName ? `“${esc(cleanTableName(summary.tableName))}”` : 'It';
+    now0 = `<p class="empty">Archived ${esc(formatTime(table.archived.at))} (${how}). ${subject} was ${esc(STATUS_WORDS[summary.endState] || summary.endState || '—')}: ${num(summary.rounds) ?? 0} round${summary.rounds === 1 ? '' : 's'} dealt, ${num(summary.humans) ?? 0} people${summary.aiPlayers ? ` + ${num(summary.aiPlayers)} AI` : ''}.</p>`;
   }
   if (state) {
     const where =
@@ -756,7 +758,7 @@ function dayDetail(table) {
       )
       .join('');
     now0 =
-      `<p><b>Now:</b> ${where}${state.hostName ? ` · host <b>${esc(state.hostName)}</b>` : ''}${state.creatorName ? ` · started by <b>${esc(state.creatorName)}</b>` : ''}${num(state.updatedAt) ? ` · last update ${esc(formatTime(/** @type {number} */ (state.updatedAt)))}` : ''}</p>
+      `${state.tableName ? `<p><b>“${esc(cleanTableName(state.tableName))}”</b></p>` : ''}<p><b>Now:</b> ${where}${state.hostName ? ` · host <b>${esc(state.hostName)}</b>` : ''}${state.creatorName ? ` · started by <b>${esc(state.creatorName)}</b>` : ''}${num(state.updatedAt) ? ` · last update ${esc(formatTime(/** @type {number} */ (state.updatedAt)))}` : ''}</p>
   <p class="note">⚙ Hints ${settings.hints === false ? 'off' : 'on'}${settings.playersCanChangeHints ? ' (players can change)' : ''} · ${settings.turnTimerSeconds === 0 ? 'no timer' : (num(settings.turnTimerSeconds) || 30) + ' s timer'} · AI think ${num(settings.aiThinkSeconds) || 2} s · ${lengthWords(settings.length)}${num(state.finishedRounds) != null ? ` · ${num(state.finishedRounds)} finished round${state.finishedRounds === 1 ? '' : 's'} this match` : ''}</p>
   ` +
       (seats.length
@@ -868,6 +870,7 @@ function tableInfo(code, table) {
     names: seated.map(seat => String(seat.name || '')),
     watchers,
     hostName: state ? state.hostName || '' : '',
+    tableName: state ? cleanTableName(state.tableName) : '', // A.21; typed text, escaped where shown
     status,
     rounds: state ? num(state.round) || 0 : 0,
     finishedRounds: state ? num(state.finishedRounds) : null,
@@ -914,7 +917,7 @@ function tablesPanel() {
           ? ''
           : `<button type="button" class="alt sm" data-a="tclose" data-c="${esc(info.code)}">Close…</button>`;
       return (
-        `<tr><td data-l="Table"><a href="${esc(base + '?t=' + encodeURIComponent(info.code))}" target="_blank" rel="noopener">${esc(info.code)}</a></td>` +
+        `<tr><td data-l="Table"><a href="${esc(base + '?t=' + encodeURIComponent(info.code))}" target="_blank" rel="noopener">${esc(info.code)}</a>${info.tableName ? `<br><small>${esc(info.tableName)}</small>` : ''}</td>` +
         `<td data-l="Host">${esc(info.hostName) || '—'}</td><td data-l="Seated">${seated}</td><td class="n" data-l="Watchers">${info.watchers}</td>` +
         `<td data-l="State">${esc(STATUS_WORDS[info.status])}${stale}</td><td class="n" data-l="Rounds">${info.rounds}</td>` +
         `<td data-l="Created">${info.created != null ? esc(formatTime(info.created)) : '—'}</td><td data-l="Last activity">${info.lastActivity != null ? ago(time - info.lastActivity) : '—'}</td>` +
@@ -998,6 +1001,7 @@ async function archiveAndRemove(code, reason) {
     version: info.version || null,
     gameId: info.gameId,
     reason,
+    tableName: info.tableName || null,
   };
   await db.ref('archive/' + code).push({
     s: toStored(summary, ARCHIVE_SUMMARY),
