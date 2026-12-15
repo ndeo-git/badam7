@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-15: A.20 released: `a20` pushed to `main` (d2951c7, no rules change); the 40 live files match the repo and the live page reports A.20. After the release (docs and tests only): CLAUDE.md marks A.20 live; e2e `mixed` runs against A.20 (d2951c7).
 - 2026-12-15: A.20 on branch `a20` (not pushed; no rules change): three public levels, decided by Nikhil before the release:
   - the picker, seat badges, replace prompt, ⚙ summary and admin show Easy · Normal · Hard, and the public Hard is the `expert` level (the A.19 Hard is its fallback at 6+ players and on the time cap); hint "Hard: thinks ahead with simulations"; the word Expert shows nowhere (`PUBLIC_AI_LEVELS`, `AI_LEVEL_NAMES`) (d532522);
   - stored as before (`hard` plus the `expert` marker), so A.19 hosts play these seats as their Hard; a plain `hard` seat (an older table, or added by an older host) plays as the public Hard on an A.20 host (`publicAiLevel`, where `round.js` picks the style), its stored level unchanged. Internal levels unchanged in `ai.js`, `ai-sim.js`, `ai-cases.js` and the fidelity test;

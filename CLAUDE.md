@@ -3,7 +3,8 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.19 (Hard AI endgame awareness, Badam 7 name, ended-early show), live since 2026-12-13.
+- **Current version:** A.20 (Hard plays with Monte Carlo simulations; three levels: Easy, Normal, Hard), live since
+  2026-12-15.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -394,8 +395,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     7. **Before pushing:** show Nikhil the before and after simulator numbers. Then the family test.
   - Then **Expert AI**: A.20 below.
 
-- **A.20 — Expert AI** (plan agreed 2026-12-14; built and tested on branch `a20` 2026-12-15, version A.20 there; not
-  pushed: waits for Nikhil's go, then the family test)
+- **A.20 — Expert AI** (done, live 2026-12-15, d2951c7; plan agreed 2026-12-14; as built: three public levels, Hard
+  is the expert level, below; family test next)
   - **What:** the Monte Carlo AI from `docs/ai/` (spec v2.2), as the internal level `expert`. The A.19 Hard stays
     as the internal `hard` and is Expert's fallback. Easy, Normal and Classic (away and timed-out seats) are
     unchanged. It must beat Hard in the simulator (`mcsim/`). No database rules change.
