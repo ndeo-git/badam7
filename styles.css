@@ -2369,6 +2369,15 @@ button.next {
 .tchip[hidden] {
   display: none;
 }
+/* a 44 px tap area around the small chip */
+.tchip {
+  position: relative;
+}
+.tchip::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
+}
 /* the host's ✋ badge (A.21): join asks wait here instead of interrupting */
 .tchip.ask {
   background: var(--gold);
@@ -2592,7 +2601,9 @@ button.sw {
     transition: left 0.15s;
   }
 }
-#setpanel .x {
+#setpanel .x,
+#watchpanel .x,
+#joinpanel .x {
   min-height: var(--tap);
 }
 

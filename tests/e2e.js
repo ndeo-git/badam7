@@ -1013,6 +1013,7 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     ok(![h, p, q].some(x => x.errors.length), 'old host + new players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html'), q = await join(fb, code, 'Old player 2', '/old.html');
     await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 4, 5000, 'Hard AI added');
+    await click(h, '#gear'); await h.fill('#setpanel .tnv', 'Deo family'); await h.press('#setpanel .tnv', 'Enter'); await click(h, '[data-a=gearx]'); await until(() => state(fb, code).tn === 'Deo family', 5000, 'named table (A.21) with old players');
     await until(async () => /AI · Hard/.test(await txt(p, '#mid .seats')), 8000, 'an old player sees the Hard AI (expert) as Hard');
     ok(/AI · Hard/.test(await txt(h, '#mid .seats')), 'the new host sees it as Hard');
     await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
@@ -1027,7 +1028,7 @@ S.mixed = async () => { // both directions: a previous-release host with two new
   { const code = 'oldexp', m = (w, rp) => ({ w, rp });
     const st = { ...seedState({ round: 1, fr: 0, scores: [0, 0, 0], m: [[0, []], [0, []], [0, []]], len: { t: 'open' },
       rows: { S: [1, 11], H: [2, 13], C: [1, 12], D: [1, 13] }, hands: [['12S', '1H'], ['13S'], ['13C']] }), turn: 0 };
-    st.seats[0] = { ...st.seats[0], lvl: 'hard', lvx: 'expert' }; st.set = { ...st.set, ai: 'hard', aix: 'expert' };
+    st.seats[0] = { ...st.seats[0], lvl: 'hard', lvx: 'expert' }; st.set = { ...st.set, ai: 'hard', aix: 'expert', max: 5, wch: 'none', wcr: false, wnt: false }; Object.assign(st, { tn: 'Deo family', mut: ['pzzz1'], jn: ['pzzz2'] }); // A.21 fields too
     fb.put(`t/${code}/state`, JSON.stringify(st));
     const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/old.html?t=' + code);
     const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/?t=' + code);
@@ -1035,6 +1036,7 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     await playOut(fb, code, [h, k]);
     const e = state(fb, code);
     ok(e.phase === 'over' && e.seats[0].lvl === 'hard' && e.seats[0].lvx === 'expert' && e.set.aix === 'expert', `old host (${OLD_VER}) plays an Expert seat as Hard and keeps the marker`, [e.seats[0], e.set]);
+    ok(e.tn === 'Deo family' && e.set.max === 5 && e.set.wch === 'none' && e.set.wcr === false && e.set.wnt === false && (e.mut || []).join() === 'pzzz1' && (e.jn || []).join() === 'pzzz2', `old host (${OLD_VER}) keeps the A.21 fields`, [e.tn, e.set, e.mut, e.jn]);
     ok(![h, k].some(x => x.errors.length), 'old host + Expert seat: no errors', [h, k].map(x => x.errors)); await h.ctxClose(); await k.ctxClose(); }
   // A.20: a new host at a table where an older host added a plain Hard AI (lvl hard, no marker) plays it as the public
   // Hard (the expert style; tests/expert-fidelity.js checks the mapping) and leaves the seat's stored level alone
@@ -1070,6 +1072,8 @@ S.watchers = async () => {
   await click(k, '#wchip'); await until(async () => /Watching \(1\)/.test(await txt(k, '#watchpanel')) && /Rohan/.test(await txt(k, '#watchpanel')), 5000, 'the popup names Rohan');
   await k.screenshot({ path: path.join(OUT, 'watchers-popup.png') });
   await click(k, '#watchpanel [data-a=watchx]'); ok(await k.isHidden('#watchpanel'), 'the popup closes');
+  { const box = await k.$eval('#wchip', el => { const r = el.getBoundingClientRect(), a = getComputedStyle(el, '::after'); return { h: r.height - 2 * parseFloat(a.top), w: r.width - 2 * parseFloat(a.left) }; });
+    ok(box.h >= 44 && box.w >= 44, 'the 👀 chip has a 44 px tap area', box); }
   // watchers: No. The watcher's chat is dropped, and once dealt they see a players-only card instead of the game
   await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="1"]'); await until(() => state(fb, code).set.wch === 'none', 5000, 'watchers off'); await click(h, '[data-a=gearx]');
   const rohan = Object.keys(fb.get(`t/${code}/online`) || {}).find(pid => !state(fb, code).seats.some(x => x.k === pid));
@@ -1089,6 +1093,8 @@ S.watchers = async () => {
   await click(h, '#wchip'); await until(async () => /Watchers can chat and react/.test(await txt(h, '#watchpanel')), 5000, 'the host’s popup has the chat switch');
   ok(/Rohan/.test(await txt(h, '#watchpanel')) && (await h.locator('#watchpanel [data-a=mute]').count()) === 1, 'the host’s popup: Rohan with a Mute button');
   await h.screenshot({ path: path.join(OUT, 'watchers-host-popup.png') });
+  { const sizes = await h.$$eval('#watchpanel button', els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height)]));
+    ok(sizes.every(([, height]) => height >= 44), 'the popup’s buttons are 44 px tall', sizes); }
   await click(h, '#watchpanel [data-f=wcr]'); await until(() => state(fb, code).set.wcr === false, 5000, 'watchers’ chat off');
   await until(async () => await r.isHidden('#emo') && /Chat is for the players/.test(await txt(r, '#toast')), 5000, 'the watcher loses the chat, and is told');
   ok(!(await sneak('chat off')), 'with watchers’ chat off, a watcher’s chat is dropped');
@@ -1117,6 +1123,8 @@ S.watchers = async () => {
   ok(!(await r2.locator('#mid [data-a=join]').count()) && !(state(fb, code).asks || []).some(q => q.k === 'prohan01'), 'once per table: no Ask button, no new ask');
   await click(h, '#jbadge'); await until(async () => /Priya/.test(await txt(h, '#joinpanel')), 5000, 'the join list');
   await h.screenshot({ path: path.join(OUT, 'watchers-join-list.png') });
+  { const sizes = await h.$$eval('#joinpanel button', els => els.map(e => [e.textContent, Math.round(e.getBoundingClientRect().height)]));
+    ok(sizes.every(([, height]) => height >= 44), 'the join list’s buttons are 44 px tall', sizes); }
   const aaji = state(fb, code).seats.find(x => x.bot).sid; await click(h, `#joinpanel [data-c="seat:${aaji}"]`);
   await until(() => { const x = state(fb, code).seats.find(x => x.sid === aaji); return x.k === 'ppriya01' && !x.bot; }, 8000, 'Priya takes the AI’s seat');
   await until(async () => await h.isHidden('#jbadge') && await p2.isVisible('.felt'), 8000, 'badge gone; Priya plays and sees the game');
