@@ -7,7 +7,7 @@
  * Depends on: storage.js. Never put here: game rules or Firebase code.
  */
 
-import { storage } from '../storage.js?v=A.19';
+import { storage } from '../storage.js?v=A.20';
 
 /** @param {string} id @returns {HTMLElement} An element of index.html (they always exist). */
 export const byId = id => /** @type {HTMLElement} */ (document.getElementById(id));

@@ -83,7 +83,7 @@ S.game = async () => {
   ok((await h.locator('#mid [data-a=ailvl][role=radio]').count()) === 4 && await h.getAttribute('[data-a=ailvl][data-l=normal]', 'aria-checked') === 'true', 'Easy / Normal / Hard / Expert radios next to Add AI player, Normal first time');
   // Expert (A.20): the hint shows while it's picked; the four levels fit at 390 px with 44 px taps and unclipped names
   ok(!(await h.locator('#mid .seghint').count()), 'no Expert hint while another level is picked');
-  await click(h, '[data-a=ailvl][data-l=expert]'); await until(() => state(fb, code).set.ai === 'expert', 5000, 'Expert picked');
+  await click(h, '[data-a=ailvl][data-l=expert]'); await until(() => state(fb, code).set.ai === 'hard' && state(fb, code).set.aix === 'expert', 5000, 'Expert picked: stored as hard + aix, which older pages read as Hard');
   await until(async () => /Expert: thinks ahead with simulations \(plays as Hard at 6\+\)/.test(await txt(h, '#mid .seghint')), 5000, 'Expert hint');
   const lvlBoxes = await h.$$eval('#mid [data-a=ailvl]', els => els.map(e => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, fits: e.scrollWidth <= e.clientWidth, right: e.getBoundingClientRect().right })));
   ok(lvlBoxes.every(b => b.h >= 44 && b.w >= 44 && b.fits && b.right <= 390), 'the four levels fit at 390 px with 44 px taps', lvlBoxes);
@@ -170,6 +170,7 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     await click(h, '#mid [data-a=rm][data-i="0"]'); await until(async () => /Remove Aaji \(AI\)\?/.test(await txt(h, '#ask')), 5000, 'remove prompt');
     ok(/40 points \(1st\)/.test(await txt(h, '#ask')) && state(fb, code).seats.length === 4, 'prompt names the points and place; nothing removed yet', await txt(h, '#ask'));
     await h.screenshot({ path: path.join(OUT, 'aiseats-remove.png') });
+    ok((await h.locator('#ask [data-c="rep:expert"]').count()) === 1, 'the replace prompt offers New AI · Expert');
     await click(h, '#ask [data-c="rep:hard"]'); await until(() => state(fb, code).seats[0].lvl === 'hard', 5000, 'replaced');
     { const x = state(fb, code).seats[0]; ok(x.bot && x.name !== 'Aaji (AI)' && x.sid === 'sid001' && state(fb, code).scores[0] === 40 && x.m.w === 1, 'new AI at Hard keeps the seat’s points and record', x); }
     await click(h, '#mid [data-a=rm][data-i="3"]'); await click(h, '#ask [data-c=only]'); await until(() => state(fb, code).seats.length === 3, 5000, 'removed only');
@@ -187,6 +188,16 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     await click(h, '[data-a=tolobby]'); await until(() => state(fb, code).round === 0, 5000, 'new game');
     await addAI(h); await until(() => state(fb, code).seats.length === 4 && !(state(fb, code).asks || []).length, 5000, 'before round 1, Add AI is immediate again');
     ok(!h.errors.length, 'no page errors (AI seats)', h.errors); await h.ctxClose(); }
+  // A.20: an Expert AI is stored as hard + lvx (older pages read Hard), shows as Expert, and plays a whole round
+  { const { h, code } = await startTable(fb, '/', 'Asha'); const p = await join(fb, code, 'Kaka');
+    await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 3, 5000, 'Expert AI added');
+    { const x = state(fb, code).seats[2]; ok(x.bot && x.lvl === 'hard' && x.lvx === 'expert', 'an Expert AI is stored as lvl hard + lvx expert', x); }
+    await until(async () => /AI · Expert/.test(await txt(p, '#mid .seats')), 5000, 'another player sees AI · Expert');
+    await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
+    await until(() => state(fb, code).phase === 'play', 8000, 'dealt');
+    await playOut(fb, code, [h, p]);
+    ok(state(fb, code).seats[2].lvx === 'expert', 'still Expert after a round');
+    ok(![h, p].some(x => x.errors.length), 'no page errors (Expert seat)', [h, p].map(x => x.errors)); await h.ctxClose(); await p.ctxClose(); }
   // a removed AI drops out of a pending sudden death; the one left wins first place
   { const code = 'aisd'; fb.put(`t/${code}/state`, JSON.stringify(seed({ scores: [40, 50, 40, 70], sd: ['sid001', 'sid003'] }))); const h = await host(code);
     await click(h, '#mid [data-a=rm][data-i="0"]'); await click(h, '#ask [data-c=only]');
@@ -974,7 +985,10 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     ok(Object.values(fb.get('feedback')).find(x => x.src === 'round').rd === 1, 'old host + new player: round-end feedback saved with its round count');
     ok(![h, p, q].some(x => x.errors.length), 'old host + new players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
   { const { h, code } = await startTable(fb, '/', 'New host'); const p = await join(fb, code, 'Old player', '/old.html'), q = await join(fb, code, 'Old player 2', '/old.html');
-    await addAI(h, 'hard'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
+    await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 4, 5000, 'Expert AI added');
+    await until(async () => /AI · Hard/.test(await txt(p, '#mid .seats')), 8000, 'an old player sees the Expert AI as Hard');
+    ok(/AI · Expert/.test(await txt(h, '#mid .seats')), 'the new host sees it as Expert');
+    await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(q, code, '🙏');
     await playOut(fb, code, [h, p, q]);
     const R = Object.values(fb.get('stats/rounds') || {});
@@ -982,7 +996,65 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     await until(async () => (await h.locator('#mid .fblink [data-a=fb]').count()) === 1, 30000, 'the new host gets the round-end link');
     await click(p, '#fbb'); ok(await p.isVisible('#fbpanel'), 'an old player still has its own feedback panel');
     ok(![h, p, q].some(x => x.errors.length), 'new host + old players: no errors', [h, p, q].map(x => x.errors)); for (const x of [h, p, q]) await x.ctxClose(); }
+  // A.20: an older host at a table with an Expert AI (made by a newer host) plays it as Hard and keeps the marker
+  { const code = 'oldexp', m = (w, rp) => ({ w, rp });
+    const st = { ...seedState({ round: 1, fr: 0, scores: [0, 0, 0], m: [[0, []], [0, []], [0, []]], len: { t: 'open' },
+      rows: { S: [1, 11], H: [2, 13], C: [1, 12], D: [1, 13] }, hands: [['12S', '1H'], ['13S'], ['13C']] }), turn: 0 };
+    st.seats[0] = { ...st.seats[0], lvl: 'hard', lvx: 'expert' }; st.set = { ...st.set, ai: 'hard', aix: 'expert' };
+    fb.put(`t/${code}/state`, JSON.stringify(st));
+    const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/old.html?t=' + code);
+    const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/?t=' + code);
+    await until(() => (fb.get(`t/${code}/host`) || {}).k === P.A, 15000, 'the old page hosts');
+    await playOut(fb, code, [h, k]);
+    const e = state(fb, code);
+    ok(e.phase === 'over' && e.seats[0].lvl === 'hard' && e.seats[0].lvx === 'expert' && e.set.aix === 'expert', `old host (${OLD_VER}) plays an Expert seat as Hard and keeps the marker`, [e.seats[0], e.set]);
+    ok(![h, k].some(x => x.errors.length), 'old host + Expert seat: no errors', [h, k].map(x => x.errors)); await h.ctxClose(); await k.ctxClose(); }
   ok(statDenied(fb).length === 0, 'mixed: no refused writes', statDenied(fb).map(d => d.path));
+};
+
+// A.20: Expert's decision time in Chrome with the CPU slowed down (4× and 6×: nearer a phone's speed than this Mac's),
+// with the real 250 ms budget. Seeded positions at 3–5 players, played part-way at random; reports mean / p95 / max
+// and how often time ran out (Hard plays then). Fails only on an error, an illegal card, or Hard filling in for over
+// 5% of the moves at 4×.
+S.expertcpu = async () => {
+  const fb = new FakeFB({}); const pg = await open(fb, 'expert-cpu'); await pg.goto(ORIGIN + '/index.html');
+  const cdp = await pg.context().newCDPSession(pg);
+  for (const rate of [1, 4, 6]) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    const r = await pg.evaluate(async ver => {
+      const E = await import('/js/games/badam7/expert.js?v=' + ver), P = await import('/js/games/badam7/expert-policy.js?v=' + ver);
+      const out = { 3: [], 4: [], 5: [] }; let fallbacks = 0, illegal = 0;
+      for (let seed = 1, done = 0; done < 150; seed++) {
+        const rnd = P.seededRandom(seed), n = 3 + (seed % 3), deck = [...Array(52).keys()];
+        for (let i = 51; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+        const hands = [...Array(n)].map(() => []); deck.forEach((c, i) => hands[i % n].push(c));
+        const lo = [0, 0, 0, 0], hi = [0, 0, 0, 0], hist = [], decl = {}; let first = true, turn = hands.findIndex(h => h.includes(P.OPENING)), pos = null;
+        const stopAfter = Math.floor(rnd() * 70);
+        for (let step = 0; step < 400 && !pos; step++) {
+          const legal = P.legalOf(hands[turn], lo, hi, first, []);
+          if (step >= stopAfter && legal.length >= 2) { pos = { turn }; break; }
+          if (legal.length) { const c = legal[Math.floor(rnd() * legal.length)]; hands[turn].splice(hands[turn].indexOf(c), 1); P.grow(lo, hi, c); first = false; hist.push({ seat: turn, card: c });
+            if (!hands[turn].length) break;
+            hands.forEach((h, i) => { if (h.length <= 2) decl[i] = { sure: P.goOutAlone(h, lo, hi), n: h.length }; }); }
+          else hist.push({ seat: turn, card: -1 });
+          turn = (turn + 1) % n;
+        }
+        if (!pos) continue;
+        const sizes = hands.map(h => h.length);
+        const view = { me: pos.turn, hand: hands[pos.turn].slice(), lo: lo.slice(), hi: hi.slice(), first, sizes, history: hist.slice(-8), calls: sizes.map((k, i) => (decl[i] && decl[i].n === k ? decl[i].sure : null)) };
+        const t = performance.now(); const res = E.expertSearch(view, { seed, now: () => performance.now() }); const ms = performance.now() - t;
+        if (res.card < 0) fallbacks++; else if (!P.fits(res.card, lo, hi, first) || !view.hand.includes(res.card)) illegal++;
+        out[n].push(ms); done++;
+      }
+      const stat = a => { a.sort((x, y) => x - y); return { n: a.length, mean: a.reduce((x, y) => x + y, 0) / a.length, p95: a[Math.floor(a.length * 0.95)], max: a[a.length - 1] }; };
+      return { by: { 3: stat(out[3]), 4: stat(out[4]), 5: stat(out[5]) }, fallbacks, illegal };
+    }, VER);
+    const f = x => x.toFixed(0);
+    console.log(`  expert CPU ${rate}x: ` + [3, 4, 5].map(k => `${k}p mean ${f(r.by[k].mean)} p95 ${f(r.by[k].p95)} max ${f(r.by[k].max)} ms`).join(' · ') + ` · Hard filled in ${r.fallbacks}/150`);
+    ok(r.illegal === 0, `Expert at ${rate}x CPU: every card legal`, r.illegal);
+    if (rate === 4) ok(r.fallbacks <= 7, 'Expert at 4x CPU: Hard fills in for at most 5% of moves', r.fallbacks);
+  }
+  ok(!pg.errors.length, 'no page errors (Expert timing)', pg.errors); await pg.ctxClose();
 };
 
 (async () => {

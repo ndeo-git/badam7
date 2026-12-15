@@ -14,8 +14,8 @@
  * Never put here: DOM, Firebase, Date.now(), Math.random(), localStorage.
  */
 
-import { clearBoard, nameOfSeat, seatNames, humanCount, seatOfPlayer } from './round.js?v=A.19';
-import { settingsOf, lengthOf, AI_LEVELS } from '../model/settings.js?v=A.19';
+import { clearBoard, nameOfSeat, seatNames, humanCount, seatOfPlayer } from './round.js?v=A.20';
+import { settingsOf, lengthOf, AI_LEVELS } from '../model/settings.js?v=A.20';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Seat} Seat */

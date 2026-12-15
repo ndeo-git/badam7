@@ -107,7 +107,16 @@
 // ---------------------------------------------------------------------------------------------------------------
 // The mapping: stored key → in-code name. A string is a plain rename; [name, spec] also maps what's inside.
 // {items: spec} maps every element of an array, {values: spec} every value of an object keyed by id.
+// $level: [old key, marker key] stores an AI level so that pages before A.20 can read it (see EXPERT_FOR_OLD_PAGES).
 // ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Expert for pages before A.20, which know only easy / normal / hard: an Expert level is stored as 'hard' in the field
+ * they read, with 'expert' in a marker key beside it that only A.20 and later read. So an older host plays an Expert
+ * seat as Hard and older phones show "Hard". The marker counts only while the old field still says 'hard', so a level
+ * an older host sets later wins (an older page keeps the marker, as it keeps every key it doesn't know).
+ */
+const EXPERT_FOR_OLD_PAGES = { level: 'expert', storedAs: 'hard' };
 
 const GAME_LENGTH = { t: 'type', v: 'value' };
 const SETTINGS = {
@@ -117,6 +126,7 @@ const SETTINGS = {
   timer: 'turnTimerSeconds',
   ai: 'aiLevel',
   len: ['length', GAME_LENGTH],
+  $level: ['ai', 'aix'],
 };
 const SEAT_RECORD = { w: 'roundsWon', rp: 'roundPoints' };
 const SEAT = {
@@ -124,6 +134,7 @@ const SEAT = {
   name: 'name',
   bot: 'isAI',
   lvl: 'aiLevel',
+  $level: ['lvl', 'lvx'],
   sid: 'seatId',
   m: ['record', SEAT_RECORD],
   was: ['formerPlayer', { k: 'playerId', name: 'name' }],
@@ -311,6 +322,7 @@ function translate(value, spec, toReadable) {
   const out = {};
   const known = new Set();
   for (const storedKey of Object.keys(spec)) {
+    if (storedKey === '$level') continue;
     const rule = spec[storedKey];
     const readableKey = Array.isArray(rule) ? rule[0] : rule;
     const inner = Array.isArray(rule) ? rule[1] : null;
@@ -323,7 +335,31 @@ function translate(value, spec, toReadable) {
   // keys this page doesn't know: keep them, under the same name, so newer or older pages lose nothing
   for (const key of Object.keys(value))
     if (!known.has(key) && value[key] !== undefined) out[key] = value[key];
+  if (spec.$level) translateLevel(out, spec, toReadable);
   return out;
+}
+
+/**
+ * The level part of EXPERT_FOR_OLD_PAGES, on an object already translated by key. Reading: 'hard' with the marker is
+ * Expert, and the marker itself never reaches the code. Storing: Expert becomes 'hard' plus the marker; any other
+ * level drops the marker.
+ * @param {Object<string, *>} out  Changed in place.
+ * @param {*} spec  An object spec with $level: [old stored key, marker key].
+ * @param {boolean} toReadable
+ */
+function translateLevel(out, spec, toReadable) {
+  const [storedKey, markerKey] = spec.$level;
+  if (toReadable) {
+    const readableKey = spec[storedKey];
+    if (out[readableKey] === EXPERT_FOR_OLD_PAGES.storedAs && out[markerKey] === EXPERT_FOR_OLD_PAGES.level)
+      out[readableKey] = EXPERT_FOR_OLD_PAGES.level;
+    delete out[markerKey];
+  } else if (out[storedKey] === EXPERT_FOR_OLD_PAGES.level) {
+    out[storedKey] = EXPERT_FOR_OLD_PAGES.storedAs;
+    out[markerKey] = EXPERT_FOR_OLD_PAGES.level;
+  } else {
+    delete out[markerKey];
+  }
 }
 
 /**

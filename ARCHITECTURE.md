@@ -183,7 +183,15 @@ The rules live in `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) an
 ### Stored keys and in-code names
 
 The state is translated by `fromStored()` when it's read and by `toStored()` when the host writes it. Keys this
-page doesn't know pass through untouched, so a newer or older page's fields survive. The main mappings:
+page doesn't know pass through untouched, so a newer or older page's fields survive.
+
+**AI levels for older pages (A.20):** pages before A.20 know only Easy / Normal / Hard. An Expert level is stored as
+`hard` in the field they read (`set.ai`, a seat's `lvl`), with `expert` in a marker beside it (`set.aix`, `lvx`) that
+only A.20 and later read, and only while the old field still says `hard`. So an older host plays an Expert AI as
+Hard and older phones show "Hard". The schema does this (`$level` in its specs); the code only ever sees
+`aiLevel: 'expert'`.
+
+The main mappings:
 
 | Stored | In code | | Stored | In code |
 |---|---|---|---|---|

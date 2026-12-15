@@ -102,6 +102,8 @@ family and relatives over WhatsApp links. No accounts for players.
   needs Java, which isn't installed.
 - **After every change:** `sh tests/check.sh [--estimate]`, about 10 minutes. It runs:
   - `node tests/rules.test.js`: the database rules, offline.
+  - `node tests/expert-fidelity.js` and `node tests/ai-cases.js`: Expert against `mcsim`, and Nikhil's cases for Hard
+    and Expert (see "The AI on its own").
   - `node tests/e2e.js [scenario …]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase that checks
     every read and write against the rules. At most 4 browsers run at once (`E2E_JOBS`); `DEBUG=1` shows the
     pages' console errors. Screenshots go to `tests/out/`. Scenarios:
@@ -117,6 +119,8 @@ family and relatives over WhatsApp links. No accounts for players.
     - `seatmemory`: "reconnecting…", the same person on another device, seats held for someone who left (A.17).
     - `firstscreen`: every screen from a page's first frame. The first is the setup screen after "Start a new table",
       after a reload during setup and after "Reopen my last table"; a joining player never sees it (A.18).
+    - `expertcpu`: Expert's decision times in Chrome at 1×, 4× and 6× CPU slowdown, with the real 250 ms budget
+      (A.20).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -136,7 +140,10 @@ family and relatives over WhatsApp links. No accounts for players.
     `tests/ai-cases.js`; `LEVEL`, `VS`, `KEYS`, `TROUNDS` and `OBJ` are explained at the top of `ai-sim.js`).
   - `--before-after` plays this release's levels against the previous release's AI, frozen in `tests/ai-a18.js`
     (update the copy after each release that changes the AI).
-  - `node tests/ai-cases.js`: hand-made positions Hard must play a set way (Nikhil's cases); also run by `ai-sim`.
+  - `node tests/ai-cases.js`: hand-made positions Hard and Expert must play a set way (Nikhil's cases; a step may list
+    acceptable cards); run by `check.sh`, and for Hard also by `ai-sim`.
+  - `node tests/expert-fidelity.js [positions]`: Expert picks the same card as `mcsim` (500 positions in `check.sh`),
+    its time budget, mcsim's call and tactical-rule positions, and the deal sampler. Run by `check.sh`.
 - **The Monte Carlo AI** (`mcsim/`, offline; see its README): `node exp.js <experiment> <shard> <shards>`, then
   `node analyze.js <experiment>`; `node cases.js` runs Nikhil's cases with it, `node test_sampler.js` checks the
   deal sampler.
@@ -383,7 +390,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     7. **Before pushing:** show Nikhil the before and after simulator numbers. Then the family test.
   - Then **Expert AI**: A.20 below.
 
-- **A.20 — Expert AI** (plan agreed 2026-12-14; branch `a20`)
+- **A.20 — Expert AI** (plan agreed 2026-12-14; built and tested on branch `a20` 2026-12-15, version A.20 there; not
+  pushed: waits for Nikhil's go, then the family test)
   - **What:** the Monte Carlo AI from `docs/ai/` (spec v2.2), as a fourth level, **Expert**, after Hard. Hard stays
     and is Expert's fallback. Easy, Normal, Hard and Classic (away and timed-out seats) are unchanged. It must beat
     Hard in the simulator (`mcsim/`). No database rules change.

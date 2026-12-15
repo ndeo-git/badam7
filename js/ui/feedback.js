@@ -15,11 +15,11 @@
  * Depends on: session.js, storage.js, sync/stats.js, ui/dom.js, ui/view.js. Never put here: game rules.
  */
 
-import { session } from '../session.js?v=A.19';
-import { storage } from '../storage.js?v=A.19';
-import { sendFeedback, FEEDBACK_RATINGS } from '../sync/stats.js?v=A.19';
-import { byId, escapeHtml, toast } from './dom.js?v=A.19';
-import { mySeat, isGameOverShown } from './view.js?v=A.19';
+import { session } from '../session.js?v=A.20';
+import { storage } from '../storage.js?v=A.20';
+import { sendFeedback, FEEDBACK_RATINGS } from '../sync/stats.js?v=A.20';
+import { byId, escapeHtml, toast } from './dom.js?v=A.20';
+import { mySeat, isGameOverShown } from './view.js?v=A.20';
 
 /** The card asks from the end of this round on (the same rule on the round and early-end screens). */
 const ASK_FROM_ROUND = 2;

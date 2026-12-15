@@ -1,13 +1,18 @@
-// Expert port fidelity: on seeded random positions, the game's Expert (pickCard 'expert', through the game's AiView)
-// and mcsim's Monte Carlo AI (mcsim/mc.js, the settings A.20 ported) must pick the same card.
-// node tests/expert-fidelity.js [positions = 3000] [first seed = 1]
+// Expert checks (A.20), run by tests/check.sh:
+// 1. Fidelity: on seeded random positions, the game's Expert (pickCard 'expert', through the game's AiView) and
+//    mcsim's Monte Carlo AI (mcsim/mc.js, the settings A.20 ported) must pick the same card. 3000 positions before the
+//    port was accepted (all the same); check.sh runs 500.
+// 2. The time budget: a slow clock stops the search and Hard plays instead.
+// 3. Calls and the tactical rule: mcsim's hand-made positions (mcsim/checks.js), played by the port.
+// 4. The deal sampler: every valid deal equally likely, and no deal breaks a constraint.
+// node tests/expert-fidelity.js [positions = 500] [first seed = 1]
 // Positions: 3–5 players (Expert plays as Hard at 6+), played part-way by the spec policy, with Sure / Not-sure calls
 // from 2 cards (the game today), from 3 cards, or none (a future table setting), and the game's last 8 moves.
 const C = require('../mcsim/core.js');
 const MC = require('../mcsim/mc.js');
 const { pickCard } = require('../js/games/badam7/ai.js');
 
-const POSITIONS = +process.argv[2] || 3000;
+const POSITIONS = +process.argv[2] || 500;
 const FIRST_SEED = +process.argv[3] || 1;
 const MC_OPTS = { K: 200, ctx: { mode: 'pts' }, useCalls: true, tactical: true };
 const CALL_THRESHOLDS = [2, 2, 3, 0]; // mostly today's game
@@ -97,4 +102,45 @@ process.exitCode = differ ? 1 : 0;
   const ok = slow.card === -1 && slow.deals === EXPERT_BATCH && fast.deals === EXPERT_DEALS && fellBack === hard;
   console.log(ok ? 'PASS' : 'FAIL', `time budget: slow clock ${slow.deals} deals (plays Hard: ${fellBack === hard}), fast clock ${fast.deals} deals`);
   if (!ok) process.exitCode = 1;
+}
+
+// Calls and the tactical rule (mcsim/checks.js, spec 4.2 and 8.5), played by the port. Piles: ♠ A–K, ♥ A–8, ♣ A–J,
+// ♦ A–Q (44 cards down).
+{
+  const { expertSearch, makeSampler } = require('../js/games/badam7/expert.js');
+  const P = require('../js/games/badam7/expert-policy.js');
+  const CHECKS = [
+    // 2 cards, both legal; the Sure 1-card opponent (seat 1) moves next: only Expert's shed counts, Q♣ over 9♥.
+    { name: 'Sure 1-card opponent next: the higher-value legal card', hand: ['9H', '12C'], sizes: [2, 1, 5], calls: [null, true, null], history: [{ seat: 2, card: -1 }], expect: '12C' },
+    { name: '4 players, Sure 1-card opponent next, three legal cards: the highest', hand: ['9H', '12C', '10H'], sizes: [3, 1, 2, 2], calls: [null, true, null, null], history: [], expect: '12C' },
+    // Seat 1 moves before the Sure player and passed, so the unseen J♥ Q♥ K♥ K♣ are all its cards: Q♣ would hand it K♣.
+    { name: 'someone moves in between: 9♥, not the highest card Q♣', hand: ['9H', '10H', '12C'], sizes: [3, 4, 1], calls: [null, null, true], history: [{ seat: 1, card: -1 }], expect: '9H' },
+  ];
+  for (const k of CHECKS) {
+    const view = { me: 0, hand: k.hand.map(P.fromCode), lo: [1, 1, 1, 1], hi: [13, 8, 11, 12], first: false, sizes: k.sizes, history: k.history, calls: k.calls };
+    const got = P.toCode(expertSearch(view, { seed: 7 }).card);
+    console.log(got === k.expect ? 'PASS' : 'FAIL', k.name, got === k.expect ? '' : `(played ${got})`);
+    if (got !== k.expect) process.exitCode = 1;
+  }
+
+  // The sampler (mcsim/test_sampler.js, now with pass/fail). Small: 4 cards to two players of 2, seat 1 can't hold
+  // 8♠, so seat 1 holds 2 of 9♠ Q♥ K♦: 3 valid deals, each a third of the time (±3% of 10000 in 30000 draws).
+  const cardsSmall = ['8S', '9S', '12H', '13D'].map(P.fromCode);
+  const cannotSmall = [0, 1, 2].map(() => new Uint8Array(52));
+  cannotSmall[1][P.fromCode('8S')] = 1;
+  const small = makeSampler(cardsSmall, [1, 2], [2, 2], cannotSmall);
+  const counts = {};
+  const draw = P.seededRandom(5);
+  for (let i = 0; i < 30000; i++) { const key = small.sample(draw)[0].map(P.toCode).sort().join('+'); counts[key] = (counts[key] || 0) + 1; }
+  const uniform = small.total === 3 && Object.keys(counts).length === 3 && Object.values(counts).every(n => Math.abs(n - 10000) < 300);
+  console.log(uniform ? 'PASS' : 'FAIL', 'sampler: 3 valid deals, each about a third of the time', JSON.stringify(counts));
+  // Big: 39 cards to three players of 13 with random constraints: right sizes, nothing a player can't hold.
+  const all = []; for (let c = 0; c < 52; c++) if (c % 4) all.push(c);
+  const cannotBig = [0, 1, 2, 3].map(() => new Uint8Array(52)); const rr = P.seededRandom(9);
+  for (const x of all) { if (rr() < 0.2) cannotBig[1][x] = 1; else if (rr() < 0.2) cannotBig[2][x] = 1; }
+  const big = makeSampler(all, [1, 2, 3], [13, 13, 13], cannotBig);
+  let broken = 0;
+  for (let i = 0; i < 2000; i++) big.sample(rr).forEach((hand, j) => { if (hand.length !== 13) broken++; for (const x of hand) if (cannotBig[j + 1][x]) broken++; });
+  console.log(broken === 0 ? 'PASS' : 'FAIL', `sampler: 2000 deals of 39 cards with constraints, ${broken} broken`);
+  if (!uniform || broken) process.exitCode = 1;
 }
