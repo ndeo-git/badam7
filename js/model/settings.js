@@ -66,6 +66,7 @@ export const DEFAULT_SETTINGS = {
   length: { type: 'open', value: 0 },
   maxPlayers: 4,
   watchers: 'link',
+  watchersChat: true,
 };
 
 /** The game-length presets, in the order the buttons show them. */
@@ -154,6 +155,7 @@ export function validSavedSettings(saved) {
   if (AI_LEVELS.includes(saved.aiLevel)) valid.aiLevel = saved.aiLevel;
   if (PLAYER_LIMITS.includes(saved.maxPlayers)) valid.maxPlayers = saved.maxPlayers;
   if (WATCHER_OPTIONS.includes(saved.watchers)) valid.watchers = saved.watchers;
+  if (typeof saved.watchersChat === 'boolean') valid.watchersChat = saved.watchersChat;
   if (isValidLength(saved.length)) {
     valid.length = { type: saved.length.type, value: saved.length.type === 'open' ? 0 : saved.length.value };
   }

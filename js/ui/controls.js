@@ -56,6 +56,7 @@ const SETTING_FIELDS = {
   ai: 'aiLevel',
   max: 'maxPlayers',
   wch: 'watchers',
+  wcr: 'watchersChat',
 };
 /** A risky button (end the match, leave, new table) needs a second tap within this time. */
 const CONFIRM_MS = 5000;
@@ -217,6 +218,9 @@ export function handleAction(button, event) {
       break;
     case 'watchx':
       setWatchPanel(false);
+      break;
+    case 'mute':
+      hostControl('mute', { playerId: button.dataset.k, on: button.dataset.v === '1' });
       break;
     case 'myh':
       if (!tableSettings().playersCanChangeHints) return;

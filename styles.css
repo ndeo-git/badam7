@@ -2350,6 +2350,11 @@ button.next {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+/* a watcher who may not speak (A.21): no chat box, no emoji bar */
+body.nospeak #emo,
+body.nospeak #chatpanel {
+  display: none;
+}
 /* no watchers at this table and no seat (A.21): the game stays hidden, only the players-only card shows */
 body.noview .felt,
 body.noview #me,

@@ -112,7 +112,7 @@ function handleEngineEvent(event) {
 }
 
 /** The host's settings, remembered on this phone for the next table it starts (A.10), in the stored format. */
-const SAVED_SETTING_KEYS = ['hints', 'hintOv', 'think', 'timer', 'ai', 'len', 'max', 'wch'];
+const SAVED_SETTING_KEYS = ['hints', 'hintOv', 'think', 'timer', 'ai', 'len', 'max', 'wch', 'wcr'];
 /** @param {import('../model/schema.js').Settings} settings */
 function rememberHostSettings(settings) {
   try {

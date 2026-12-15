@@ -264,8 +264,12 @@ export function applyPlayerAction(gameState, playerId, type, data, env) {
   }
 }
 
+/** The most watchers a table remembers as muted (the oldest drop off). */
+const MUTED_KEPT = 50;
+
 /**
- * May this person chat and react (A.21)? Seated players always; watchers unless the table has no watchers.
+ * May this person chat and react (A.21)? Seated players always. Watchers unless the table has no watchers, the host
+ * turned watchers' chat off, or the host muted them.
  * @param {GameState} gameState
  * @param {string} playerId
  * @param {number} seat  Their seat, or -1.
@@ -273,7 +277,9 @@ export function applyPlayerAction(gameState, playerId, type, data, env) {
  */
 export function maySpeak(gameState, playerId, seat) {
   if (seat >= 0) return true;
-  return settingsOf(gameState).watchers !== 'none';
+  const settings = settingsOf(gameState);
+  if (settings.watchers === 'none' || settings.watchersChat === false) return false;
+  return !(Array.isArray(gameState.muted) && gameState.muted.includes(playerId));
 }
 
 /**
@@ -375,14 +381,14 @@ function answerBackOnAnotherDevice(gameState, question, choice, env) {
  * (it's locked during a match); the pace settings only between rounds. Values must be allowed ones.
  * @param {GameState} gameState
  * @param {{field: string, value: *}} change  field: hints | playersCanChangeHints | length | aiThinkSeconds |
- *   turnTimerSeconds | aiLevel | maxPlayers | watchers. A length is a preset index or a {type, value}; an AI level
+ *   turnTimerSeconds | aiLevel | maxPlayers | watchers | watchersChat. A length is a preset index or a {type, value}; an AI level
  *   and a watchers choice are indexes.
  * @param {EngineEnv} env
  * @returns {boolean}
  */
 function changeSetting(gameState, { field, value }, env) {
   const settings = settingsOf(gameState);
-  if (field === 'hints' || field === 'playersCanChangeHints') {
+  if (field === 'hints' || field === 'playersCanChangeHints' || field === 'watchersChat') {
     gameState.settings = { ...settings, [field]: value === 1 };
   } else if (field === 'length') {
     if (gameState.round) return false; // locked once round 1 is dealt
@@ -420,6 +426,12 @@ function changeSetting(gameState, { field, value }, env) {
  * @type {Object<string, (gameState: GameState, value: *, env: EngineEnv, context: HostContext) => boolean|void>}
  */
 const HOST_CONTROLS = {
+  /** Mute or unmute a watcher (A.21): {playerId, on}. */
+  mute(gameState, value) {
+    if (!value || typeof value.playerId !== 'string') return false;
+    const muted = (Array.isArray(gameState.muted) ? gameState.muted : []).filter(id => id !== value.playerId);
+    gameState.muted = (value.on ? muted.concat([value.playerId]) : muted).slice(-MUTED_KEPT);
+  },
   /** Name the table (A.21), at any time; '' removes the name. */
   tname(gameState, value) {
     const name = cleanTableName(value);

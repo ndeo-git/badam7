@@ -19,7 +19,7 @@ import {
   isRedSuit,
 } from '../engine/cards.js?v=A.20';
 import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.20';
-import { cleanTableName, cleanName } from '../engine/actions.js?v=A.20';
+import { cleanTableName, cleanName, maySpeak } from '../engine/actions.js?v=A.20';
 import { gameFor } from '../games/index.js?v=A.20';
 import {
   seatIndexById,
@@ -117,6 +117,18 @@ export function seesGame() {
   if (!state || mySeat() >= 0 || state.phase === 'lobby') return true;
   return tableSettings().watchers !== 'none';
 }
+
+/** May I chat and react here (A.21)? Players always; a watcher unless the host stopped it. */
+export function iMaySpeak() {
+  const state = game();
+  return !state || !state.seats || maySpeak(state, session.playerId, mySeat());
+}
+
+/** Has the host muted this watcher (A.21)? @param {string} playerId */
+export const isMuted = playerId => {
+  const muted = game() && game().muted;
+  return Array.isArray(muted) && muted.includes(playerId);
+};
 
 /** How many seats the table has (A.21: the host's setting; 8 for older tables). */
 export const tableSeatLimit = () => seatLimit(game());

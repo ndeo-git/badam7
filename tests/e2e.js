@@ -1064,8 +1064,10 @@ S.watchers = async () => {
   await click(k, '#watchpanel [data-a=watchx]'); ok(await k.isHidden('#watchpanel'), 'the popup closes');
   // watchers: No. The watcher's chat is dropped, and once dealt they see a players-only card instead of the game
   await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="1"]'); await until(() => state(fb, code).set.wch === 'none', 5000, 'watchers off'); await click(h, '[data-a=gearx]');
-  await click(r, '#chatb'); await r.fill('#msg', 'hello from Rohan'); await r.press('#msg', 'Enter'); await sleep(1500);
-  ok(!(state(fb, code).chat || []).some(m => /hello from Rohan/.test(m.t)), 'a watcher’s chat is dropped when watchers are off');
+  const rohan = Object.keys(fb.get(`t/${code}/online`) || {}).find(pid => !state(fb, code).seats.some(x => x.k === pid));
+  const sneak = async text => { fb.put(`t/${code}/acts/zz${Date.now()}`, { k: rohan, t: 'ch', d: { text }, nick: 'Rohan' }); await sleep(1500); return (state(fb, code).chat || []).some(m => m.t === text); }; // a page can always write to the queue
+  await until(async () => await r.isHidden('#emo'), 5000, 'no emoji bar for the watcher');
+  ok(!(await sneak('hello from Rohan')), 'a watcher’s chat is dropped when watchers are off');
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 8000, 'dealt');
   await until(async () => /This table is for players only/.test(await txt(r, '#mid')), 8000, 'players-only card');
   ok(!(await r.isVisible('.felt')) && !(await r.isVisible('#hand')) && await k.isVisible('.felt'), 'the watcher sees no game; players do');
@@ -1075,6 +1077,20 @@ S.watchers = async () => {
   await until(async () => await r.isVisible('.felt'), 8000, 'the watcher sees the game again');
   await click(r, '#chatb'); await r.fill('#msg', 'hi again'); await r.press('#msg', 'Enter');
   await until(() => (state(fb, code).chat || []).some(m => m.t === 'hi again' && m.w === 'Rohan'), 8000, 'a watcher’s chat gets through with watchers on');
+  // the host's popup (A.21): watchers' chat off, then on; then mute and unmute Rohan
+  await click(h, '#wchip'); await until(async () => /Watchers can chat and react/.test(await txt(h, '#watchpanel')), 5000, 'the host’s popup has the chat switch');
+  ok(/Rohan/.test(await txt(h, '#watchpanel')) && (await h.locator('#watchpanel [data-a=mute]').count()) === 1, 'the host’s popup: Rohan with a Mute button');
+  await h.screenshot({ path: path.join(OUT, 'watchers-host-popup.png') });
+  await click(h, '#watchpanel [data-f=wcr]'); await until(() => state(fb, code).set.wcr === false, 5000, 'watchers’ chat off');
+  await until(async () => await r.isHidden('#emo') && /Chat is for the players/.test(await txt(r, '#toast')), 5000, 'the watcher loses the chat, and is told');
+  ok(!(await sneak('chat off')), 'with watchers’ chat off, a watcher’s chat is dropped');
+  await click(h, '#watchpanel [data-f=wcr]'); await until(() => state(fb, code).set.wcr === true, 5000, 'watchers’ chat on');
+  await click(h, '#watchpanel [data-a=mute]'); await until(() => (state(fb, code).mut || []).includes(rohan), 5000, 'Rohan muted');
+  await until(async () => await r.isHidden('#emo') && /The host muted you/.test(await txt(r, '#toast')), 5000, 'Rohan is told he is muted');
+  ok(!(await sneak('muted')) && /Rohan 🔇/.test(await txt(h, '#watchpanel')), 'a muted watcher’s chat is dropped; the host sees 🔇');
+  await click(h, '#watchpanel [data-a=mute]'); await until(() => !(state(fb, code).mut || []).includes(rohan), 5000, 'Rohan unmuted');
+  await until(async () => await r.isVisible('#emo'), 5000, 'Rohan has the emoji bar again'); ok(await sneak('unmuted'), 'an unmuted watcher’s chat gets through');
+  await click(h, '#watchpanel [data-a=watchx]');
   ok(![h, k, r].some(x => x.errors.length), 'watchers: no page errors', [h, k, r].map(x => x.errors));
   for (const x of [h, k, r]) await x.ctxClose();
 };

@@ -34,6 +34,7 @@
  * @property {GameLength} length              Open-ended, a number of rounds, or a points limit.
  * @property {number} maxPlayers              Seats at the table, AI players included (A.21; 8 for older tables).
  * @property {'link'|'none'} watchers         Who may watch (A.21): anyone with the link, or nobody ('any' comes with open tables).
+ * @property {boolean} watchersChat            Watchers may chat and react (A.21; as before).
  */
 
 /** @typedef {{roundsWon: number, roundPoints: number[]}} SeatRecord  This match: rounds won, points left per finished round. */
@@ -105,6 +106,7 @@
  * @property {number} [winner]
  * @property {*} [seq]                    Unused, kept for old tables.
  * @property {string} [tableName]        The host's name for the table (A.21): lobby, invite, page title, admin.
+ * @property {string[]} [muted]           Watchers the host muted (A.21): their chat and reactions are dropped.
  */
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -132,6 +134,7 @@ const SETTINGS = {
   $level: ['ai', 'aix'],
   max: 'maxPlayers',
   wch: 'watchers',
+  wcr: 'watchersChat',
 };
 const SEAT_RECORD = { w: 'roundsWon', rp: 'roundPoints' };
 const SEAT = {
@@ -226,6 +229,7 @@ export const GAME_STATE = {
   hostK: 'hostId',
   winner: 'winner',
   tn: 'tableName',
+  mut: 'muted',
 };
 
 /** One request in the actions queue, t/<code>/acts: {k: player id, t: type, d: data, nick}. */
