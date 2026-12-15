@@ -46,6 +46,7 @@ import {
   isValidLength,
   settingsOf,
   PLAYER_LIMITS,
+  WATCHER_OPTIONS,
 } from '../model/settings.js?v=A.20';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
@@ -224,7 +225,7 @@ function joinTable(gameState, playerId, typedName, env, skipNameMatch = false) {
  * - mv (play a card) and pass: only the seat on turn, only during play, and only if the move number matches the
  *   one the player saw, so a late tap can't count for a later turn. A pass from someone who can play is ignored
  *   (you must play if you can).
- * - ch (chat) and rx (reaction): anyone, seated or not.
+ * - ch (chat) and rx (reaction): seated players, and watchers the table lets speak (maySpeak, A.21).
  * @param {GameState} gameState
  * @param {string} playerId
  * @param {string} type  'join' | 'mv' | 'pass' | 'ch' | 'rx' (the codes stored in the actions queue).
@@ -241,6 +242,8 @@ export function applyPlayerAction(gameState, playerId, type, data, env) {
     if (gameState.phase !== 'play' || seat < 0 || seat !== gameState.turn || staleTap) return;
     if (type === 'mv') playCard(gameState, seat, String(data.card), env);
     else if (!legalMoves(gameState, seat, env.game).length) passTurn(gameState, seat, env);
+  } else if ((type === 'ch' || type === 'rx') && !maySpeak(gameState, playerId, seat)) {
+    // a watcher the table doesn't let speak (A.21): dropped
   } else if (type === 'ch') {
     const text = String(data.text || '')
       .trim()
@@ -259,6 +262,18 @@ export function applyPlayerAction(gameState, playerId, type, data, env) {
       .concat([{ id, playerId, author, emoji }])
       .slice(-REACTIONS_KEPT);
   }
+}
+
+/**
+ * May this person chat and react (A.21)? Seated players always; watchers unless the table has no watchers.
+ * @param {GameState} gameState
+ * @param {string} playerId
+ * @param {number} seat  Their seat, or -1.
+ * @returns {boolean}
+ */
+export function maySpeak(gameState, playerId, seat) {
+  if (seat >= 0) return true;
+  return settingsOf(gameState).watchers !== 'none';
 }
 
 /**
@@ -360,7 +375,8 @@ function answerBackOnAnotherDevice(gameState, question, choice, env) {
  * (it's locked during a match); the pace settings only between rounds. Values must be allowed ones.
  * @param {GameState} gameState
  * @param {{field: string, value: *}} change  field: hints | playersCanChangeHints | length | aiThinkSeconds |
- *   turnTimerSeconds | aiLevel | maxPlayers. A length is a preset index or a {type, value}; an AI level is an index.
+ *   turnTimerSeconds | aiLevel | maxPlayers | watchers. A length is a preset index or a {type, value}; an AI level
+ *   and a watchers choice are indexes.
  * @param {EngineEnv} env
  * @returns {boolean}
  */
@@ -381,6 +397,8 @@ function changeSetting(gameState, { field, value }, env) {
     const taken = gameState.seats.length + (gameState.waitingSeats || []).length;
     if (!PLAYER_LIMITS.includes(value) || value < taken) return false;
     gameState.settings = { ...settings, maxPlayers: value };
+  } else if (field === 'watchers' && WATCHER_OPTIONS[value]) {
+    gameState.settings = { ...settings, watchers: WATCHER_OPTIONS[value] }; // any time (A.21)
   } else if (gameState.phase === 'play') {
     return false; // pace settings only between rounds
   } else if (field === 'aiThinkSeconds' && THINK_SECONDS.includes(value)) {

@@ -32,6 +32,7 @@ import {
   showNewerGame,
 } from './ui/render.js?v=A.20';
 import { wireControls } from './ui/controls.js?v=A.20';
+import { drawWatcherChip } from './ui/watchers.js?v=A.20';
 import { submitFeedback } from './ui/feedback.js?v=A.20';
 import { setFeedbackTimestamp } from './ui/controls.js?v=A.20';
 import { storage } from './storage.js?v=A.20';
@@ -48,6 +49,7 @@ screen.netStatus = text => {
 screen.showInvite = showInvite;
 screen.showClosed = showClosed;
 screen.showNewerGame = showNewerGame;
+screen.presenceChanged = drawWatcherChip;
 renderHooks.onRoundEnd = checkForNewVersion;
 
 // timers in the same order as before the split (same-moment timers run in the order they were started)

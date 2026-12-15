@@ -33,6 +33,7 @@ import {
   CUSTOM_LENGTH_RANGE,
 } from './settings-panel.js?v=A.20';
 import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.20';
+import { setWatchPanel, isWatchPanelOpen } from './watchers.js?v=A.20';
 import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.20';
 import {
   game,
@@ -54,6 +55,7 @@ const SETTING_FIELDS = {
   timer: 'turnTimerSeconds',
   ai: 'aiLevel',
   max: 'maxPlayers',
+  wch: 'watchers',
 };
 /** A risky button (end the match, leave, new table) needs a second tap within this time. */
 const CONFIRM_MS = 5000;
@@ -209,6 +211,12 @@ export function handleAction(button, event) {
       break;
     case 'gearx':
       setSettingsPanel(false);
+      break;
+    case 'watchers':
+      setWatchPanel(!isWatchPanelOpen());
+      break;
+    case 'watchx':
+      setWatchPanel(false);
       break;
     case 'myh':
       if (!tableSettings().playersCanChangeHints) return;
@@ -400,6 +408,7 @@ export function wireControls() {
     if (!target.closest('#chatpanel,#chatb')) byId('chatpanel').hidden = true;
     if (!target.closest('#fbpanel,#fbb') && !byId('fbpanel').hidden) openFeedback(false);
     if (isPanelOpen() && !target.closest('#setpanel,[data-a=gear]')) setSettingsPanel(false);
+    if (isWatchPanelOpen() && !target.closest('#watchpanel,#wchip')) setWatchPanel(false);
     if (button) handleAction(button, event);
   });
   document.addEventListener('pointerdown', event => {

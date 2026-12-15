@@ -71,6 +71,8 @@ export const screen = {
   showClosed: message => {},
   /** The table plays a game this page doesn't know (a newer page made it): ask for a reload. */
   showNewerGame: () => {},
+  /** Someone came online or left (A.21: the 👀 chip, notices); on every phone, the host's too. */
+  presenceChanged: () => {},
 };
 
 /** Filled in by main.js: the server timestamp placeholder for writes. @type {() => object} */
@@ -110,7 +112,7 @@ function handleEngineEvent(event) {
 }
 
 /** The host's settings, remembered on this phone for the next table it starts (A.10), in the stored format. */
-const SAVED_SETTING_KEYS = ['hints', 'hintOv', 'think', 'timer', 'ai', 'len', 'max'];
+const SAVED_SETTING_KEYS = ['hints', 'hintOv', 'think', 'timer', 'ai', 'len', 'max', 'wch'];
 /** @param {import('../model/schema.js').Settings} settings */
 function rememberHostSettings(settings) {
   try {
@@ -449,6 +451,7 @@ function followTable(refs) {
         if (!(playerId in session.presence)) session.wentOffline[playerId] = Date.now();
       session.online = new Set(Object.keys(session.presence));
       if (!session.isHost) screen.render();
+      screen.presenceChanged();
     }
   );
   session.hostRef.on(

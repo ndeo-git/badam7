@@ -19,7 +19,7 @@ import {
   isRedSuit,
 } from '../engine/cards.js?v=A.20';
 import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.20';
-import { cleanTableName } from '../engine/actions.js?v=A.20';
+import { cleanTableName, cleanName } from '../engine/actions.js?v=A.20';
 import { gameFor } from '../games/index.js?v=A.20';
 import {
   seatIndexById,
@@ -93,6 +93,30 @@ export const tableSettings = () => settingsOf(session.gameState);
 
 /** The game length in force. */
 export const gameLength = () => lengthOf(session.gameState);
+
+/**
+ * Who is watching (A.21): everyone online at the table without a seat, from presence (no writes), in the order
+ * their phones joined. Names are cleaned again (anyone can write presence); the screens escape them.
+ * @returns {Array<{playerId: string, name: string}>}
+ */
+export function watchers() {
+  const state = game();
+  if (!state || !state.seats) return [];
+  const seated = new Set(state.seats.map(seat => seat.playerId));
+  return Object.keys(session.presence || {})
+    .filter(playerId => !seated.has(playerId))
+    .map(playerId => ({ playerId, name: cleanName((session.presence[playerId] || {}).nick) || 'Guest' }));
+}
+
+/**
+ * Does this phone see the game (A.21)? Seated players always; people without a seat unless the host chose "no
+ * watchers", and even then in the lobby (who's playing, and asking for a seat).
+ */
+export function seesGame() {
+  const state = game();
+  if (!state || mySeat() >= 0 || state.phase === 'lobby') return true;
+  return tableSettings().watchers !== 'none';
+}
 
 /** How many seats the table has (A.21: the host's setting; 8 for older tables). */
 export const tableSeatLimit = () => seatLimit(game());

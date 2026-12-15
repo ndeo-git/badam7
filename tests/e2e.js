@@ -1049,6 +1049,36 @@ S.mixed = async () => { // both directions: a previous-release host with two new
 // with the real 250 ms budget. Seeded positions at 3–5 players, played part-way at random; reports mean / p95 / max
 // and how often time ran out (Hard plays then). Fails only on an error, an illegal card, or Hard filling in for over
 // 5% of the moves at 4×.
+// A.21: who's watching (the 👀 chip and its popup), and a table with no watchers
+S.watchers = async () => {
+  const fb = new FakeFB({});
+  const { h, code } = await startTable(fb, '/', 'Asha');
+  const k = await join(fb, code, 'Kaka');
+  await addAI(h); await until(() => state(fb, code).seats.length === 3, 5000, '3 seated');
+  ok(await h.isHidden('#wchip') && await k.isHidden('#wchip'), 'no 👀 chip while nobody watches');
+  const r = await open(fb, 'watcher:Rohan', { ls: { 'sl.nick': 'Rohan' } }); await r.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await txt(h, '#wchip')) === '👀 1' && (await txt(k, '#wchip')) === '👀 1', 10000, 'the host and a player see 👀 1');
+  ok(!/Rohan/.test(await txt(h, '#mid')) && !/Rohan/.test(await txt(k, '#mid')), 'watcher names take no space in the lobby');
+  await click(k, '#wchip'); await until(async () => /Watching \(1\)/.test(await txt(k, '#watchpanel')) && /Rohan/.test(await txt(k, '#watchpanel')), 5000, 'the popup names Rohan');
+  await k.screenshot({ path: path.join(OUT, 'watchers-popup.png') });
+  await click(k, '#watchpanel [data-a=watchx]'); ok(await k.isHidden('#watchpanel'), 'the popup closes');
+  // watchers: No. The watcher's chat is dropped, and once dealt they see a players-only card instead of the game
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="1"]'); await until(() => state(fb, code).set.wch === 'none', 5000, 'watchers off'); await click(h, '[data-a=gearx]');
+  await click(r, '#chatb'); await r.fill('#msg', 'hello from Rohan'); await r.press('#msg', 'Enter'); await sleep(1500);
+  ok(!(state(fb, code).chat || []).some(m => /hello from Rohan/.test(m.t)), 'a watcher’s chat is dropped when watchers are off');
+  await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play', 8000, 'dealt');
+  await until(async () => /This table is for players only/.test(await txt(r, '#mid')), 8000, 'players-only card');
+  ok(!(await r.isVisible('.felt')) && !(await r.isVisible('#hand')) && await k.isVisible('.felt'), 'the watcher sees no game; players do');
+  await r.screenshot({ path: path.join(OUT, 'watchers-none.png') });
+  // watchers back on (with the link): the game shows again, and their chat gets through
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="0"]'); await until(() => state(fb, code).set.wch === 'link', 5000, 'watchers on'); await click(h, '[data-a=gearx]');
+  await until(async () => await r.isVisible('.felt'), 8000, 'the watcher sees the game again');
+  await click(r, '#chatb'); await r.fill('#msg', 'hi again'); await r.press('#msg', 'Enter');
+  await until(() => (state(fb, code).chat || []).some(m => m.t === 'hi again' && m.w === 'Rohan'), 8000, 'a watcher’s chat gets through with watchers on');
+  ok(![h, k, r].some(x => x.errors.length), 'watchers: no page errors', [h, k, r].map(x => x.errors));
+  for (const x of [h, k, r]) await x.ctxClose();
+};
+
 S.expertcpu = async () => {
   const fb = new FakeFB({}); const pg = await open(fb, 'expert-cpu'); await pg.goto(ORIGIN + '/index.html');
   const cdp = await pg.context().newCDPSession(pg);

@@ -22,6 +22,7 @@ import {
   TIMER_SECONDS,
   CUSTOM_LENGTH_RANGE,
   PLAYER_LIMITS,
+  WATCHER_OPTIONS,
   lengthText,
   estimateText,
 } from '../model/settings.js?v=A.20';
@@ -141,6 +142,30 @@ function lengthOption(type, chosen, lockReason, note) {
   return `<div class="opt${chosen ? ' on' : ''}">${pick}${stepper}</div>`;
 }
 
+/** How the watcher choices read (A.21). */
+const WATCHER_NAMES = { link: 'With the link', none: 'No' };
+
+/**
+ * Who may watch (A.21): a segmented choice, with "Anyone" greyed until open tables exist.
+ * @param {'link'|'none'} current
+ * @param {boolean} explained
+ */
+function watchersRow(current, explained) {
+  const buttons = WATCHER_OPTIONS.map(
+    (option, index) =>
+      `<button type="button" role="radio" data-a="set" data-f="wch" data-v="${index}" aria-checked="${option === current}">${WATCHER_NAMES[option]}</button>`
+  ).join('');
+  const later =
+    '<button type="button" role="radio" aria-checked="false" disabled title="Comes with open tables">Anyone</button>';
+  const note = explained
+    ? 'Watchers see the cards played, never a hand. “Anyone” comes later, with open tables.'
+    : '';
+  return (
+    `<div class="opt tnrow">${labelHtml('Watchers', note)}` +
+    `<span class="lvls wlv" role="radiogroup" aria-label="Who may watch">${buttons}${later}</span></div>`
+  );
+}
+
 /**
  * The host's table settings. With explanations on the setup screen.
  * @param {boolean} explained
@@ -171,7 +196,7 @@ function tableRows(explained) {
     explain('Seats at the table, AI players included.')
   );
   return (
-    `<p class="sec">Table</p>${nameRow}${playersRow}` +
+    `<p class="sec">Table</p>${nameRow}${playersRow}${watchersRow(settings.watchers, explained)}` +
     `<p class="sec">Game length</p>${lengthLocked ? `<p class="lock">🔒 ${lengthLocked}</p>` : ''}` +
     `<div class="lens${lengthLocked ? ' locked' : ''}" role="radiogroup" aria-label="Game length">` +
     lengthOption('open', chosen === 'open', lengthLocked, explain('Play as long as you like')) +

@@ -42,6 +42,7 @@ import {
 } from './social.js?v=A.20';
 import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.20';
 import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.20';
+import { drawWatcherChip } from './watchers.js?v=A.20';
 import {
   game,
   mySeat,
@@ -73,6 +74,7 @@ import {
   AI_LEVEL_NAMES,
   publicAiLevel,
   tableSeatLimit,
+  seesGame,
   CARD_PATTERN,
   cardText,
   isRedSuit,
@@ -116,6 +118,7 @@ export function render() {
   document.body.classList.toggle('playing', state.phase === 'play' || isFinale());
   document.body.classList.toggle('watch', me < 0); // someone watching can still type a name and ask for a seat
   document.body.classList.toggle('lobby', inLobby()); // A.18: the felt shrinks to a strip, the Players card leads
+  document.body.classList.toggle('noview', !seesGame()); // A.21: no watchers here, and I have no seat
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.toggle('final', isFinale());
   scrollToBoardOnDeal();
   announceYourTurn();
@@ -135,6 +138,7 @@ export function render() {
   drawSettingsPanel();
   drawUpdateBanner();
   drawTitle();
+  drawWatcherChip();
 }
 
 /** During a round: the match progress and "Points: You 12 · Kaka 30", lowest first. @param {number} me */
@@ -321,6 +325,15 @@ function seatsWords() {
   return limit > MIN_PLAYERS ? MIN_PLAYERS + '–' + limit + ' players' : limit + ' players';
 }
 
+/** For someone without a seat at a table with no watchers (A.21): what they see instead of the game. */
+function playersOnlyPanel() {
+  return (
+    '<section class="panel"><h2>This table is for players only</h2>' +
+    '<p class="note">The host has turned watching off. You can still ask for a seat.</p>' +
+    `<div class="btns">${takeSeatButton()}</div></section>`
+  );
+}
+
 /** The lobby. @param {number} me */
 function lobbyPanel(me) {
   const state = game();
@@ -504,6 +517,7 @@ function drawMiddle(me) {
   const state = game();
   let html = '';
   if (!tableReady()) html = '';
+  else if (!seesGame()) html = playersOnlyPanel();
   else if (isGameOverShown(state)) html = showRunning() ? '' : finalStandingsPanel(me);
   else if (state.phase === 'lobby' && session.isHost && state.settingUp && !state.round && iAmCreator())
     html = setupPanel();

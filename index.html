@@ -40,13 +40,14 @@
 <link rel="modulepreload" href="js/ui/social.js?v=A.20">
 <link rel="modulepreload" href="js/ui/sound.js?v=A.20">
 <link rel="modulepreload" href="js/ui/view.js?v=A.20">
+<link rel="modulepreload" href="js/ui/watchers.js?v=A.20">
 <link rel="modulepreload" href="js/version.js?v=A.20"></head><body>
 <div class="wrap">
 <header><div class="brand"><h1>Badam 7</h1><span class="sub"><span class="dev" lang="mr">सत्ती लावणी</span><span class="lat"> · Satti Lavani</span></span></div>
 <button type="button" id="gear" class="hb" data-a="gear" aria-label="Settings" title="Settings" aria-expanded="false">⚙</button><button type="button" id="fbb" class="hb fbb" data-a="fb" title="Send feedback" aria-expanded="false">📝 Feedback</button><button type="button" id="bell" class="hb"></button></header>
 <label class="name">Your name <input id="nick" maxlength="18" placeholder="e.g. Nikhil" autocomplete="nickname"></label>
 <span id="turnt" class="sr" aria-live="polite"></span>
-<div class="felt"><div id="chT" class="chips"></div><div id="board"></div><div id="chB" class="chips"></div><span id="rx" class="sr" aria-live="polite"></span><div id="passed" aria-live="assertive"></div></div>
+<div class="felt"><div id="chT" class="chips"></div><div id="board"></div><div id="chB" class="chips"></div><span id="rx" class="sr" aria-live="polite"></span><div id="passed" aria-live="assertive"></div><div id="tbadges"><button type="button" id="wchip" class="tchip" data-a="watchers" aria-expanded="false" hidden></button></div></div>
 <div id="status">Opening the table…</div>
 <div id="me"><div id="bar"></div>
 <div id="hand" class="hand"></div></div>
@@ -68,6 +69,7 @@
 <p class="note">Only Nikhil can read this. The table code, your type of phone or computer, the game and the version are added.</p><button id="fbsend">Send feedback</button></form></div>
 <div id="setpanel" role="dialog" aria-label="Settings" hidden></div>
 <div id="ask" role="dialog" aria-label="Host decision" hidden></div>
+<div id="watchpanel" role="dialog" aria-label="Who is watching" hidden></div>
 <div id="emo" role="toolbar" aria-label="Reactions and chat" hidden><button type="button" id="chatb" data-a="chatlog" aria-label="Write a message">💬<span id="unread"></span></button></div>
 <p class="note">House rules: 7♥ opens · build each suit up to K and down to A from its 7 · if you can't play you pass · first out wins, everyone else scores the cards left in hand (A=1, 2–10 face value, J=11, Q=12, K=13). Lowest total leads. Known in Vidarbha as Satti Lavani (<span lang="mr">सत्ती लावणी</span>).</p>
 </div>

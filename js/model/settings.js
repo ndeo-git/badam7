@@ -37,6 +37,12 @@ export const publicAiLevel = level => (level === 'hard' ? 'expert' : level);
 /** Players-per-table choices (A.21): 3 to deal, 8 at most (the game's limit). */
 export const PLAYER_LIMITS = [3, 4, 5, 6, 7, 8];
 
+/**
+ * Who may watch (A.21), in the order the buttons show: anyone with the link (the default, as before), or nobody
+ * without a seat. "Anyone" (open tables, later) isn't a value yet.
+ */
+export const WATCHER_OPTIONS = /** @type {Array<'link'|'none'>} */ (['link', 'none']);
+
 /** Tables from before A.21 have no limit stored: they keep the 8 seats they always had. */
 export const OLD_TABLE_MAX_PLAYERS = 8;
 
@@ -59,6 +65,7 @@ export const DEFAULT_SETTINGS = {
   aiLevel: 'normal',
   length: { type: 'open', value: 0 },
   maxPlayers: 4,
+  watchers: 'link',
 };
 
 /** The game-length presets, in the order the buttons show them. */
@@ -146,6 +153,7 @@ export function validSavedSettings(saved) {
   if (TIMER_SECONDS.includes(saved.turnTimerSeconds)) valid.turnTimerSeconds = saved.turnTimerSeconds;
   if (AI_LEVELS.includes(saved.aiLevel)) valid.aiLevel = saved.aiLevel;
   if (PLAYER_LIMITS.includes(saved.maxPlayers)) valid.maxPlayers = saved.maxPlayers;
+  if (WATCHER_OPTIONS.includes(saved.watchers)) valid.watchers = saved.watchers;
   if (isValidLength(saved.length)) {
     valid.length = { type: saved.length.type, value: saved.length.type === 'open' ? 0 : saved.length.value };
   }
