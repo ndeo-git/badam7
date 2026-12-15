@@ -93,6 +93,45 @@ once on the Mac, so slower than one alone.
   as Hard there.
 - The tactical rule fired in 863–1478 decisions per size and never chose differently from the plain search.
 
+### Matches with the game's levels: Easy, Normal, Hard and Expert (Dec 15, 2026; A.20)
+
+The game's own four levels (Expert as ported to `js/games/badam7/expert.js`, through `pickCard`), 4 players, Sure /
+Not-sure calls at 2 cards. 50 sets, each with its own deals; each set plays all 24 seatings of the four levels on the
+same deals (every round dealt the same), so every level plays every hand from every seat: 1200 matches per limit
+(`node mcsim/seatings.js <limit> 50 <shard> <shards>`, then `--report`). "Not last": not the highest total at the
+end. "Not over": not one of the players who crossed the limit. No match ended in a tie.
+
+**To 100 points** (about 5.4 rounds a match):
+
+| Level | Matches won | Not last | Not over 100 | Points per match | Per round |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 63 (5%) | 591 | 487 | 96.6 | 17.91 |
+| Normal | 162 (14%) | 859 | 756 | 81.9 | 15.19 |
+| Hard | 437 (36%) | 1054 | 997 | 61.7 | 11.44 |
+| Expert | 538 (45%) | 1081 | 1040 | 57.4 | 10.65 |
+
+**To 200 points** (about 11.0 rounds a match):
+
+| Level | Matches won | Not last | Not over 200 | Points per match | Per round |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 26 (2%) | 477 | 413 | 196.3 | 17.86 |
+| Normal | 113 (9%) | 868 | 815 | 167.1 | 15.20 |
+| Hard | 496 (41%) | 1115 | 1093 | 125.2 | 11.39 |
+| Expert | 565 (47%) | 1137 | 1123 | 117.8 | 10.72 |
+
+- **Clearly ordered at both limits:** Easy < Normal < Hard < Expert, on wins, losses and points. The set-to-set spread
+  of each level's win total is about ±15 matches, so Expert's lead over Hard (101 and 69 matches) is well beyond noise.
+- **Per round, the levels don't change with the limit:** Expert about 0.75 points a round fewer than Hard. A longer
+  match lets the stronger levels pull further ahead of Easy and Normal, so Hard and Expert share more of the wins.
+
+**Other match tests** (the same day, 4 players, `mcsim/sim.js` `playMatch`):
+
+| Test | Matches | Result |
+| --- | --- | --- |
+| Expert against three Hards, to 75, Expert's seat rotated | 2000 | Expert won 587 (29.3% ± 1.0; an equal player 25%); 54.5 points per match against Hard's 57.4 |
+| Two Normals, Hard and Expert, to 100; each set two matches on the same deals, Hard and Expert swapping seats | 1000 sets, 2000 matches | Expert won 796, Hard 688, the Normals 258 each; per round Expert 11.36, Hard 12.04; not last: Expert 1722, Hard 1656; not over 100: Expert 1647, Hard 1568 |
+| One of each level, to 75 and to 100, seats rotated | 300 each | Hard and Expert level (75: Hard 128, Expert 117; 100: Expert 127, Hard 122): too few matches to separate them at a table with Easy and Normal |
+
 ## What the numbers mean for spec v2.1
 
 | Spec feature | Verdict | Evidence |
