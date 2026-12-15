@@ -63,6 +63,7 @@ js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the lobby's folding Settings, the game-length choices
 js/ui/social.js         reactions, chat, Sure / Not-sure notices, the host's seat prompts, update banner
 js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)
+js/ui/watchers.js       who's watching and joining (A.21): the 👀 chip and popup, the host's ✋ join badge and list, join notices and alerts
 js/ui/render.js         render(): the whole screen, the middle panels (lobby's Players card, scores, standings) and
                         the bar above the emoji line with whatever moves the game forward (#go, A.18)
 js/ui/game-views.js     each game's drawing for the middle of the table, by game id
@@ -91,7 +92,7 @@ admin ──► model, sync/firebase, sync/table, sync/stats, ui/dom
 - **engine**, **model** and each game's rules (`js/games/<id>/`, except its `view.js`) import only each other. `tests/lint.js` refuses DOM, Firebase, storage, timers, `Date.now`
   and `Math.random` in them.
 - **sync** never draws. It reaches the screen through `screen` hooks in `connection.js` (render, toast, netStatus,
-  showInvite, showClosed), which `main.js` fills in.
+  showInvite, showClosed, presenceChanged), which `main.js` fills in.
 - **ui** asks sync to do things (`sendRequest`, `hostControl`, `rename`, `leaveTable` …) and draws from
   `session.gameState`.
 - The engine talks back through `env.emit(event)`: `roundDealt` and `roundFinished` (stats), `log` (event log),
@@ -185,6 +186,17 @@ The rules live in `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) an
 The state is translated by `fromStored()` when it's read and by `toStored()` when the host writes it. Keys this
 page doesn't know pass through untouched, so a newer or older page's fields survive.
 
+**Watchers and joining (A.21):** everything about watchers is built on each phone from presence
+(`t/<code>/online`) and the state; nothing new is written per watcher. `presenceChanged` (a `screen` hook, called on
+every phone, the host's too) redraws the 👀 chip and queues join notices in `js/ui/watchers.js`. The table settings
+gain `maxPlayers` (`max`; `seatLimit()` in `match.js` replaces the fixed 8 in every seat check; tables without it
+keep 8), `watchers` (`wch`: link or none), `watchersChat` (`wcr`) and `watcherNotices` (`wnt`); the state gains
+`tableName` (`tn`), `muted` (`mut`) and `joinAsked` (`jn`). The host drops chat and reactions from watchers who may
+not speak (`maySpeak` in `actions.js`). A request to join becomes a `join` host question whenever the person can't
+simply sit; join questions never open the host popup (`#ask`), they wait in the ✋ badge, and the host drops an
+asker's question when they go offline (`dropAsksOfAbsent`, on the presence change and before every host control).
+Older hosts keep every new field (unknown keys pass through) but ignore them.
+
 **AI levels for older pages (A.20):** pages before A.20 know only Easy / Normal / Hard. An Expert level is stored as
 `hard` in the field they read (`set.ai`, a seat's `lvl`), with `expert` in a marker beside it (`set.aix`, `lvx`) that
 only A.20 and later read, and only while the old field still says `hard`. So an older host plays an Expert AI as
@@ -213,11 +225,13 @@ The main mappings:
 | `mo` | `matchOver` (`rows` → `standings`) | | `asks` | `hostQuestions` |
 | `wait` | `waitingSeats` | | `gone` | `removedSeats` |
 | `setup` | `settingUp` | | `bust` | `limitBust` (`l` → `busters`) |
-| `owner` / `ownN` / `hostK` | `creatorId` / `creatorName` / `hostId` | | | |
+| `owner` / `ownN` / `hostK` | `creatorId` / `creatorName` / `hostId` | | `tn` | `tableName` (A.21) |
+| `mut` | `muted` (A.21) | | `jn` | `joinAsked` (A.21) |
 
 Archive summary (`ARCHIVE_SUMMARY`): `cr` → `createdAt`, `la` → `lastActivityAt`, `st` → `endState`, `rd` → `rounds`,
 `fr` → `finishedRounds`, `hu` → `humans`, `ai` → `aiPlayers`, `n` → `names`, `v` → `version`, `g` → `gameId`,
-`why` → `reason` (`cleanup` / `closed`). Host prompts (`asks`) gained the type `back` (another device, A.17).
+`why` → `reason` (`cleanup` / `closed`), `tn` → `tableName` (A.21). Host prompts (`asks`) gained the type `back`
+(another device, A.17).
 
 Feedback (`FEEDBACK`): `q` → `rating` (`down` / `ok` / `up` / `love`, A.16), `r` → `stars` (1–5, pages before
 A.16), `msg` → `text`, `code` → `tableCode`, `dev` → `device`, `src` → `source` (`menu` / `round` / `champ` / `early`),
@@ -225,7 +239,8 @@ A.16), `msg` → `text`, `code` → `tableCode`, `dev` → `device`, `src` → `
 
 Seats: `k` → `playerId`, `bot` → `isAI`, `lvl` → `aiLevel`, `sid` → `seatId`, `m` → `record` (`w` → `roundsWon`,
 `rp` → `roundPoints`), `was` → `formerPlayer`. Settings: `hintOv` → `playersCanChangeHints`, `think` →
-`aiThinkSeconds`, `timer` → `turnTimerSeconds`, `ai` → `aiLevel`, `len` → `length` (`{t, v}` → `{type, value}`).
+`aiThinkSeconds`, `timer` → `turnTimerSeconds`, `ai` → `aiLevel`, `len` → `length` (`{t, v}` → `{type, value}`),
+and since A.21 `max` → `maxPlayers`, `wch` → `watchers`, `wcr` → `watchersChat`, `wnt` → `watcherNotices`.
 Unchanged: `phase`, `seats`, `hands`, `turn`, `scores`, `round`, `chat` (`{w, t, at}` → `{author, text, at}`),
 `winner`. Requests (`ACTION`) and log entries (`LOG_ENTRY`) have their own small mappings in the same file.
 

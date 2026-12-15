@@ -48,7 +48,7 @@ family and relatives over WhatsApp links. No accounts for players.
 | Settings, game length, rounds estimate | `js/model/settings.js` |
 | Firebase, host lease, table data, stats and log, update check | `js/sync/*` |
 | Following a table, running the host | `js/sync/connection.js` |
-| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, chat, notices, prompts), `feedback.js` (the 📝 Feedback panel and card), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
+| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, chat, notices, prompts), `feedback.js` (the 📝 Feedback panel and card), `watchers.js` (the 👀 chip, the ✋ join badge, join notices and alerts), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
 | Entry points | `js/main.js` (game), `js/admin/admin.js` (admin) |
 | Version | `js/version.js`, the `VER='…'` marker in index.html, every `?v=` |
 | Database rules | `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) |
@@ -122,6 +122,10 @@ family and relatives over WhatsApp links. No accounts for players.
       after a reload during setup and after "Reopen my last table"; a joining player never sees it (A.18).
     - `expertcpu`: Expert's decision times in Chrome at 1×, 4× and 6× CPU slowdown, with the real 250 ms budget
       (A.20).
+    - `watchers`: the 👀 chip and popup, watchers = No, the watchers' chat switch and Mute, join asks in the ✋ badge
+      (once per table with no watchers, expiry, handing over an AI seat), 44 px taps (A.21).
+    - `alerts`: the join alert fires once for a burst of joins, only on the host for watchers, and never with watcher
+      notices off; counted from `navigator.vibrate` and the chime's oscillator in the page (A.21).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -468,7 +472,8 @@ Done phases and their detailed plans: CHANGELOG.md.
       ignores 3-card calls (harmless; it could use them).
 
 - **A.21 — Table identity and watchers** (friends' link tables; plan drafted and decided with Nikhil 2026-12-15;
-  building on branch `a21`)
+  built and tested on branch `a21` 2026-12-15, version A.21 there; not pushed: waits for Nikhil's go, then the family
+  test. As built: CHANGELOG.md)
   - **What exists today** (the plan builds on it):
     - Anyone with the link can watch: a phone at the table without a seat sees the board, never hands ("You're
       watching this round"), and can take a seat in the lobby before a match starts.
