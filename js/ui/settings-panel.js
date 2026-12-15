@@ -27,7 +27,8 @@ import {
 import { byId, escapeHtml } from './dom.js?v=A.20';
 import { isSoundOn } from './sound.js?v=A.20';
 import { openFeedback } from './feedback.js?v=A.20';
-import { tableSettings, gameLength, settingsSummary } from './view.js?v=A.20';
+import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.20';
+import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.20';
 
 /** @typedef {'rounds'|'pts'} CustomLengthType */
 
@@ -153,7 +154,11 @@ function tableRows(explained) {
   const lengthLocked = state.round ? 'Locked until this match ends (now ' + lengthText(length) + ')' : '';
   const chosen = lengthDraft ? lengthDraft.type : length.type;
   const estimate = `<span class="est">${estimateText(customValue('pts'), state.seats.length)}</span>`;
+  const nameRow =
+    `<div class="opt tnrow">${labelHtml('Table name', explain('Optional. Shows in the lobby and the invite.'))}` +
+    `<input class="tnv" type="text" maxlength="${TABLE_NAME_LENGTH}" value="${escapeHtml(tableName())}" placeholder="e.g. Deo family" aria-label="Table name" autocomplete="off"></div>`;
   return (
+    `<p class="sec">Table</p>${nameRow}` +
     `<p class="sec">Game length</p>${lengthLocked ? `<p class="lock">🔒 ${lengthLocked}</p>` : ''}` +
     `<div class="lens${lengthLocked ? ' locked' : ''}" role="radiogroup" aria-label="Game length">` +
     lengthOption('open', chosen === 'open', lengthLocked, explain('Play as long as you like')) +
@@ -232,7 +237,12 @@ export function drawSettingsPanel() {
     return;
   }
   const focused = document.activeElement;
-  if (focused && panel.contains(focused) && focused.classList.contains('lenv')) return;
+  if (
+    focused &&
+    panel.contains(focused) &&
+    (focused.classList.contains('lenv') || focused.classList.contains('tnv'))
+  )
+    return;
   const html = panelHtml();
   if (panel.dataset.h !== html) {
     panel.innerHTML = html;

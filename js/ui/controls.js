@@ -16,7 +16,7 @@ import { storage } from '../storage.js?v=A.20';
 import { VERSION } from '../version.js?v=A.20';
 import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.20';
 import { newTableCode } from '../sync/table.js?v=A.20';
-import { cleanName, REACTION_EMOJI } from '../engine/actions.js?v=A.20';
+import { cleanName, cleanTableName, REACTION_EMOJI } from '../engine/actions.js?v=A.20';
 import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.20';
 import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.20';
 import { live } from './board.js?v=A.20';
@@ -431,10 +431,16 @@ export function wireControls() {
     const type = /** @type {'rounds'|'pts'} */ (input.dataset && input.dataset.t);
     if (input.classList && input.classList.contains('lenv') && CUSTOM_LENGTH_RANGE[type])
       setLength(type, input.value, true);
+    if (input.classList && input.classList.contains('tnv')) hostControl('tname', cleanTableName(input.value));
   });
   document.addEventListener('keydown', event => {
     const target = /** @type {HTMLElement} */ (event.target);
-    if (event.key === 'Enter' && target.classList && target.classList.contains('lenv')) target.blur();
+    if (
+      event.key === 'Enter' &&
+      target.classList &&
+      (target.classList.contains('lenv') || target.classList.contains('tnv'))
+    )
+      target.blur();
   });
   document.addEventListener('keydown', event => {
     const target = /** @type {HTMLElement} */ (event.target);

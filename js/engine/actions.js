@@ -76,6 +76,22 @@ export const cleanName = text =>
     .trim()
     .slice(0, NAME_LENGTH);
 
+/** The longest table name (A.21): it has to fit the lobby and the invite on a phone. */
+export const TABLE_NAME_LENGTH = 30;
+
+/**
+ * A table name as typed by the host: no control characters, single spaces, trimmed, at most TABLE_NAME_LENGTH.
+ * Typed text: the screens escape it.
+ * @param {*} text
+ * @returns {string}
+ */
+export const cleanTableName = text =>
+  String(text || '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, TABLE_NAME_LENGTH);
+
 /**
  * A brand-new table.
  * @param {Partial<Settings>} settings  The host's remembered settings, already validated.
@@ -380,6 +396,12 @@ function changeSetting(gameState, { field, value }, env) {
  * @type {Object<string, (gameState: GameState, value: *, env: EngineEnv, context: HostContext) => boolean|void>}
  */
 const HOST_CONTROLS = {
+  /** Name the table (A.21), at any time; '' removes the name. */
+  tname(gameState, value) {
+    const name = cleanTableName(value);
+    if ((gameState.tableName || '') === name) return false;
+    gameState.tableName = name;
+  },
   /** Add AI player (before round 1 or after a match): at the level picked next to the button. */
   bot(gameState, _value, env) {
     if (gameState.seats.length >= MAX_SEATS || gameState.phase !== 'lobby' || isMatchOn(gameState))

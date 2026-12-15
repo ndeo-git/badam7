@@ -382,7 +382,7 @@ S.xss = async () => {
   const probe = async (p, where) => { const r = await p.evaluate(() => ({ img: !!document.querySelector('img[src="x"]'), b: [...document.querySelectorAll('b,strong')].some(b => b.textContent === '!'), ran: !!window.__xss, text: document.body.innerText.includes('<img src=x') }));
     ok(!r.img && !r.b && !r.ran, 'player text stays text: ' + where, r); return r; };
   fb.put(`t/${code}/host`, phantom);
-  const named = o => { const s = screenState(o); s.seats[1].name = X; s.host = X; s.ownN = X; return s; };
+  const named = o => { const s = screenState(o); s.seats[1].name = X; s.host = X; s.ownN = X; s.tn = X; return s; }; // A.21: the table's name too
   put(named({ chat: [{ w: X, t: X, at: T0 }] }));
   const a = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, clock: T0, rm: true });
   await a.goto(ORIGIN + '/?t=' + code); await advanceUntil(a, async () => (await a.locator('#mid .seats').count()) > 0, 20000, 'lobby');
@@ -777,10 +777,17 @@ S.settings = async () => {
   await until(() => { const o = state(fb, code).set; return o.len.v === 150 && o.hints === false && o.timer === 45; }, 5000, 'settings chosen');
   ok(!(await h.locator('#mid [data-f=ai]').count()) && /think time/.test(await txt(h, '#mid')), 'setup screen: no AI level, think time stays');
   ok(/≈ 11 rounds with 4 players/.test(await txt(h, '#mid .est')), 'estimate for 150', await txt(h, '#mid .est'));
+  // the table's name (A.21): typed on the setup screen, cleaned by the host, shown in the lobby, the invite and the title
+  await h.fill('#mid .tnv', '  Deo   family <b>tea</b>'); await h.press('#mid .tnv', 'Enter');
+  await until(() => state(fb, code).tn === 'Deo family <b>tea</b>', 5000, 'table name stored, cleaned');
   await click(h, '[data-a=setupok]'); await until(async () => (await h.locator('#mid .lobbyp').count()) > 0, 5000, 'lobby');
   ok(await inView(h, '#go [data-a=deal]') && await inView(h, '#go .b-share'), 'lobby: Deal and the invite on screen without scrolling (A.18)');
   ok(!(await h.isVisible('#invite')) && (await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('?t=' + code)), 'the bar has Deal and the WhatsApp invite; the invite box waits for the round');
   ok(!state(fb, code).setup, 'setup done');
+  await until(async () => (await txt(k, '#mid .tname')) === 'Deo family <b>tea</b>' && (await k.title()) === 'Deo family <b>tea</b> · Badam 7', 5000, 'a player sees the name (as text) and the title');
+  ok((await h.getAttribute('#go .b-share', 'href')).includes(encodeURIComponent('Badam 7 at Deo family <b>tea</b>! 🃏')), 'the WhatsApp invite names the table');
+  await click(h, '#gear'); await h.fill('#setpanel .tnv', 'Deo family'); await h.press('#setpanel .tnv', 'Enter'); await click(h, '[data-a=gearx]');
+  await until(async () => state(fb, code).tn === 'Deo family' && (await txt(k, '#mid .tname')) === 'Deo family', 5000, 'renamed in ⚙');
   await addAI(h, 'expert'); await addAI(h, 'easy'); await addAI(h, 'expert'); await until(() => state(fb, code).seats.length === 5, 5000, '5 seats');
   await until(async () => /Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(k, '#mid .sum')), 5000, 'summary line for players');
   ok(/Hints off · AI: Easy, Hard · 45 s timer · Limit 150/.test(await txt(h, '#mid [data-a=setx]')) && !(await k.locator('#mid [data-a=setx]').count()), 'the folding Settings for the host only, with the summary');

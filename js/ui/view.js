@@ -19,6 +19,7 @@ import {
   isRedSuit,
 } from '../engine/cards.js?v=A.20';
 import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.20';
+import { cleanTableName } from '../engine/actions.js?v=A.20';
 import { gameFor } from '../games/index.js?v=A.20';
 import { seatIndexById, aiLevelOf, isMatchOn, isGameOverShown, MAX_SEATS } from '../engine/match.js?v=A.20';
 import {
@@ -85,6 +86,9 @@ export const tableSettings = () => settingsOf(session.gameState);
 
 /** The game length in force. */
 export const gameLength = () => lengthOf(session.gameState);
+
+/** The table's name (A.21), cleaned again since anyone can write the state; '' when it has none. */
+export const tableName = () => cleanTableName(session.gameState && session.gameState.tableName);
 
 export {
   isMatchOn,

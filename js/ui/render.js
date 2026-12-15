@@ -68,6 +68,7 @@ import {
   iAmCreator,
   isGameOverShown,
   tableSettings,
+  tableName,
   PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
   publicAiLevel,
@@ -133,6 +134,7 @@ export function render() {
   drawHostPrompt();
   drawSettingsPanel();
   drawUpdateBanner();
+  drawTitle();
 }
 
 /** During a round: the match progress and "Points: You 12 · Kaka 30", lowest first. @param {number} me */
@@ -333,8 +335,9 @@ function lobbyPanel(me) {
   const footer =
     '<div class="foot"><button type="button" class="b-quiet" data-a="copy">Copy link</button><button type="button" class="b-quiet" data-a="newtable">Start my own table</button>' +
     `${me >= 0 ? '<button type="button" class="b-quiet" data-a="leave">Leave table</button>' : ''}</div>`;
+  const name = tableName();
   return (
-    `<section class="panel lobbyp"><div class="card-h"><h2>Players</h2><span class="count${ready ? ' ok' : ''}">${count}</span></div>` +
+    `<section class="panel lobbyp">${name ? `<p class="tname">${escapeHtml(name)}</p>` : ''}<div class="card-h"><h2>Players</h2><span class="count${ready ? ' ok' : ''}">${count}</span></div>` +
     `${hostLine(true)}${progress ? `<p class="prog">${progress}</p>` : ''}` +
     `<ol class="seats">${state.seats.map((seat, index) => seatRow(seat, index, me)).join('')}${openSeatRows()}</ol>` +
     `${session.isHost && players < MAX_SEATS ? aiLevelPicker() : ''}${actions}<p class="cue">${note}</p>${settings}${footer}</section>`
@@ -507,7 +510,9 @@ function drawMiddle(me) {
   const typing =
     focused &&
     middle.contains(focused) &&
-    (focused.classList.contains('lenv') || focused.classList.contains('fbtext'));
+    (focused.classList.contains('lenv') ||
+      focused.classList.contains('fbtext') ||
+      focused.classList.contains('tnv'));
   if (html !== middleHtml && !typing) {
     middleHtml = html;
     middle.innerHTML = html;
@@ -532,9 +537,21 @@ export function showLanding() {
 const inviteLink = () => location.origin + location.pathname + '?t=' + session.tableCode;
 
 /** WhatsApp's share address, with the invite message and the table's link. */
-const whatsappLink = () =>
-  'https://wa.me/?text=' +
-  encodeURIComponent('Badam 7! 🃏 Tap to join our table, type your name and take a seat: ' + inviteLink());
+const whatsappLink = () => {
+  const name = tableName();
+  const greeting = name ? 'Badam 7 at ' + name + '! 🃏' : 'Badam 7! 🃏';
+  return (
+    'https://wa.me/?text=' +
+    encodeURIComponent(greeting + ' Tap to join our table, type your name and take a seat: ' + inviteLink())
+  );
+};
+
+/** The browser tab's title: the table's name first when it has one (A.21). */
+function drawTitle() {
+  const name = tableName();
+  const title = name ? name + ' · Badam 7' : 'Badam 7';
+  if (document.title !== title) document.title = title;
+}
 
 /** The invite box (shown during rounds; the lobby's Players card has its own invite). */
 export function showInvite() {

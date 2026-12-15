@@ -102,6 +102,7 @@
  * @property {string} [hostId]
  * @property {number} [winner]
  * @property {*} [seq]                    Unused, kept for old tables.
+ * @property {string} [tableName]        The host's name for the table (A.21): lobby, invite, page title, admin.
  */
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -220,6 +221,7 @@ export const GAME_STATE = {
   ownN: 'creatorName',
   hostK: 'hostId',
   winner: 'winner',
+  tn: 'tableName',
 };
 
 /** One request in the actions queue, t/<code>/acts: {k: player id, t: type, d: data, nick}. */
