@@ -591,7 +591,8 @@ export function answerHostQuestion(gameState, questionId, choice, env) {
     return;
   }
   const alreadyWaiting = (gameState.waitingSeats || []).some(waiting => waiting.playerId === playerId);
-  if (seatOfPlayer(gameState, playerId) >= 0 || !isMatchOn(gameState) || alreadyWaiting) return;
+  // since A.21 asks also come outside a match (a full table), so the answers work there too
+  if (seatOfPlayer(gameState, playerId) >= 0 || alreadyWaiting) return;
   if (choice.startsWith('seat:')) {
     const index = seatIndexById(gameState, choice.slice(5));
     const seat = gameState.seats[index];

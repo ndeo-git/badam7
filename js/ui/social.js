@@ -380,14 +380,16 @@ export function drawHostPrompt() {
     return;
   }
   const state = session.gameState;
-  const questions = session.isHost && state ? state.hostQuestions || [] : [];
+  // join asks never interrupt the host: they wait in the ✋ badge (A.21, watchers.js)
+  const questions =
+    session.isHost && state ? (state.hostQuestions || []).filter(item => item.type !== 'join') : [];
   const question = questions[0];
   for (const item of questions) {
     if (questionsSeen.has(item.id)) continue;
     questionsSeen.add(item.id);
     if (questionsReady) {
       ding();
-      toast(item.type === 'join' ? item.name + ' wants to join' : item.name + ' left the table');
+      toast(item.type === 'back' ? item.name + ' is back on another device?' : item.name + ' left the table');
     }
   }
   questionsReady = true;
@@ -408,49 +410,13 @@ export function drawHostPrompt() {
     html =
       `<p><b>${escapeHtml(question.name)}</b> left. The AI plays on and keeps their ${seat >= 0 ? state.scores[seat] || 0 : 0} points.</p>` +
       `<div class="btns">${button('ok', 'OK')}${button('hi', 'Start at the highest total (' + highest + ')', 'alt')}${button('end', 'End match, new game', 'x')}</div>`;
-  } else if (question.type === 'back') {
+  } else {
     // the same name on another phone or browser (A.17): the host confirms it's them
     const seat = seatIndexById(state, /** @type {string} */ (question.seatId));
     const seatName = seat >= 0 ? escapeHtml(nameOf(seat).replace(/ \(AI\)$/, '')) : escapeHtml(question.name);
     html =
       `<p><b>${escapeHtml(question.name)}</b> (another phone or browser) wants ${seatName}’s seat back${seat >= 0 ? ` (${state.scores[seat] || 0} pts)` : ''}.</p>` +
       `<div class="btns">${button('yes', 'Yes, it’s them')}${button('no', 'No, someone else', 'alt')}</div>`;
-  } else {
-    // seats an AI holds for someone who left come last, and need a second tap (A.17): don't give them away by accident
-    const isHeld = (/** @type {number} */ seat) => !!state.seats[seat].formerPlayer;
-    const aiSeats = state.seats
-      .map((_, seat) => seat)
-      .filter(seat => state.seats[seat].isAI)
-      .sort((a, b) => Number(isHeld(a)) - Number(isHeld(b)) || a - b);
-    const full = state.seats.length + (state.waitingSeats || []).length >= tableSeatLimit();
-    const takeOver = aiSeats
-      .map((seat, index) => {
-        const name = escapeHtml(nameOf(seat).replace(/ \(AI\)$/, ''));
-        const points = state.scores[seat] || 0;
-        if (!isHeld(seat))
-          return button(
-            'seat:' + state.seats[seat].seatId,
-            `Take ${name}’s seat (${points} pts)`,
-            index ? 'alt' : ''
-          );
-        const holder = escapeHtml(/** @type {*} */ (state.seats[seat].formerPlayer).name);
-        return button(
-          'seat:' + state.seats[seat].seatId,
-          `Take ${holder}’s seat — held for ${holder} (${points} pts)`,
-          'alt held'
-        ).replace('data-a="ask"', `data-a="ask" data-held="${holder}"`);
-      })
-      .join('');
-    const newSeat = full
-      ? ''
-      : button(
-          'new',
-          `New seat at the highest total (${highest})${state.phase === 'play' ? ', from the next round' : ''}`,
-          aiSeats.length ? 'alt' : ''
-        );
-    html =
-      `<p><b>${escapeHtml(question.name)}</b> wants to join the match.</p>` +
-      `<div class="btns">${takeOver}${newSeat}${button('end', 'End match, new game', 'x')}${button('no', 'Not now', 'x')}</div>`;
   }
   const key = JSON.stringify([
     question,
@@ -462,7 +428,7 @@ export function drawHostPrompt() {
   if (box.dataset.sg === key && !box.hidden) return;
   box.dataset.sg = key;
   box.innerHTML =
-    `<div class="cph"><b>${question.type === 'left' ? 'A player left' : question.type === 'back' ? 'Back on another device?' : 'Someone wants to join'}</b>` +
+    `<div class="cph"><b>${question.type === 'left' ? 'A player left' : 'Back on another device?'}</b>` +
     `${questions.length > 1 ? `<small class="note">+${questions.length - 1} more</small>` : ''}</div>${html}`;
   box.hidden = false;
 }

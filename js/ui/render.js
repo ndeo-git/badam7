@@ -42,7 +42,7 @@ import {
 } from './social.js?v=A.20';
 import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.20';
 import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.20';
-import { drawWatcherChip, drawSpeakState } from './watchers.js?v=A.20';
+import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.20';
 import {
   game,
   mySeat,
@@ -140,6 +140,7 @@ export function render() {
   drawTitle();
   drawWatcherChip();
   drawSpeakState();
+  drawJoinBadge();
 }
 
 /** During a round: the match progress and "Points: You 12 · Kaka 30", lowest first. @param {number} me */

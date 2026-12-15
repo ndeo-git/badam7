@@ -204,19 +204,58 @@ function joinTable(gameState, playerId, typedName, env, skipNameMatch = false) {
     }
     return;
   }
-  if (isMatchOn(gameState)) {
-    // the host decides
-    if (!gameState.hostQuestions.some(question => question.playerId === playerId)) {
-      gameState.hostQuestions = gameState.hostQuestions
-        .concat([{ id: newShortId(env), type: 'join', playerId, name }])
-        .slice(-QUESTIONS_KEPT);
-    }
+  const roundEndShowing = gameState.phase === 'over' && !isGameOverShown(gameState);
+  const busy = isMatchOn(gameState) || gameState.phase === 'play' || roundEndShowing;
+  if (busy || gameState.seats.length >= seatLimit(gameState)) {
+    askToJoin(gameState, playerId, name, env); // the host decides (A.9); since A.21 also at a full table
     return;
   }
-  const roundEndShowing = gameState.phase === 'over' && !isGameOverShown(gameState);
-  if (gameState.phase === 'play' || roundEndShowing || gameState.seats.length >= seatLimit(gameState)) return;
   gameState.seats.push(newSeat(playerId, name, env));
   gameState.scores.push(0);
+}
+
+/** The most people a table remembers as having asked to join while it had no watchers. */
+const JOIN_ASKED_KEPT = 100;
+
+/**
+ * Someone who can't simply sit asks to join: a question for the host (the ✋ badge since A.21; a popup on older
+ * hosts). One open ask per person. At a table with no watchers each person may ask once per table, so a stranger
+ * with the link can't keep nagging the host.
+ * @param {GameState} gameState
+ * @param {string} playerId
+ * @param {string} name
+ * @param {EngineEnv} env
+ */
+function askToJoin(gameState, playerId, name, env) {
+  const questions = gameState.hostQuestions || [];
+  if (questions.some(question => question.playerId === playerId)) return;
+  if (settingsOf(gameState).watchers === 'none') {
+    const asked = Array.isArray(gameState.joinAsked) ? gameState.joinAsked : [];
+    if (asked.includes(playerId)) return;
+    gameState.joinAsked = asked.concat([playerId]).slice(-JOIN_ASKED_KEPT);
+  }
+  gameState.hostQuestions = questions
+    .concat([{ id: newShortId(env), type: 'join', playerId, name }])
+    .slice(-QUESTIONS_KEPT);
+}
+
+/**
+ * Join asks expire when the asker leaves (A.21): drops the asks of people no longer online.
+ * @param {GameState} gameState
+ * @param {HostContext} context
+ * @returns {boolean} Whether any ask was dropped.
+ */
+export function dropAsksOfAbsent(gameState, context) {
+  const questions = gameState.hostQuestions || [];
+  const kept = questions.filter(
+    question =>
+      question.type !== 'join' ||
+      context.isOnline(/** @type {string} */ (question.playerId)) ||
+      question.playerId === context.myId
+  );
+  if (kept.length === questions.length) return false;
+  gameState.hostQuestions = kept;
+  return true;
 }
 
 /**
@@ -538,7 +577,8 @@ const HOST_CONTROLS = {
 export function applyHostControl(gameState, control, value, env, context) {
   const handler = HOST_CONTROLS[control];
   if (!handler) return false;
-  return handler(gameState, value, env, context) !== false;
+  const dropped = dropAsksOfAbsent(gameState, context); // rides along with whatever the host does (A.21)
+  return handler(gameState, value, env, context) !== false || dropped;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

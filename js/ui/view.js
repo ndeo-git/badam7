@@ -442,8 +442,9 @@ export function endMatchButton() {
 }
 
 /**
- * "Take a seat" for someone without one. During a match it becomes "Ask to take a seat": the host decides which
- * seat and how many points.
+ * "Take a seat" for someone without one. When they can't simply sit (a match is on, a round is running, or the table
+ * is full: A.21) it becomes "Ask to join": the host decides which seat and how many points. At a table with no
+ * watchers each person asks once.
  * @returns {string} HTML.
  */
 export function takeSeatButton() {
@@ -457,9 +458,11 @@ export function takeSeatButton() {
       question => question.type === 'join' && question.playerId === session.playerId
     )
   ) {
-    return '<p class="note">Waiting for the host to seat you…</p>';
+    return '<p class="note">Asked to join: waiting for the host.</p>';
   }
-  const duringMatch = isMatchOn(state);
-  const full = !duringMatch && state.seats.length >= seatLimit(state);
-  return `<button data-a="join" ${full ? 'disabled' : ''}>${duringMatch ? 'Ask to take a seat' : 'Take a seat'}</button>`;
+  const askedOnce = Array.isArray(state.joinAsked) && state.joinAsked.includes(session.playerId);
+  if (askedOnce && tableSettings().watchers === 'none')
+    return '<p class="note">You’ve asked to join this table. The host can seat you when there’s room.</p>';
+  const busy = isMatchOn(state) || state.phase !== 'lobby' || state.seats.length >= seatLimit(state);
+  return `<button data-a="join">${busy ? 'Ask to join' : 'Take a seat'}</button>`;
 }

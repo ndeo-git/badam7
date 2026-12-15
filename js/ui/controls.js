@@ -33,7 +33,7 @@ import {
   CUSTOM_LENGTH_RANGE,
 } from './settings-panel.js?v=A.20';
 import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.20';
-import { setWatchPanel, isWatchPanelOpen } from './watchers.js?v=A.20';
+import { setWatchPanel, isWatchPanelOpen, setJoinList, isJoinListOpen } from './watchers.js?v=A.20';
 import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.20';
 import {
   game,
@@ -218,6 +218,12 @@ export function handleAction(button, event) {
       break;
     case 'watchx':
       setWatchPanel(false);
+      break;
+    case 'joins':
+      setJoinList(!isJoinListOpen() || button.id !== 'jbadge');
+      break;
+    case 'joinx':
+      setJoinList(false);
       break;
     case 'mute':
       hostControl('mute', { playerId: button.dataset.k, on: button.dataset.v === '1' });
@@ -413,6 +419,7 @@ export function wireControls() {
     if (!target.closest('#fbpanel,#fbb') && !byId('fbpanel').hidden) openFeedback(false);
     if (isPanelOpen() && !target.closest('#setpanel,[data-a=gear]')) setSettingsPanel(false);
     if (isWatchPanelOpen() && !target.closest('#watchpanel,#wchip')) setWatchPanel(false);
+    if (isJoinListOpen() && !target.closest('#joinpanel,[data-a=joins]')) setJoinList(false);
     if (button) handleAction(button, event);
   });
   document.addEventListener('pointerdown', event => {

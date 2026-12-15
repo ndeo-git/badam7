@@ -107,6 +107,7 @@
  * @property {*} [seq]                    Unused, kept for old tables.
  * @property {string} [tableName]        The host's name for the table (A.21): lobby, invite, page title, admin.
  * @property {string[]} [muted]           Watchers the host muted (A.21): their chat and reactions are dropped.
+ * @property {string[]} [joinAsked]       Who asked to join while the table had no watchers (A.21): once per table.
  */
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -230,6 +231,7 @@ export const GAME_STATE = {
   winner: 'winner',
   tn: 'tableName',
   mut: 'muted',
+  jn: 'joinAsked',
 };
 
 /** One request in the actions queue, t/<code>/acts: {k: player id, t: type, d: data, nick}. */

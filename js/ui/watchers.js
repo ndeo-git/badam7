@@ -1,25 +1,47 @@
 // @ts-check
 /**
- * watchers.js — the people watching a table (A.21): the small 👀 chip on the felt and the popup it opens with their
- * names. Built from presence (t/<code>/online), which every phone already follows: nothing here writes.
+ * watchers.js — the people watching and joining a table (A.21): the small 👀 chip on the felt and the popup it opens
+ * with their names, and the host's ✋ badge for join asks. Built from presence (t/<code>/online), which every phone
+ * already follows, and the host's questions in the state: nothing here writes.
  *
  * Watcher names take no space on the screen (Nikhil, 2026-12-15): the chip shows only a count, and only when someone
  * is watching; the names are one tap away.
  *
+ * Join asks never interrupt the host (Nikhil, 2026-12-15): they collect in one badge, "✋ 3 want to join", and a tap
+ * opens a list where the host seats someone: an AI's seat with its points, a seat an AI holds for someone who left
+ * (a second tap), or an open seat. An ask expires when the asker leaves. At a table with no watchers the host hears
+ * about asks at most once per round, quietly.
+ *
  * The host's popup also holds the watchers' chat switch and a Mute button per watcher. A watcher who may not speak
  * loses the chat box and the emoji bar (the host drops what they send anyway).
  *
- * Depends on: session.js, ui/dom.js, ui/view.js. Used by: render.js (each redraw), controls.js (taps), main.js
+ * Depends on: session.js, engine/round.js (seat lookup), ui/dom.js, ui/view.js. Used by: render.js (each redraw), controls.js (taps), main.js
  * (presence changes).
  * Never put here: Firebase code or game rules; the host's choices go through controls.js.
  */
 
 import { session } from '../session.js?v=A.20';
 import { byId, escapeHtml, toast } from './dom.js?v=A.20';
-import { watchers, tableSettings, iMaySpeak, isMuted, mySeat } from './view.js?v=A.20';
+import {
+  game,
+  watchers,
+  tableSettings,
+  tableSeatLimit,
+  iMaySpeak,
+  isMuted,
+  mySeat,
+  nameOf,
+} from './view.js?v=A.20';
+import { seatOfPlayer } from '../engine/round.js?v=A.20';
 
 /** Is the "Watching" popup open? Only on this phone. */
 let panelOpen = false;
+/** Is the host's join list open? */
+let joinListOpen = false;
+/** Join asks the host has already heard about, by question id; null until the first redraw (nothing said on load). */
+let asksSeen = /** @type {Set<string>|null} */ (null);
+/** The round in which the host last heard "Someone asked to join" at a table with no watchers. */
+let quietToastRound = -1;
 /** Could I speak at the last redraw? null before the first, so nothing is said on load. @type {boolean|null} */
 let couldSpeak = null;
 
@@ -77,7 +99,9 @@ function drawWatchPanel() {
         host && !you && chatOn
           ? `<button type="button" class="b-quiet" data-a="mute" data-k="${escapeHtml(watcher.playerId)}" data-v="${muted ? 0 : 1}">${muted ? 'Unmute' : 'Mute'}</button>`
           : '';
-      return `<li><span class="nm">${escapeHtml(watcher.name)}${you}${muted ? ' 🔇' : ''}</span>${mute}</li>`;
+      const asked = host && openAsks().some(question => question.playerId === watcher.playerId);
+      const seat = asked ? '<button type="button" data-a="joins">Give a seat</button>' : '';
+      return `<li><span class="nm">${escapeHtml(watcher.name)}${you}${muted ? ' 🔇' : ''}</span>${seat}${mute}</li>`;
     })
     .join('');
   const chatSwitch = host
@@ -109,4 +133,147 @@ export function drawSpeakState() {
     toast(isMuted(session.playerId) ? 'The host muted you' : 'Chat is for the players at this table');
   if (couldSpeak === false && may && mySeat() < 0) toast('You can chat and react again');
   couldSpeak = may;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Join asks: the host's ✋ badge and list
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The join asks the host can answer now: askers who are online and not yet seated or waiting (an ask expires when
+ * the asker leaves; the host also drops it from the state at its next write).
+ * @returns {import('../model/schema.js').HostQuestion[]}
+ */
+export function openAsks() {
+  const state = game();
+  if (!session.isHost || !state) return [];
+  const waiting = new Set((state.waitingSeats || []).map(seat => seat.playerId));
+  return (state.hostQuestions || []).filter(question => {
+    const playerId = /** @type {string} */ (question.playerId);
+    return (
+      question.type === 'join' &&
+      session.online.has(playerId) &&
+      seatOfPlayer(state, playerId) < 0 &&
+      !waiting.has(playerId)
+    );
+  });
+}
+
+/** The ✋ badge (host only), the join list, and the host's notice about new asks. */
+export function drawJoinBadge() {
+  const badge = byId('jbadge');
+  const asks = openAsks();
+  badge.hidden = asks.length === 0;
+  if (asks.length) {
+    const text = '✋ ' + asks.length + (asks.length === 1 ? ' wants to join' : ' want to join');
+    if (badge.textContent !== text) badge.textContent = text;
+  } else {
+    joinListOpen = false;
+  }
+  noticeNewAsks(asks);
+  drawJoinList(asks);
+}
+
+/**
+ * Tells the host about new asks once. With watchers allowed, a toast names them; at a table with no watchers, at most
+ * one quiet "Someone asked to join" per round, never more.
+ * @param {import('../model/schema.js').HostQuestion[]} asks
+ */
+function noticeNewAsks(asks) {
+  const fresh = asks.filter(question => !asksSeen || !asksSeen.has(question.id));
+  const firstDraw = !asksSeen;
+  asksSeen = new Set([...(asksSeen || []), ...asks.map(question => question.id)]);
+  if (firstDraw || !fresh.length) return;
+  if (tableSettings().watchers === 'none') {
+    const round = game().round || 0;
+    if (quietToastRound === round) return;
+    quietToastRound = round;
+    toast('Someone asked to join');
+    return;
+  }
+  toast(fresh.length === 1 ? fresh[0].name + ' wants to join' : fresh.length + ' people want to join');
+}
+
+/** Is the host's join list open? */
+export const isJoinListOpen = () => joinListOpen;
+
+/**
+ * Opens or closes the host's join list.
+ * @param {boolean} open
+ */
+export function setJoinList(open) {
+  joinListOpen = open && openAsks().length > 0;
+  byId('jbadge').setAttribute('aria-expanded', String(joinListOpen));
+  if (joinListOpen) setWatchPanel(false);
+  drawJoinList(openAsks());
+}
+
+/**
+ * The join list: one row per asker, with the seats the host can give them.
+ * @param {import('../model/schema.js').HostQuestion[]} asks
+ */
+function drawJoinList(asks) {
+  const panel = byId('joinpanel');
+  if (!joinListOpen) {
+    panel.hidden = true;
+    return;
+  }
+  const rows = asks
+    .map(
+      question =>
+        `<li><span class="nm">${escapeHtml(question.name)}</span><div class="btns">${seatChoices(question)}</div></li>`
+    )
+    .join('');
+  const html =
+    `<div class="cph"><b>Want to join (${asks.length})</b><button type="button" class="x" data-a="joinx">Close</button></div>` +
+    `<ul class="wlist jlist">${rows}</ul><p class="note">An ask goes away when the person leaves.</p>`;
+  if (panel.dataset.h !== html) {
+    panel.innerHTML = html;
+    panel.dataset.h = html;
+  }
+  panel.hidden = false;
+}
+
+/**
+ * The seats the host can give one asker (A.9's choices, without "Not now": an ask just waits or expires). An AI's
+ * seat comes with its points (mid-round, with its hand at once); a seat an AI holds for someone who left needs a
+ * second tap (A.17); an open seat starts at the highest total, from the next deal if a round is on.
+ * @param {import('../model/schema.js').HostQuestion} question
+ * @returns {string} HTML.
+ */
+function seatChoices(question) {
+  const state = game();
+  /** @param {string} choice @param {string} text @param {string} [className] */
+  const button = (choice, text, className = '') =>
+    `<button type="button" class="${className}" data-a="ask" data-id="${escapeHtml(question.id)}" data-c="${escapeHtml(choice)}">${text}</button>`;
+  const isHeld = (/** @type {number} */ seat) => !!state.seats[seat].formerPlayer;
+  const aiSeats = state.seats
+    .map((_, seat) => seat)
+    .filter(seat => state.seats[seat].isAI)
+    .sort((a, b) => Number(isHeld(a)) - Number(isHeld(b)) || a - b);
+  const takeOver = aiSeats
+    .map((seat, index) => {
+      const points = state.scores[seat] || 0;
+      const seatId = 'seat:' + state.seats[seat].seatId;
+      if (!isHeld(seat)) {
+        const name = escapeHtml(nameOf(seat).replace(/ \(AI\)$/, ''));
+        return button(seatId, `${name}’s seat (${points} pts)`, index ? 'alt' : '');
+      }
+      const holder = escapeHtml(/** @type {*} */ (state.seats[seat].formerPlayer).name);
+      return button(seatId, `${holder}’s seat, held for ${holder} (${points} pts)`, 'alt held').replace(
+        'data-a="ask"',
+        `data-a="ask" data-held="${holder}"`
+      );
+    })
+    .join('');
+  const full = state.seats.length + (state.waitingSeats || []).length >= tableSeatLimit();
+  const highest = Math.max(0, ...state.scores);
+  const openSeat = full
+    ? ''
+    : button(
+        'new',
+        `Open seat${highest ? ' at ' + highest + ' pts' : ''}${state.phase === 'play' ? ', from the next round' : ''}`,
+        aiSeats.length ? 'alt' : ''
+      );
+  return takeOver + openSeat || '<span class="note">No seat to give: the table is full of people.</span>';
 }

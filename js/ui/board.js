@@ -474,9 +474,8 @@ export function drawHand() {
       })
       .join('');
   } else if (state.phase === 'play') {
-    hand.innerHTML = isMatchOn(state)
-      ? '<p class="note">You’re watching this round.</p><div class="btns">' + takeSeatButton() + '</div>'
-      : '<p class="note">You’re watching this round. Seats open between rounds.</p>';
+    hand.innerHTML =
+      '<p class="note">You’re watching this round.</p><div class="btns">' + takeSeatButton() + '</div>';
   } else {
     hand.innerHTML = '';
   }

@@ -402,8 +402,10 @@ S.xss = async () => {
   // as host: seat prompts and the stand-in line carry names too
   const c2 = 'xss2'; fb.put(`t/${c2}/state`, JSON.stringify({ ...named({ round: 2, fr: 1, scores: [10, 20, 30], owner: PIDS.K, hostK: PIDS.K }), asks: [{ id: 'q1', t: 'join', k: 'pzzz9', name: X }] }));
   const h = await open(fb, 'host:Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0', 'sl.host.xss2': '1' }, clock: T0, rm: true });
-  await h.goto(ORIGIN + '/?t=' + c2); await advanceUntil(h, async () => !(await h.isHidden('#ask')), 150000, 'host prompt (others wait 90 s in the lobby)');
-  await probe(h, 'host prompt, stand-in line'); ok(!a.errors.length && !h.errors.length, 'xss: no page errors', [...a.errors, ...h.errors]); await h.ctxClose();
+  await h.goto(ORIGIN + '/?t=' + c2); await advanceUntil(h, async () => (await h.locator('#mid .seats').count()) > 0 && fb.get(`t/${c2}/host`) && fb.get(`t/${c2}/host`).k === PIDS.A, 150000, 'Asha hosts (others wait 90 s in the lobby)');
+  fb.put(`t/${c2}/online/pzzz9`, { nick: X, v: 1, ver: 'A.21', at: T0 }); await advance(h, 1000); // the asker is online, so the ask shows
+  await click(h, '#jbadge'); await advance(h, 500); await probe(h, 'join list, stand-in line');
+  await click(h, '#joinpanel [data-a=joinx]'); await click(h, '#wchip'); await advance(h, 500); await probe(h, 'watcher popup'); ok(!a.errors.length && !h.errors.length, 'xss: no page errors', [...a.errors, ...h.errors]); await h.ctxClose();
 };
 // A table of a game this page doesn't know (made by a newer page): ask for a reload, never play it as Badam 7,
 // and write nothing at all (no presence, no lease, no state, no stats). Even the table's creator.
@@ -538,14 +540,15 @@ S.seatmemory = async () => {
   ok(!/reconnecting/.test(await kakaChip()), 'after 30 s: "away"');
   // someone else typing "kaka" on another phone: the host is asked; No makes them an ordinary newcomer
   const f = await open(fb, 'player:fake', { pid: 'pfake001', ls: { 'sl.nick': 'kaka' } }); await f.goto(ORIGIN + '/?t=' + code);
-  await until(async () => /Ask to take a seat/.test(await txt(f, '#hand')), 15000, 'ask button'); await click(f, '#hand [data-a=join]');
+  await until(async () => /Ask to join/.test(await txt(f, '#hand')), 15000, 'ask button'); await click(f, '#hand [data-a=join]');
   await until(async () => /Back on another device\?/.test(await txt(h, '#ask')), 10000, 'back prompt');
   ok(/kaka<\/b> \(another phone or browser\) wants Kaka’s seat back \(9 pts\)/.test(await h.innerHTML('#ask')), 'the prompt names the seat and its points', await h.innerHTML('#ask'));
-  await click(h, '#ask [data-c=no]'); await until(async () => /wants to join the match/.test(await txt(h, '#ask')), 8000, 'ordinary join prompt after No');
-  ok(state(fb, code).seats[2].k === P.K, 'No: Kaka’s seat untouched'); await click(h, '#ask [data-c=no]'); await f.ctxClose();
+  await click(h, '#ask [data-c=no]'); await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join' && await h.isHidden('#ask'), 8000, 'after No: an ordinary ask, in the ✋ badge, no popup (A.21)');
+  ok(state(fb, code).seats[2].k === P.K, 'No: Kaka’s seat untouched'); await f.ctxClose();
+  await until(async () => await h.isHidden('#jbadge'), 10000, 'the ask expires when the asker leaves'); ok(true, 'an ask expires when the asker leaves');
   // the real Kaka on a new browser: Yes moves the seat, its hand and points
   const k2 = await open(fb, 'player:Kaka2', { pid: 'pkkknew1', ls: { 'sl.nick': 'Kaka' } }); await k2.goto(ORIGIN + '/?t=' + code);
-  await until(async () => /Ask to take a seat/.test(await txt(k2, '#hand')), 15000, 'ask button'); await click(k2, '#hand [data-a=join]');
+  await until(async () => /Ask to join/.test(await txt(k2, '#hand')), 15000, 'ask button'); await click(k2, '#hand [data-a=join]');
   await until(async () => /Back on another device\?/.test(await txt(h, '#ask')), 10000, 'back prompt'); await click(h, '#ask [data-c=yes]');
   await until(() => state(fb, code).seats[2].k === 'pkkknew1', 8000, 'seat moved');
   ok(state(fb, code).scores[2] === 9 && state(fb, code).hands[2].length === 3 && state(fb, code).seats[2].name === 'Kaka', 'Yes: same seat, hand and points on the new device');
@@ -555,13 +558,14 @@ S.seatmemory = async () => {
   await until(() => state(fb, code).seats[2].bot && state(fb, code).seats[2].was, 10000, 'AI holds Kaka’s seat');
   await until(async () => /Kaka<\/b> left/.test(await h.innerHTML('#ask')), 10000, 'left prompt'); await click(h, '#ask [data-c=ok]');
   const r = await open(fb, 'player:Ravi', { pid: 'pravi001', ls: { 'sl.nick': 'Ravi' } }); await r.goto(ORIGIN + '/?t=' + code);
-  await until(async () => /Ask to take a seat/.test(await txt(r, '#hand')), 15000, 'ask'); await click(r, '#hand [data-a=join]');
-  await until(async () => /Ravi<\/b> wants to join/.test(await h.innerHTML('#ask')), 10000, 'join prompt');
-  const seats = await h.$$eval('#ask [data-c^="seat:"]', b => b.map(x => x.textContent));
+  await until(async () => /Ask to join/.test(await txt(r, '#hand')), 15000, 'ask'); await click(r, '#hand [data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 10000, 'the ✋ badge'); await click(h, '#jbadge');
+  await until(async () => /Ravi/.test(await txt(h, '#joinpanel')), 5000, 'the join list');
+  const seats = await h.$$eval('#joinpanel [data-c^="seat:"]', b => b.map(x => x.textContent));
   ok(seats.length === 2 && /Aaji/.test(seats[0]) && /held for Kaka/.test(seats[1]), 'the held seat is marked and listed last', seats);
-  await click(h, '#ask [data-held]'); await sleep(800);
+  await click(h, '#joinpanel [data-held]'); await sleep(800);
   ok(state(fb, code).seats[2].bot && /held for Kaka/.test(await h.textContent('#toast')), 'one tap on a held seat: only a warning');
-  await click(h, '#ask [data-held]'); await until(() => state(fb, code).seats[2].k === 'pravi001', 8000, 'second tap gives it');
+  await click(h, '#joinpanel [data-held]'); await until(() => state(fb, code).seats[2].k === 'pravi001', 8000, 'second tap gives it');
   ok(state(fb, code).seats[2].name === 'Ravi', 'second tap: Ravi takes the held seat');
   ok(![h, r].some(p => p.errors.length), 'no page errors (seat memory)', [h, r].map(p => p.errors)); for (const p of [h, r]) await p.ctxClose();
 };
@@ -708,17 +712,19 @@ S.seats = async () => {
   // Ravi asks mid-round and takes over the AI seat
   const ai = state(fb, code).seats.find(x => x.bot).sid;
   const rv = await open(fb, 'player:Ravi'); await rv.goto(ORIGIN + '/?t=' + code); await rv.fill('#nick', 'Ravi');
-  await until(async () => /Ask to take a seat/.test(await txt(rv, '#hand')), 15000, 'Ask to take a seat'); await click(rv, '#hand [data-a=join]');
-  await until(async () => /Ravi<\/b> wants to join/.test(await h.innerHTML('#ask')), 10000, 'host prompt for Ravi');
-  ok(/Waiting for the host/.test(await txt(rv, '#hand')), 'Ravi sees he is waiting');
+  await until(async () => /Ask to join/.test(await txt(rv, '#hand')), 15000, 'Ask to join'); await click(rv, '#hand [data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join' && await h.isHidden('#ask'), 10000, 'Ravi’s ask in the ✋ badge, no popup');
+  await click(h, '#jbadge'); await until(async () => /Ravi/.test(await txt(h, '#joinpanel')), 5000, 'the join list');
+  ok(/Asked to join: waiting for the host/.test(await txt(rv, '#hand')), 'Ravi sees he is waiting');
   await h.screenshot({ path: path.join(OUT, 'seats-join.png') });
-  await click(h, `#ask [data-c="seat:${ai}"]`);
+  await click(h, `#joinpanel [data-c="seat:${ai}"]`);
   await until(() => { const x = state(fb, code).seats.find(x => x.sid === ai); return !x.bot && x.name === 'Ravi'; }, 10000, 'Ravi takes the AI seat');
   ok((state(fb, code).hands[state(fb, code).seats.findIndex(x => x.sid === ai)] || []).length > 0, 'Ravi gets that hand mid-round');
   // Mira gets a new seat at the highest total, from the next deal
   const mi = await open(fb, 'player:Mira'); await mi.goto(ORIGIN + '/?t=' + code); await mi.fill('#nick', 'Mira');
-  await until(async () => /Ask to take a seat/.test(await txt(mi, '#hand')), 15000, 'Mira ask'); await click(mi, '#hand [data-a=join]');
-  await until(async () => /Mira<\/b> wants/.test(await h.innerHTML('#ask')), 10000, 'host prompt for Mira'); await click(h, '#ask [data-c=new]');
+  await until(async () => /Ask to join/.test(await txt(mi, '#hand')), 15000, 'Mira ask'); await click(mi, '#hand [data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 10000, 'Mira’s ask'); await click(h, '#jbadge');
+  await until(async () => /Mira/.test(await txt(h, '#joinpanel')), 5000, 'the join list'); await click(h, '#joinpanel [data-c=new]');
   await until(() => (state(fb, code).wait || []).some(w => w.name === 'Mira'), 10000, 'Mira waits');
   await until(async () => /seated when the next round/.test(await txt(mi, '#hand')), 10000, 'Mira told');
   await playOut(fb, code, [h, k2, rv]);
@@ -726,19 +732,19 @@ S.seats = async () => {
   await click(h, '#go [data-a=deal]'); await until(() => state(fb, code).round === 2, 10000, 'round 2');
   const s2 = state(fb, code), mIx = s2.seats.findIndex(x => x.name === 'Mira');
   ok(mIx === 3 && s2.scores[mIx] === hi && s2.hands[mIx].length === 13, 'Mira seated at the next deal with the highest total', { scores: s2.scores, hi });
-  // Tai asks; the host ends the match: standings marked ended early, then everyone at 0
+  // Tai asks and waits in the ✋ badge; the host ends the match: standings marked ended early, then everyone at 0 and Tai seated
   const ta = await open(fb, 'player:Tai'); await ta.goto(ORIGIN + '/?t=' + code); await ta.fill('#nick', 'Tai');
-  await until(async () => /Ask to take a seat/.test(await txt(ta, '#hand')), 15000, 'Tai ask'); await click(ta, '#hand [data-a=join]');
-  await until(async () => /Tai<\/b> wants/.test(await h.innerHTML('#ask')), 10000, 'host prompt for Tai');
-  await click(h, '#ask [data-c=end]'); await click(h, '#ask [data-c=end]');
+  await until(async () => /Ask to join/.test(await txt(ta, '#hand')), 15000, 'Tai ask'); await click(ta, '#hand [data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 10000, 'Tai’s ask');
+  await click(h, '#mid [data-a=endm]'); await click(h, '#mid [data-a=endm]');
   await until(() => (state(fb, code) || {}).mo, 10000, 'match ended');
   const e = state(fb, code);
-  ok(e.mo.how === 'early' && e.mo.rows.length === 4 && !e.mo.rows.some(x => x.name === 'Tai') && e.seats.some(x => x.name === 'Tai') && e.phase === 'lobby', 'ended early; Tai seated for the new game', e.mo);
+  ok(e.mo.how === 'early' && e.mo.rows.length === 4 && !e.mo.rows.some(x => x.name === 'Tai') && e.phase === 'lobby', 'ended early, without Tai', e.mo);
   await sleep(1500);
   ok(/Match ended early · after \d+ rounds?/.test(await txt(k2, '#show')) && (await k2.isVisible('#show .pod')), 'players see the ended-early show with the podium (A.19)', await txt(k2, '#show'));
   await click(h, '[data-a=tolobby]'); await until(() => !state(fb, code).mo, 10000, 'back to lobby');
   const l = state(fb, code);
-  ok(l.round === 0 && l.scores.every(x => x === 0) && l.seats.length === 5, 'back to lobby: everyone at 0', l.scores);
+  ok(l.round === 0 && l.scores.every(x => x === 0) && l.seats.length === 5 && l.seats.some(x => x.name === 'Tai'), 'back to lobby: everyone at 0, Tai seated', l.scores);
   const pg = [h, k2, rv, mi, ta]; ok(pg.every(p => !p.errors.length), 'no page errors (seats)', pg.map(p => p.errors));
   for (const p of pg) await p.ctxClose();
 };
@@ -1056,7 +1062,7 @@ S.watchers = async () => {
   const k = await join(fb, code, 'Kaka');
   await addAI(h); await until(() => state(fb, code).seats.length === 3, 5000, '3 seated');
   ok(await h.isHidden('#wchip') && await k.isHidden('#wchip'), 'no 👀 chip while nobody watches');
-  const r = await open(fb, 'watcher:Rohan', { ls: { 'sl.nick': 'Rohan' } }); await r.goto(ORIGIN + '/?t=' + code);
+  const r = await open(fb, 'watcher:Rohan', { pid: 'prohan01', ls: { 'sl.nick': 'Rohan' } }); await r.goto(ORIGIN + '/?t=' + code);
   await until(async () => (await txt(h, '#wchip')) === '👀 1' && (await txt(k, '#wchip')) === '👀 1', 10000, 'the host and a player see 👀 1');
   ok(!/Rohan/.test(await txt(h, '#mid')) && !/Rohan/.test(await txt(k, '#mid')), 'watcher names take no space in the lobby');
   await click(k, '#wchip'); await until(async () => /Watching \(1\)/.test(await txt(k, '#watchpanel')) && /Rohan/.test(await txt(k, '#watchpanel')), 5000, 'the popup names Rohan');
@@ -1091,8 +1097,30 @@ S.watchers = async () => {
   await click(h, '#watchpanel [data-a=mute]'); await until(() => !(state(fb, code).mut || []).includes(rohan), 5000, 'Rohan unmuted');
   await until(async () => await r.isVisible('#emo'), 5000, 'Rohan has the emoji bar again'); ok(await sneak('unmuted'), 'an unmuted watcher’s chat gets through');
   await click(h, '#watchpanel [data-a=watchx]');
-  ok(![h, k, r].some(x => x.errors.length), 'watchers: no page errors', [h, k, r].map(x => x.errors));
-  for (const x of [h, k, r]) await x.ctxClose();
+  // join asks (A.21) never interrupt the host: the ✋ badge and its list. With watchers = No each person asks once per
+  // table, and the host gets at most one quiet toast per round
+  await h.evaluate(() => { const t = document.getElementById('toast'); t.dataset.asked = '0'; new MutationObserver(() => { if (/Someone asked to join/.test(t.textContent)) t.dataset.asked = String(+t.dataset.asked + 1); }).observe(t, { childList: true, characterData: true, subtree: true }); });
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="1"]'); await until(() => state(fb, code).set.wch === 'none', 5000, 'watchers off again'); await click(h, '[data-a=gearx]');
+  await until(async () => /Ask to join/.test(await txt(r, '#mid')), 8000, 'the players-only card offers Ask to join'); await click(r, '#mid [data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 8000, 'the host’s ✋ badge');
+  ok(await h.isHidden('#ask') && (await h.getAttribute('#toast', 'data-asked')) === '1', 'no popup; one quiet toast', await h.getAttribute('#toast', 'data-asked'));
+  ok(/Asked to join: waiting for the host/.test(await txt(r, '#mid')), 'Rohan sees he asked');
+  const p2 = await open(fb, 'watcher:Priya', { pid: 'ppriya01', ls: { 'sl.nick': 'Priya' } }); await p2.goto(ORIGIN + '/?t=' + code);
+  await until(async () => /Ask to join/.test(await txt(p2, '#mid')), 8000, 'Priya’s card'); await click(p2, '#mid [data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 2 want to join', 8000, '✋ 2');
+  await sleep(500); ok((await h.getAttribute('#toast', 'data-asked')) === '1', 'a second ask in the same round: no second toast');
+  await r.ctxClose(); await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 10000, 'Rohan leaves: his ask expires');
+  const r2 = await open(fb, 'watcher:Rohan2', { pid: 'prohan01', ls: { 'sl.nick': 'Rohan' } }); await r2.goto(ORIGIN + '/?t=' + code);
+  await until(async () => /You’ve asked to join this table/.test(await txt(r2, '#mid')), 10000, 'back again: no second ask');
+  ok(!(await r2.locator('#mid [data-a=join]').count()) && !(state(fb, code).asks || []).some(q => q.k === 'prohan01'), 'once per table: no Ask button, no new ask');
+  await click(h, '#jbadge'); await until(async () => /Priya/.test(await txt(h, '#joinpanel')), 5000, 'the join list');
+  await h.screenshot({ path: path.join(OUT, 'watchers-join-list.png') });
+  const aaji = state(fb, code).seats.find(x => x.bot).sid; await click(h, `#joinpanel [data-c="seat:${aaji}"]`);
+  await until(() => { const x = state(fb, code).seats.find(x => x.sid === aaji); return x.k === 'ppriya01' && !x.bot; }, 8000, 'Priya takes the AI’s seat');
+  await until(async () => await h.isHidden('#jbadge') && await p2.isVisible('.felt'), 8000, 'badge gone; Priya plays and sees the game');
+  ok(true, 'the host hands an AI seat to someone who asked');
+  ok(![h, k, r2, p2].some(x => x.errors.length), 'watchers: no page errors', [h, k, r2, p2].map(x => x.errors));
+  for (const x of [h, k, r2, p2]) await x.ctxClose();
 };
 
 S.expertcpu = async () => {

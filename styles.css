@@ -1576,6 +1576,7 @@ body {
 #fbpanel,
 #ask,
 #watchpanel,
+#joinpanel,
 #setpanel {
   position: fixed;
   left: max(3vw, 8px);
@@ -2332,6 +2333,27 @@ button.next {
 }
 .tchip[hidden] {
   display: none;
+}
+/* the host's ✋ badge (A.21): join asks wait here instead of interrupting */
+.tchip.ask {
+  background: var(--gold);
+  color: #3a1a00;
+  border-color: #0002;
+}
+#joinpanel {
+  max-height: calc(100svh - 64px);
+  overflow-y: auto;
+}
+.jlist li {
+  flex-wrap: wrap;
+  padding: var(--sp-2) 0;
+}
+.jlist .nm {
+  flex-basis: 100%;
+}
+.jlist .btns {
+  flex: 1 1 100%;
+  margin: 0;
 }
 .wlist {
   margin: var(--sp-2) 0;

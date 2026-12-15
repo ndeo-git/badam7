@@ -25,6 +25,7 @@ import {
   applyQueuedAction,
   applyHostControl,
   takeOverAsHost,
+  dropAsksOfAbsent,
 } from '../engine/actions.js?v=A.20';
 import {
   newRoundStatsId,
@@ -451,6 +452,13 @@ function followTable(refs) {
         if (!(playerId in session.presence)) session.wentOffline[playerId] = Date.now();
       session.online = new Set(Object.keys(session.presence));
       if (!session.isHost) screen.render();
+      // join asks expire when the asker leaves (A.21): the host drops them at once, so they don't come back with them
+      const hostContext = {
+        isOnline: (/** @type {string} */ playerId) => session.online.has(playerId),
+        myId: session.playerId,
+      };
+      if (session.isHost && session.gameState && dropAsksOfAbsent(session.gameState, hostContext))
+        saveState();
       screen.presenceChanged();
     }
   );
