@@ -467,8 +467,8 @@ Done phases and their detailed plans: CHANGELOG.md.
       it would wrongly rule out the playable cards for every 1-card player. No call must mean unknown. Hard also
       ignores 3-card calls (harmless; it could use them).
 
-- **A.21 — Table identity and watchers** (friends' link tables; plan drafted 2026-12-15 on branch `a21`, waiting for
-  Nikhil's decisions marked **Decide**)
+- **A.21 — Table identity and watchers** (friends' link tables; plan drafted 2026-12-15 on branch `a21`; Nikhil's
+  decisions 2026-12-15 are marked **Decided**; one question left, marked **Decide**)
   - **What exists today** (the plan builds on it):
     - Anyone with the link can watch: a phone at the table without a seat sees the board, never hands ("You're
       watching this round"), and can take a seat between rounds (the host decides once a match has started).
@@ -488,8 +488,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Players per table** (a seat limit):
     - A new setting (`max` → `maxPlayers`), a stepper on the setup screen and in ⚙: new tables default to **4**,
       range 3 to 6.
-    - **Decide:** 7–8. Recommended: the stepper goes to 8, since the game and the AI already support it; family
-      tables of 7–8 are rare but real.
+    - **Decided:** the stepper goes to 8 (the game and the AI support it; family tables of 7–8 are rare but real).
     - Existing tables (no `max` stored) keep 8. The host can't set it below the players already seated.
     - When the table is full, open seats and "Take a seat" disappear, and a watcher's join request waits ("Table is
       full: the host can make room").
@@ -498,10 +497,19 @@ Done phases and their detailed plans: CHANGELOG.md.
     - Older hosts ignore the setting (up to 8 can join), which is harmless.
   - **Watchers setting** (`wch` → `watchers`, on the setup screen and in ⚙): **Yes (only with link)** (the default and
     today's behaviour) / **No**. "Yes (any)" shows greyed, "with Open tables", until that phase.
-    - **Decide:** what "No" means for someone who opens the link and isn't seated. Recommended: during a round they see
-      a "This table is players only" card (no board, no chat) with their place in line for a seat; in the lobby
-      they can still ask for a seat. It's enforced by new pages only (the state stays readable: the same honour
-      system as hands).
+    - **Watching, when the host allows it** (Nikhil, 2026-12-15): a watcher joins and follows the game like a real
+      person beside the table. They see who played what (the felt, each player's last card and card count, the
+      status line, scores and the round show), never anyone's hand. They can ask to join at any time.
+    - **Ask to join:** a watcher's "Ask to join" button reaches the host as a question (today's join question, also
+      mid-round). The host can:
+      - hand them an AI seat (below);
+      - give them the seat of a player who is leaving or has left (the A.17 "Name (left)" seats);
+      - seat them in an open seat between rounds (as today);
+      - or say "Not now". The watcher sees which, or "Waiting for the host".
+    - **Decide:** what **No** means for someone who opens the link and isn't seated. Proposed: they don't see the
+      game. During a round they get a "This table is for players only" card. They can still ask to join, and the
+      host answers as above. It's enforced by new pages only (the state stays readable: the same honour system as
+      hands).
   - **Everyone sees who is watching:**
     - A "Watching (2): Rohan, Priya" line under the Players card in the lobby, and a 👀 2 chip in the header during
       a round; tapping it lists the names. From presence: no new writes.
@@ -510,8 +518,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Mute a watcher:** in the watcher list the host taps Mute; the host then drops that player's `ch` and `rx`.
       Stored in the state (`mut` → `muted`: player ids), so a new host keeps it after a takeover. Muted watchers see
       "The host muted you".
-    - **Decide:** "offer a watcher an AI seat". Recommended: the host taps a watcher, then "Give a seat", and picks
-      an AI seat. The watcher gets a prompt "Take Aaji (AI)'s seat? You keep its 40 points" and accepts, between
+    - **Decided: hand an AI seat over.** The host taps a watcher (or answers their join question), then "Give a
+      seat", and picks an AI seat. The watcher gets a prompt "Take Aaji (AI)'s seat? You keep its 40 points" and accepts, between
       rounds. It reuses the A.17 seat handover (a held seat goes back to its person) and the A.12 "keeps the points"
       rule. An open seat is offered too while one exists.
     - Watchers never see hands (unchanged), and the honour-system caveat stays until the server-side game.
@@ -524,8 +532,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     - Mid-round: a small pill under the header that never covers the hand or the felt, and taps pass through it.
     - The host gets a brief highlight on the Players card or the 👀 chip.
     - A short, soft synthesized sound, off when sounds are off.
-    - **Decide:** "the host can turn off notices for watchers": a table setting (`wnt` → `watcherNotices`) for
-      everyone, or only the host's own phone? Recommended: table-wide, in ⚙.
+    - **Decided:** the host can turn off notices for watchers for the whole table: a setting in ⚙
+      (`wnt` → `watcherNotices`). Players' notices stay.
   - **Mixed versions:**
     - New fields have defaults wherever they're read (no name; `maxPlayers` 8 when missing; watchers "link"; chat
       on; nobody muted; notices on).
