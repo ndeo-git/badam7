@@ -103,9 +103,9 @@ At each decision, generate S fresh valid deals, **uniformly** over all valid dea
 
 **Counting.** Order the unseen cards c₀ … cₙ₋₁ (most constrained first is fastest). Let r be the vector of remaining capacities per opponent. The number of valid completions from card i is:
 
-```latex
+$$
 C(i, r) = \sum_{p \,:\, c_i \notin \mathrm{cannotHold}[p],\ r_p > 0} C(i+1,\ r - e_p), \qquad C(n, \mathbf{0}) = 1
-```
+$$
 
 e\_p means one card for player p. Memoize C once per decision (key: i and r; one entry of r is implied by the others).
 
@@ -130,9 +130,9 @@ e\_p means one card for player p. Memoize C once per decision (key: i and r; one
 
 Each sampled deal D gets a weight equal to how probable the opponents' observed choices are if D were the real deal (Bayes' rule with a uniform prior over valid deals):
 
-```latex
+$$
 w(D) \;\propto\; P(H \mid D) = \prod_{t} P\big(a_t \mid \text{seat view of } p_t \text{ at } t,\ D\big)
-```
+$$
 
 - The product runs over every past opponent turn t. p\_t is the player, a\_t the card they played.
 - **Their hand at time t** = their hand in D plus the card played at t and every card they played after t.
@@ -144,9 +144,9 @@ This gives retroactive reads automatically: when later facts change a player's h
 
 ### Effective sample size
 
-```latex
+$$
 \mathrm{ESS} = \frac{(\sum w)^2}{\sum w^2}
-```
+$$
 
 - If ESS < S/10 and time remains, generate more deals.
 - If ESS stays low, temper only the behavioural likelihood: w(D) = P(H | D)^τ / q(D), with τ = 0.5 and q(D) the probability the sampler produced D. Completion counting makes q uniform, so the divisor only matters for the sequential-sampling fallback. Never temper or switch off the 1/q correction, even when behavioural weighting is disabled.
@@ -162,9 +162,9 @@ One cheap policy serves three uses: history likelihood (5), simulated opponents 
 
 ### 6.1 Move score
 
-```latex
+$$
 s(m) = -\mathrm{OpenCost} + \beta\, v(m) + \lambda\, F_{\text{after}} + \mathrm{SelfProgress} + \eta\, \mathrm{SelfContained} - \mathrm{BlockRisk}
-```
+$$
 
 | Term | Definition |
 | --- | --- |
@@ -181,17 +181,17 @@ s(m) = -\mathrm{OpenCost} + \beta\, v(m) + \lambda\, F_{\text{after}} + \mathrm{
 
 Without sampling, estimate the chance that opponent q holds unseen card c:
 
-```latex
+$$
 \hat P(c \in H_q) = \frac{I_q(c)\, r_q}{\sum_j I_j(c)\, r_j}
-```
+$$
 
 r\_q is q's hand size; I\_q(c) is 0 if c is in `cannotHold[q]` (or, inside a rollout, q's own seat view rules it out), else 1. E\[L\_q\] = Σ over currently playable cards of P̂(c ∈ H\_q). This is approximate; it ignores capacity dependencies.
 
 **BlockRisk**, active only when some opponent q has 2 or fewer cards:
 
-```latex
+$$
 \mathrm{BlockRisk}(m) = \mu \sum_{q:\ r_q \le 2} \hat P(q \text{ holds a card } m \text{ unlocks}) \cdot \theta_q \cdot \text{myHandPoints}
-```
+$$
 
 θ\_q is how much q finishing hurts me in match terms: 1.0 if q is my competitive target, or if the round ending now would leave me losing the match; 0.25 otherwise. Indirect releases (I unlock a card for one player, which unlocks q) and “let a harmless player finish” are left to the simulations, which score them through the match utility.
 
@@ -201,9 +201,9 @@ r\_q is q's hand size; I\_q(c) is 0 if c is in `cannotHold[q]` (or, inside a rol
 
 For a player with seat view V and legal set A (|A| ≥ 2):
 
-```latex
+$$
 P(a \mid V) = (1-\varepsilon)\,\frac{e^{\alpha\, s(a)}}{\sum_{a' \in A} e^{\alpha\, s(a')}} + \frac{\varepsilon}{|A|}
-```
+$$
 
 - s(a) is 6.1 computed from that player's seat.
 - α = 1/T is the **inverse temperature**: α = 0 is random play, large α is sharp play. Using α avoids arithmetic with infinite temperature.
@@ -239,9 +239,9 @@ The match ends in rounds mode when this is round N, and in threshold mode when a
 
 ### 7.2 If the match continues
 
-```latex
+$$
 U = 2\,\hat P(\text{win} \mid S', W', R) - 1
-```
+$$
 
 v2 approximation of the win probability:
 
@@ -249,9 +249,9 @@ v2 approximation of the win probability:
 2. **Model.** Each player's future added points are normal with the same mean and standard deviation σ\_r√R (σ\_r default 15). Let g\_j = S′\_j − S′\_me (positive means I'm ahead).
 3. **Win probability.** My future score is shared by every comparison, so the pairwise chances must not simply be multiplied (that gives 12.5% instead of 25% for four level players). Condition on my own standardized future score z instead:
 
-```latex
+$$
 \hat P(\text{win}) = \int_{-\infty}^{\infty} \varphi(z) \prod_{j} \Phi\!\left(\frac{g_j}{\sigma_r \sqrt{R}} - z\right) dz
-```
+$$
 
 φ is the standard normal density and Φ its cumulative distribution. Evaluate with a fixed quadrature (for example z from −4 to 4 in steps of 0.25) or a cached table. Check: four level players give exactly 25%.
 

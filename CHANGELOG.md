@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-15: Docs only: the 19 ```latex blocks in `docs/ai/` (explainer 10, spec 9) are `$$ … $$` display math now, so GitHub renders them; formulas unchanged. Each renders in KaTeX with strict checks (no unsupported commands).
 - 2026-12-15: A.20 step 3 on branch `a20` (not pushed; no rules change):
   - older pages read Expert as Hard: an Expert level is stored as `hard` in `set.ai` / a seat's `lvl`, with `expert` in `set.aix` / `lvx`, which only A.20+ reads and only while the old field still says `hard` (`$level` in the schema; the code only sees `aiLevel: 'expert'`). An A.19 host plays an Expert AI as Hard and keeps the marker; A.19 phones show "AI · Hard";
   - version A.20 on the branch (so `mixed` really runs A.19 pages against these);

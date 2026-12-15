@@ -49,9 +49,9 @@ A **probability** is a number from 0 (impossible) to 1 (certain). When all cases
 
 **Expected value** is the long-run average of an uncertain result: each possible value times its probability, added up.
 
-```latex
+$$
 E[X] = \sum_{\text{outcomes}} P(\text{outcome}) \times \text{value}
-```
+$$
 
 A die averages (1+2+3+4+5+6) × 1/6 = 3.5, though no single roll gives 3.5. A good player picks the best expected value, not the best possible outcome.
 
@@ -87,9 +87,9 @@ Bayes' rule changes your mind by the right amount when you see evidence. P(A | B
 - **Likelihood:** how probable the evidence is under each possibility.
 - **Posterior:** belief after the evidence.
 
-```latex
+$$
 P(H \mid E) = \frac{P(E \mid H)\, P(H)}{\sum_{\text{all possibilities } H'} P(E \mid H')\, P(H')}
-```
+$$
 
 In words: for each possibility multiply prior × likelihood, then divide each by the total.
 
@@ -167,9 +167,9 @@ After dealing, each deal gets a weight from Bayes' rule (section 3): how well it
 
 If a few deals carry nearly all the weight, the average rests on very few examples. The **effective sample size** measures this:
 
-```latex
+$$
 \mathrm{ESS} = \frac{(\sum w)^2}{\sum w^2}
-```
+$$
 
 Equal weights on 200 deals give ESS = 200; one deal with all the weight gives ESS = 1. If ESS is low, the AI deals more if time allows, or softens the behavioural part of the weights (raises it to the power 0.5) so a few lucky deals can't dominate. Any correction for uneven sampling is never softened.
 
@@ -183,9 +183,9 @@ The original deal never changes; players only reveal cards. So the AI can rebuil
 
 Bayes' rule needs likelihoods: how probable is each card a player could choose? Real players usually pick good moves, not always. **Softmax** turns move scores into probabilities that behave like that.
 
-```latex
+$$
 P(a) = \frac{e^{\alpha\, s(a)}}{\sum_{\text{legal } a'} e^{\alpha\, s(a')}}
-```
+$$
 
 - s(a) is the move's score (section 6). Higher is better.
 - e ≈ 2.718. Raising it to a power makes every score positive and magnifies the gap between scores.
@@ -213,9 +213,9 @@ A player can play 7♠ (score 5) or 6♥ (score 3). Probability of 7♠:
 
 A **heuristic** is a rule of thumb: fast, usually good, never guaranteed. v2 uses one heuristic for three jobs: judging how likely opponents' past choices were (section 3), and choosing moves for every imagined player, opponents and the AI itself, inside simulations (section 7). It only ever looks at what that player could see: their own hand, the table, hand sizes and scores.
 
-```latex
+$$
 s(m) = -\mathrm{OpenCost} + \beta\, v(m) + \lambda\, F_{\text{after}} + \mathrm{SelfProgress} + \eta\, \mathrm{SelfContained} - \mathrm{BlockRisk}
-```
+$$
 
 | Term | Question it answers | Effect |
 | --- | --- | --- |
@@ -268,9 +268,9 @@ The card with the best weighted average U wins.
 
 Each play-out is partly luck. To compare two cards fairly, the AI uses the **same deals and the same random choices** for both (common random numbers), then looks at the difference deal by deal:
 
-```latex
+$$
 D_i = U_i(\text{card A}) - U_i(\text{card B})
-```
+$$
 
 Like testing two tyres on the same road on the same day, luck mostly cancels out, and the differences show the real effect.
 
@@ -278,9 +278,9 @@ Like testing two tyres on the same road on the same day, luck mostly cancels out
 
 The **standard deviation** (SD) measures how spread out the differences are. The **standard error** of their average is:
 
-```latex
+$$
 \mathrm{SE} = \frac{\mathrm{SD}(D)}{\sqrt{K}}
-```
+$$
 
 With SD = 10 points and K = 200 deals, SE = 10 ÷ 14.1 ≈ 0.71. A 95% margin is about ±1.96 × SE ≈ ±1.4 points. Halving the error needs 4× as many deals.
 
@@ -315,9 +315,9 @@ The last row picks X in deal 1 and Y in deal 2. That is only possible if I know 
 
 In symbols, the mistake is E\[max\] (average of each deal's best) when the honest quantity is max E (best of the averages):
 
-```latex
+$$
 \text{wrong: } \mathbb{E}_D\big[\max_o U(o, D)\big] \qquad \text{right: } \max_o \mathbb{E}_D\big[U(o, D)\big]
-```
+$$
 
 ### The fix: one plan for all deals
 
@@ -355,9 +355,9 @@ The AI needs P(win) from the new totals and the rounds left. v2 uses a simple mo
 
 Then, with g = their total minus mine (positive means I'm ahead):
 
-```latex
+$$
 P(\text{beat } j) = \Phi\!\left(\frac{g_j}{15\sqrt{2R}}\right)
-```
+$$
 
 Φ (“phi”) turns a number of standard deviations into a probability: Φ(0) = 0.5, Φ(1) ≈ 0.84, Φ(2) ≈ 0.98.
 
@@ -367,9 +367,9 @@ Example: I lead B by 20 with 4 rounds left. 15 × √8 ≈ 42.4, so P(beat B) = 
 
 The fix is to fix my own future score first. For each possible value of it, the opponents' scores really are independent, so the chance of beating all of them is a simple product. Then average over my possible scores, weighting each by the bell curve:
 
-```latex
+$$
 \hat P(\text{win}) = \int \varphi(z) \prod_j \Phi\!\left(\frac{g_j}{15\sqrt{R}} - z\right) dz
-```
+$$
 
 z is how many standard deviations my own future score lands from average, and φ is the bell curve's height there. In code this is a short loop over about 33 values of z. Distant opponents contribute values near 1 and barely matter; close rivals dominate. That's how the AI learns whom to target without being told.
 
