@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-15: Header fix on branch `devanagari` (not pushed; styles only): सत्ती showed as सत्‌ती with a visible halant. Yatra One's Marathi rules (chosen by the header's `lang="mr"`) lack the त्त conjunct; the header now shapes with the font's default Hindi rules (`-webkit-locale`, `font-language-override`) and keeps `lang="mr"` for screen readers. Mukta (the house rules line) was already right. `compare --allow-header`: only the header strip differs.
 - 2026-12-15: A.20 released: `a20` pushed to `main` (d2951c7, no rules change); the 40 live files match the repo and the live page reports A.20. After the release (docs and tests only): CLAUDE.md marks A.20 live; e2e `mixed` runs against A.20 (d2951c7).
 - 2026-12-15: A.20 on branch `a20` (not pushed; no rules change): three public levels, decided by Nikhil before the release:
   - the picker, seat badges, replace prompt, ⚙ summary and admin show Easy · Normal · Hard, and the public Hard is the `expert` level (the A.19 Hard is its fallback at 6+ players and on the time cap); hint "Hard: thinks ahead with simulations"; the word Expert shows nowhere (`PUBLIC_AI_LEVELS`, `AI_LEVEL_NAMES`) (d532522);

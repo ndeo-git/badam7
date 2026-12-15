@@ -106,11 +106,15 @@ header .sub {
   line-height: 1;
   white-space: nowrap;
 }
-/* the Devanagari name in the title face, so Satti Lavani keeps its place under "Badam 7" */
+/* the Devanagari name in the title face, so Satti Lavani keeps its place under "Badam 7". Yatra One's Marathi
+   language rules (chosen by lang="mr") lack the त्त conjunct and show सत्‌ती with a visible halant; its default
+   (Hindi) rules join it, so shaping uses those while lang="mr" stays for screen readers. */
 header .sub .dev {
   font:
     400 13px/1 'Yatra One',
     serif;
+  -webkit-locale: 'hi';
+  font-language-override: 'HIN';
 }
 
 /* ---- Your name box ---- */
