@@ -11,8 +11,8 @@ family and relatives over WhatsApp links. No accounts for players.
     game modules).
   - **CHANGELOG.md:** what changed when, and each phase's detailed plan.
   - **PERSONALITY.md:** the planned table personality, narrator and line banks. Not built yet.
-  - **docs/ai/:** the Monte Carlo AI spec (v2.2), its simulation results with the follow-up decisions, and a plain
-    explainer of the maths behind it.
+  - **docs/ai/:** the Monte Carlo AI spec (v2.2), its simulation results with the follow-up decisions, a plain
+    explainer of the maths behind it, and how Easy, Normal and Hard play (`ai-levels.md`).
   - **mcsim/:** the offline Monte Carlo simulator (research only; the pages never load it).
 
 ## House rules (Badam 7)
