@@ -467,24 +467,87 @@ Done phases and their detailed plans: CHANGELOG.md.
       it would wrongly rule out the playable cards for every 1-card player. No call must mean unknown. Hard also
       ignores 3-card calls (harmless; it could use them).
 
-- **A.21 — Table identity and watchers** (friends' link tables)
-  - **Table name:** the host names the table; the name shows in the lobby, in the WhatsApp invite and in admin.
-  - **Players per table:** default 4, minimum 3, maximum 6. Existing tables keep their limit. The game supports up
-    to 8 today: decide whether 7–8 stays as an advanced option. Game-specific counts come from the game-module
-    interface.
-  - **Watchers setting:** Yes (any) / Yes (only with link) / No; the default is Yes (only with link). Only the link
-    option is active in this phase; "Yes (any)" ships with Open tables.
-  - **Everyone sees who is watching.** The host can offer a watcher an AI seat, allow watchers to react and chat,
-    and mute a watcher.
-  - **Watchers never see hands.** Same honour-system caveat until the server-side game.
-  - **Join/leave notices:**
-    - When a player or watcher joins (or rejoins after being away), everyone at the table sees a short toast: "Priya
-      joined" / "Rohan is watching 👀". Leaving or going away gets a quieter one.
-    - The host also gets a brief highlight on the Players card / watcher count.
-    - Mid-round, notices are small and don't cover cards or block a move; bursts are grouped ("3 people are
-      watching").
-    - A short soft sound, off when sounds are off. The host can turn off notices for watchers.
-    - Built from presence data the table already syncs: no new Firebase writes. Old pages just don't show it.
+- **A.21 — Table identity and watchers** (friends' link tables; plan drafted 2026-12-15 on branch `a21`, waiting for
+  Nikhil's decisions marked **Decide**)
+  - **What exists today** (the plan builds on it):
+    - Anyone with the link can watch: a phone at the table without a seat sees the board, never hands ("You're
+      watching this round"), and can take a seat between rounds (the host decides once a match has started).
+    - Watchers can already chat and react (the host accepts `ch` and `rx` from anyone).
+    - Presence (`t/<code>/online/<player id>` = `{nick, v, ver, at}`) already says who is online; seated or watching
+      comes from comparing it with the seats. Admin already counts watchers.
+    - Seats: 3 to deal, 8 at most (`MIN_PLAYERS`, `MAX_SEATS`, and the game module's `players: {min: 3, max: 8}`).
+    - `t/<code>` is open to read and write, so **no database rules change** for anything below.
+  - **Table name:**
+    - The host names the table on the setup screen (step ① Settings, first row) and can change it in ⚙. Optional;
+      up to 30 characters; trimmed; player-typed text, so escaped everywhere (`xss` covers it).
+    - Shows in the lobby (above Players), in the WhatsApp invite ("Badam 7 at Deo family table! 🃏 Tap to
+      join…"), as the page title ("Deo family table · Badam 7"), and in admin (tables list, Day view, archive
+      summary).
+    - Stored as a new state key (`tn` → `tableName`), with a schema mapping and an empty default. Older pages ignore
+      it; an older host keeps it (unknown keys pass through).
+  - **Players per table** (a seat limit):
+    - A new setting (`max` → `maxPlayers`), a stepper on the setup screen and in ⚙: new tables default to **4**,
+      range 3 to 6.
+    - **Decide:** 7–8. Recommended: the stepper goes to 8, since the game and the AI already support it; family
+      tables of 7–8 are rare but real.
+    - Existing tables (no `max` stored) keep 8. The host can't set it below the players already seated.
+    - When the table is full, open seats and "Take a seat" disappear, and a watcher's join request waits ("Table is
+      full: the host can make room").
+    - The game module's `players.max` stays the hard limit; the setting can only lower it. A future game with fixed
+      counts (5-3-2: 3, 7-8: 2) gets a fixed value with no stepper.
+    - Older hosts ignore the setting (up to 8 can join), which is harmless.
+  - **Watchers setting** (`wch` → `watchers`, on the setup screen and in ⚙): **Yes (only with link)** (the default and
+    today's behaviour) / **No**. "Yes (any)" shows greyed, "with Open tables", until that phase.
+    - **Decide:** what "No" means for someone who opens the link and isn't seated. Recommended: during a round they see
+      a "This table is players only" card (no board, no chat) with their place in line for a seat; in the lobby
+      they can still ask for a seat. It's enforced by new pages only (the state stays readable: the same honour
+      system as hands).
+  - **Everyone sees who is watching:**
+    - A "Watching (2): Rohan, Priya" line under the Players card in the lobby, and a 👀 2 chip in the header during
+      a round; tapping it lists the names. From presence: no new writes.
+    - **Watchers chat and react:** a host setting (`wcr` → `watchersChat`), default on (today's behaviour). Off: the
+      host drops watchers' `ch` and `rx`, and watchers' chat box and emoji bar hide.
+    - **Mute a watcher:** in the watcher list the host taps Mute; the host then drops that player's `ch` and `rx`.
+      Stored in the state (`mut` → `muted`: player ids), so a new host keeps it after a takeover. Muted watchers see
+      "The host muted you".
+    - **Decide:** "offer a watcher an AI seat". Recommended: the host taps a watcher, then "Give a seat", and picks
+      an AI seat. The watcher gets a prompt "Take Aaji (AI)'s seat? You keep its 40 points" and accepts, between
+      rounds. It reuses the A.17 seat handover (a held seat goes back to its person) and the A.12 "keeps the points"
+      rule. An open seat is offered too while one exists.
+    - Watchers never see hands (unchanged), and the honour-system caveat stays until the server-side game.
+  - **Join/leave notices** (as in the roadmap): toasts built on each phone from presence changes, so there are no new
+    writes.
+    - "Priya joined" (a seated player comes online, or back after being away), "Rohan is watching 👀", and quieter
+      "Priya left" or "Priya is away".
+    - No toasts for the presence the page finds on load, or for this phone's own presence.
+    - Bursts within 3 s are grouped: "3 people are watching".
+    - Mid-round: a small pill under the header that never covers the hand or the felt, and taps pass through it.
+    - The host gets a brief highlight on the Players card or the 👀 chip.
+    - A short, soft synthesized sound, off when sounds are off.
+    - **Decide:** "the host can turn off notices for watchers": a table setting (`wnt` → `watcherNotices`) for
+      everyone, or only the host's own phone? Recommended: table-wide, in ⚙.
+  - **Mixed versions:**
+    - New fields have defaults wherever they're read (no name; `maxPlayers` 8 when missing; watchers "link"; chat
+      on; nobody muted; notices on).
+    - An A.20 host ignores them all: no limit below 8, no mute, and watchers can chat. The settings take effect once
+      the host is on A.21, which the update banner speeds up between rounds.
+    - A.20 pages simply don't show the name, the watcher list or the notices.
+    - `e2e mixed` against A.20 (d2951c7), both ways.
+  - **Admin:** the table name in the tables list and the Day view (an archive summary key `tn`), and the watcher
+    count stays.
+  - **Version:** A.21. No rules change. Stored keys: `tn`, `max`, `wch`, `wcr`, `mut`, `wnt` (readable names above).
+  - **Tests:**
+    - **e2e:**
+      - `settings`: name and limit on the setup screen and in ⚙; the limit can't go below the seated players.
+      - New `watchers`: the list and 👀 chip; chat off; mute; "No" watchers; giving a seat; the notices (grouped,
+        never on load).
+      - `xss`: the table name on every screen and in the invite.
+      - `mixed`: both ways.
+    - **Screenshot baselines:** new for 01-lobby, 02-setup and 03-settings-panel; the round screens gain the 👀 chip
+      only when someone watches (the shots have no watchers, so they stay identical).
+    - **Unchanged:** the replay and `ai-sim`.
+  - **Order** (a commit each): the name, the limit, the watchers setting and list, chat and mute, give a seat, the
+    notices, admin, then the checks and version.
 
 - **A.22 — Admin: reach, concurrency and bandwidth**
   - **Reach:** the known circle versus outside tables.
