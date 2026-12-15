@@ -46,6 +46,11 @@ EXPS.calls2_3p = { kind: 'rounds', lineup: ['mc', 'hard', 'hard'], deals: 500, c
 EXPS.calls2T = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 2, mc: { mc: PCT } };
 EXPS.calls3T = { kind: 'rounds', lineup: ['mc', 'hard', 'hard', 'hard'], deals: 500, callAt: 3, mc: { mc: PCT } };
 EXPS.calls2T_3p = { kind: 'rounds', lineup: ['mc', 'hard', 'hard'], deals: 500, callAt: 2, mc: { mc: PCT } };
+// Table sizes 5-8 (A.20: Expert plays as Hard at 6-8 unless fast enough and clearly better). Port settings, no audit.
+const PT = Object.assign({}, PC, { tactical: true });
+for (const n of [5, 6, 7, 8]) {
+  EXPS['size' + n] = { kind: 'rounds', lineup: ['mc'].concat(Array(n - 1).fill('hard')), deals: 1000, callAt: 2, mc: { mc: PT } };
+}
 const e = EXPS[name];
 if (!e) throw new Error('unknown experiment ' + name);
 const out = [];

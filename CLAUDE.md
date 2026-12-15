@@ -416,8 +416,9 @@ Done phases and their detailed plans: CHANGELOG.md.
     "Expert: thinks ahead with simulations" (it doesn't claim to be strongest). "Expert" also shows in seat badges,
     the AI prompts, ⚙ and admin. New baselines for 01-lobby, 02-setup and 03-settings-panel; every other screen
     identical.
-  - **6–8 players:** benchmark in `mcsim` first (time and strength against Hard) and report the numbers. If too slow
-    or not clearly better, Expert plays as Hard at those sizes, and the hint says so.
+  - **6–8 players: Expert plays as Hard** (benchmarked 2026-12-14, 1000 deals each; `docs/ai/` results, "Table sizes
+    5–8"). Points vs Hard: 5 players −0.40 ± 0.19, 6 −0.11 ± 0.15, 7 +0.01, 8 +0.02; at 8 the p95 decision time is
+    about 530 ms. The hint says so: "Expert: thinks ahead with simulations (plays as Hard at 6+)".
   - **Tests:**
     - **Port fidelity:** the port and `mcsim` choose the same card on a few thousand seeded random positions.
     - **Cases:** `tests/ai-cases.js` lists acceptable moves (Mavshi: J♥ or 3♣) and runs Expert too; `mcsim`'s three

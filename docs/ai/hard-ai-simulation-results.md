@@ -70,6 +70,29 @@ The merged simulator (calls, the unclipped points goal) plus the tactical rule o
 - **3-card calls aren't slow:** decision times match calls at 2 (4 players: mean about 12 ms, p95 about 30 ms, max 108–231 ms, with six experiments sharing the machine). Exact sampling of the called player's hand isn't needed; it would only remove the rare cap hits.
 - **Checks** (`mcsim/checks.js`): with 2 cards and a Sure 1-card opponent next, the AI plays its higher-value legal card (Q♣ over 9♥); with three legal cards at 4 players, the highest; with someone in between, 9♥ rather than its highest card Q♣, which would free K♣ for that player (gap +2.5 against −1).
 
+### Table sizes 5–8, port settings (Dec 14, 2026; A.20)
+
+Expert as it will be ported (points goal, 200 deals, endgame, calls at 2 cards read, tactical rule) against Hard,
+1000 duplicate deals per size (`node exp.js size<n>`, `node analyze.js size5 size6 size7 size8`). Points: Expert's
+points left minus the opponents' average (negative is better). Times: one decision, with 6 simulations running at
+once on the Mac, so slower than one alone.
+
+| Players | Points vs Hard | Rounds won (fair) | Decision ms: mean / p95 / max |
+| --- | --- | --- | --- |
+| 3 (calls2T_3p, 500 deals) | −1.97 ± 0.56 | 37.5% (33.3%) | 19 / 47 / 187 |
+| 4 (calls2T, 500 deals) | −0.95 ± 0.38 | 28.0% (25.0%) | 12 / 29 / 108 |
+| 5 | −0.40 ± 0.19 | 21.5% (20.0%) | 11 / 26 / 117 |
+| 6 | −0.11 ± 0.15 | 17.5% (16.7%) | 14 / 34 / 189 |
+| 7 | +0.01 ± 0.11 | 14.2% (14.3%) | 31 / 104 / 370 |
+| 8 | +0.02 ± 0.09 | 12.3% (12.5%) | 124 / 527 / 1561 |
+
+- **The lead shrinks as the table grows,** and is gone by 7 players. At 6 it is within one standard error of zero.
+- **Time grows sharply at 7–8:** more unseen cards and more rejected deals (3.3 tries per deal at 8, cap hit in 52 of
+  about 15,500 decisions). At 8 the p95 is already twice the 250 ms cap on the Mac.
+- **Decision (the rule agreed with Nikhil):** Expert plays at 3–5 players; at 6–8 it is not clearly better, so it plays
+  as Hard there.
+- The tactical rule fired in 863–1478 decisions per size and never chose differently from the plain search.
+
 ## What the numbers mean for spec v2.1
 
 | Spec feature | Verdict | Evidence |
