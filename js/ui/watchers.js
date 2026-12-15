@@ -12,10 +12,16 @@
  * (a second tap), or an open seat. An ask expires when the asker leaves. At a table with no watchers the host hears
  * about asks at most once per round, quietly.
  *
+ * Join notices (built on each phone from presence and the seats, so nothing is written): "Priya joined", "Rohan is
+ * watching 👀", and quieter "Kaka is away" / "Rohan left", grouped when several come within 3 s, never for what the
+ * page finds on load or for this phone. With them a join alert, a soft chime and a buzz: everyone for a new player,
+ * only the host for a new watcher or ask; at most one per 10 s, never on top of "your turn". The host can turn the
+ * watcher notices (and their alerts) off for the whole table.
+ *
  * The host's popup also holds the watchers' chat switch and a Mute button per watcher. A watcher who may not speak
  * loses the chat box and the emoji bar (the host drops what they send anyway).
  *
- * Depends on: session.js, engine/round.js (seat lookup), ui/dom.js, ui/view.js. Used by: render.js (each redraw), controls.js (taps), main.js
+ * Depends on: session.js, engine/round.js (seat lookup), ui/dom.js, ui/sound.js, ui/view.js. Used by: render.js (each redraw), controls.js (taps), main.js
  * (presence changes).
  * Never put here: Firebase code or game rules; the host's choices go through controls.js.
  */
@@ -33,6 +39,7 @@ import {
   nameOf,
 } from './view.js?v=A.20';
 import { seatOfPlayer } from '../engine/round.js?v=A.20';
+import { joinChime, msSinceTurnSound } from './sound.js?v=A.20';
 
 /** Is the "Watching" popup open? Only on this phone. */
 let panelOpen = false;
@@ -51,6 +58,7 @@ let couldSpeak = null;
 
 /** The 👀 chip: "👀 2" while anyone watches, hidden otherwise; it also keeps the open popup up to date. */
 export function drawWatcherChip() {
+  noticeComings();
   const chip = byId('wchip');
   const count = session.tableCode ? watchers().length : 0;
   chip.hidden = count === 0;
@@ -188,10 +196,10 @@ function noticeNewAsks(asks) {
     const round = game().round || 0;
     if (quietToastRound === round) return;
     quietToastRound = round;
-    toast('Someone asked to join');
+    showNotice('Someone asked to join', true);
     return;
   }
-  toast(fresh.length === 1 ? fresh[0].name + ' wants to join' : fresh.length + ' people want to join');
+  for (const question of fresh) addNotice('ask', question.name, true);
 }
 
 /** Is the host's join list open? */
@@ -276,4 +284,159 @@ function seatChoices(question) {
         aiSeats.length ? 'alt' : ''
       );
   return takeOver + openSeat || '<span class="note">No seat to give: the table is full of people.</span>';
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Join notices and alerts
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Notices that come within this long of each other show as one ("3 people are watching"). */
+const GROUP_QUIET_MS = 800;
+const GROUP_MAX_MS = 3000;
+/** How long a notice stays up. */
+const NOTICE_MS = 3500;
+/** At most one join alert (chime and buzz) in this long. */
+const ALERT_GAP_MS = 10000;
+/** A join alert waits this long after "your turn" played, so the two never sound together. */
+const AFTER_TURN_SOUND_MS = 1200;
+
+/** @typedef {'player'|'watcher'|'ask'|'away'|'left'} NoticeKind */
+
+/**
+ * Who was here at the last redraw: seated people online, and watchers. null until both the state and presence have
+ * arrived: the first look is the starting point, never news.
+ * @type {{players: Set<string>, watching: Set<string>, names: Map<string, string>}|null}
+ */
+let lastSeen = null;
+/** Notices waiting to be shown together. @type {Array<{kind: NoticeKind, name: string, aboutWatcher: boolean}>} */
+let pending = [];
+let groupTimer = 0;
+let groupStartedAt = 0;
+let noticeTimer = 0;
+let lastAlertAt = -Infinity;
+
+/**
+ * Compares who is here with the last redraw and queues the news: someone seated came online or took a seat
+ * ("joined"), someone started watching, a player went away, a watcher left. Never this phone.
+ */
+function noticeComings() {
+  const state = game();
+  if (!state || !state.seats || !session.hasState || !session.presenceLoaded || !session.tableCode) return;
+  const me = session.playerId;
+  /** @type {Map<string, string>} */
+  const names = new Map();
+  const players = new Set();
+  for (const seat of state.seats) {
+    if (seat.isAI || seat.playerId === me) continue;
+    names.set(seat.playerId, seat.name);
+    if (session.online.has(seat.playerId)) players.add(seat.playerId);
+  }
+  const watching = new Set();
+  for (const watcher of watchers()) {
+    if (watcher.playerId === me) continue;
+    names.set(watcher.playerId, watcher.name);
+    watching.add(watcher.playerId);
+  }
+  const before = lastSeen;
+  lastSeen = { players, watching, names };
+  if (!before) return;
+  const nameOfId = (/** @type {string} */ id) => names.get(id) || before.names.get(id) || 'Someone';
+  const stillSeated = (/** @type {string} */ id) => state.seats.some(seat => seat.playerId === id);
+  for (const id of players) if (!before.players.has(id)) addNotice('player', nameOfId(id), false);
+  for (const id of watching)
+    if (!before.watching.has(id) && !before.players.has(id)) addNotice('watcher', nameOfId(id), true);
+  for (const id of before.players)
+    if (!players.has(id) && !watching.has(id))
+      addNotice(stillSeated(id) ? 'away' : 'left', nameOfId(id), false);
+  for (const id of before.watching)
+    if (!watching.has(id) && !players.has(id)) addNotice('left', nameOfId(id), true);
+}
+
+/**
+ * Queues one notice; notices close together show as one. Notices about watchers (watching, a watcher leaving, an
+ * ask) are dropped when the host turned them off.
+ * @param {NoticeKind} kind
+ * @param {string} name
+ * @param {boolean} aboutWatcher
+ */
+function addNotice(kind, name, aboutWatcher) {
+  if (aboutWatcher && tableSettings().watcherNotices === false) return;
+  pending.push({ kind, name, aboutWatcher });
+  const now = Date.now();
+  if (!groupStartedAt) groupStartedAt = now;
+  clearTimeout(groupTimer);
+  const wait = Math.min(GROUP_QUIET_MS, Math.max(0, groupStartedAt + GROUP_MAX_MS - now));
+  groupTimer = setTimeout(flushNotices, wait);
+}
+
+/** Shows the queued notices as one line, flashes the host's chip, and sounds the join alert if one is due. */
+function flushNotices() {
+  const batch = pending;
+  pending = [];
+  groupStartedAt = 0;
+  if (!batch.length) return;
+  /** @param {NoticeKind} kind */
+  const namesOf = kind => batch.filter(item => item.kind === kind).map(item => item.name);
+  const parts = [
+    groupText(namesOf('player'), 'joined', 'joined'),
+    groupText(namesOf('watcher'), 'is watching 👀', 'are watching 👀'),
+    groupText(namesOf('ask'), 'wants to join', 'want to join'),
+    groupText(namesOf('away'), 'is away', 'are away'),
+    groupText(namesOf('left'), 'left', 'left'),
+  ].filter(Boolean);
+  const quiet = batch.every(item => item.kind === 'away' || item.kind === 'left');
+  showNotice(parts.join(' · '), quiet);
+  if (session.isHost && batch.some(item => item.kind === 'watcher' || item.kind === 'ask')) flash('wchip');
+  const forEveryone = batch.some(item => item.kind === 'player');
+  const forHost = session.isHost && batch.some(item => item.kind === 'watcher' || item.kind === 'ask');
+  if (forEveryone || forHost) joinAlert();
+}
+
+/**
+ * "Priya joined", "Priya and Kaka joined", "3 people joined".
+ * @param {string[]} names
+ * @param {string} one  The verb for one person.
+ * @param {string} many  The verb for several.
+ */
+function groupText(names, one, many) {
+  if (!names.length) return '';
+  if (names.length === 1) return names[0] + ' ' + one;
+  if (names.length === 2) return names[0] + ' and ' + names[1] + ' ' + many;
+  return names.length + ' people ' + many;
+}
+
+/**
+ * The notice line under the header: small, never over the hand or the felt, and taps pass through it.
+ * @param {string} text
+ * @param {boolean} quiet  Going away or leaving: lighter.
+ */
+function showNotice(text, quiet) {
+  const element = byId('notice');
+  element.textContent = text;
+  element.classList.toggle('quiet', quiet);
+  element.classList.add('show');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => element.classList.remove('show'), NOTICE_MS);
+}
+
+/** How long a chip stays highlighted. */
+const FLASH_MS = 2500;
+
+/** A brief highlight on one of the host's chips. @param {string} id */
+function flash(id) {
+  const element = byId(id);
+  element.classList.remove('flash');
+  void element.offsetWidth; // restart the animation
+  element.classList.add('flash');
+  setTimeout(() => element.classList.remove('flash'), FLASH_MS);
+}
+
+/** The join alert: at most one per ALERT_GAP_MS, and never on top of "your turn" (it waits a moment instead). */
+function joinAlert() {
+  const now = Date.now();
+  if (now - lastAlertAt < ALERT_GAP_MS) return;
+  lastAlertAt = now;
+  const sinceTurn = msSinceTurnSound();
+  if (sinceTurn < AFTER_TURN_SOUND_MS) setTimeout(joinChime, AFTER_TURN_SOUND_MS - sinceTurn);
+  else joinChime();
 }

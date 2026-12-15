@@ -35,6 +35,8 @@ export const session = {
   online: new Set(),
   /** @type {Object<string, {nick?: string, v?: number, ver?: string, at?: number}>} Presence per player id. */
   presence: {},
+  /** The first presence snapshot has arrived (A.21): join notices start from what it shows, never for it. */
+  presenceLoaded: false,
   /** @type {Object<string, number>} When each player was last seen going offline (this phone's clock), for "reconnecting…". */
   wentOffline: {},
   /** The admin closed this table (A.17): stop everything. */

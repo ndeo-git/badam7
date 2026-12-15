@@ -18,6 +18,10 @@ let soundOn = storage.get('sl.bell') !== '0';
 let audioContext = null;
 /** A sound waiting for the audio to unlock is dropped after this long: late sounds confuse more than they help. */
 const LATE_SOUND_MS = 400;
+/** When "your turn" last played (this phone's clock), so a join alert never lands on top of it (A.21). */
+let turnSoundAt = 0;
+/** The join alert's buzz: one short pulse, unlike the turn's double buzz. */
+const JOIN_BUZZ_MS = 35;
 
 /** @returns {boolean} */
 export const isSoundOn = () => soundOn;
@@ -72,6 +76,7 @@ export function playTones(tones, wave = 'sine', volume = 0.3, length = 0.6) {
 
 /** Your turn: a soft chime and a short buzz. */
 export const yourTurnChime = () => {
+  turnSoundAt = Date.now();
   playTones(
     [
       [784, 0],
@@ -83,6 +88,27 @@ export const yourTurnChime = () => {
   );
   vibrate([60, 50, 60]);
 };
+/** How long ago "your turn" played, in ms (A.21). */
+export const msSinceTurnSound = () => Date.now() - turnSoundAt;
+
+/**
+ * Someone joined (A.21): a short, soft rising chime and one brief buzz. Nothing at all with sounds off; the buzz
+ * also follows the phone's Vibration setting and is skipped where browsers can't vibrate (iPhone).
+ */
+export const joinChime = () => {
+  if (!soundOn) return;
+  playTones(
+    [
+      [659, 0],
+      [988, 0.12],
+    ],
+    'sine',
+    0.12,
+    0.45
+  );
+  vibrate(JOIN_BUZZ_MS);
+};
+
 /** You played a card (heard only on your phone). */
 export const myPlaySound = () =>
   playTones(

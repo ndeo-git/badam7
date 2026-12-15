@@ -197,6 +197,13 @@ function tableRows(explained) {
   );
   return (
     `<p class="sec">Table</p>${nameRow}${playersRow}${watchersRow(settings.watchers, explained)}` +
+    switchRow(
+      'Notices about watchers',
+      'set',
+      'wnt',
+      settings.watcherNotices !== false,
+      explain('A short note when someone starts watching or asks to join, and a chime for you.')
+    ) +
     `<p class="sec">Game length</p>${lengthLocked ? `<p class="lock">🔒 ${lengthLocked}</p>` : ''}` +
     `<div class="lens${lengthLocked ? ' locked' : ''}" role="radiogroup" aria-label="Game length">` +
     lengthOption('open', chosen === 'open', lengthLocked, explain('Play as long as you like')) +

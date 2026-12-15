@@ -113,7 +113,7 @@ function handleEngineEvent(event) {
 }
 
 /** The host's settings, remembered on this phone for the next table it starts (A.10), in the stored format. */
-const SAVED_SETTING_KEYS = ['hints', 'hintOv', 'think', 'timer', 'ai', 'len', 'max', 'wch', 'wcr'];
+const SAVED_SETTING_KEYS = ['hints', 'hintOv', 'think', 'timer', 'ai', 'len', 'max', 'wch', 'wcr', 'wnt'];
 /** @param {import('../model/schema.js').Settings} settings */
 function rememberHostSettings(settings) {
   try {
@@ -451,6 +451,7 @@ function followTable(refs) {
       for (const playerId of before)
         if (!(playerId in session.presence)) session.wentOffline[playerId] = Date.now();
       session.online = new Set(Object.keys(session.presence));
+      session.presenceLoaded = true;
       if (!session.isHost) screen.render();
       // join asks expire when the asker leaves (A.21): the host drops them at once, so they don't come back with them
       const hostContext = {

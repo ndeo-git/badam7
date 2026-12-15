@@ -57,6 +57,7 @@ const SETTING_FIELDS = {
   max: 'maxPlayers',
   wch: 'watchers',
   wcr: 'watchersChat',
+  wnt: 'watcherNotices',
 };
 /** A risky button (end the match, leave, new table) needs a second tap within this time. */
 const CONFIRM_MS = 5000;

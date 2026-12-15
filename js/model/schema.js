@@ -35,6 +35,7 @@
  * @property {number} maxPlayers              Seats at the table, AI players included (A.21; 8 for older tables).
  * @property {'link'|'none'} watchers         Who may watch (A.21): anyone with the link, or nobody ('any' comes with open tables).
  * @property {boolean} watchersChat            Watchers may chat and react (A.21; as before).
+ * @property {boolean} watcherNotices          Notices and the host's chime when someone watches or asks to join (A.21).
  */
 
 /** @typedef {{roundsWon: number, roundPoints: number[]}} SeatRecord  This match: rounds won, points left per finished round. */
@@ -136,6 +137,7 @@ const SETTINGS = {
   max: 'maxPlayers',
   wch: 'watchers',
   wcr: 'watchersChat',
+  wnt: 'watcherNotices',
 };
 const SEAT_RECORD = { w: 'roundsWon', rp: 'roundPoints' };
 const SEAT = {

@@ -1873,6 +1873,41 @@ form input {
 #toast.show {
   display: block;
 }
+/* join notices (A.21): a small pill under the header, lighter for someone going away; taps pass through (#tops) */
+#notice {
+  display: none;
+  max-width: 92vw;
+  background: var(--pan);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  text-align: center;
+  box-shadow: 0 3px 10px #0003;
+}
+#notice.show {
+  display: block;
+}
+#notice.quiet {
+  color: var(--mut);
+  box-shadow: none;
+}
+.tchip.flash {
+  animation: chipflash 1.2s ease-out 2;
+}
+@keyframes chipflash {
+  30% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 4px var(--gold);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tchip.flash {
+    animation: none;
+    outline: 3px solid var(--gold);
+  }
+}
 
 /* ---- Feedback (A.16): the labelled header button, the four-choice rating, the card on round-end and match-end screens ---- */
 .hb.fbb {

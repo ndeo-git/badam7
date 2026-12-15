@@ -38,6 +38,7 @@ async function open(fb, name, opt = {}) {
   });
   if (opt.seed != null) await page.addInitScript(seed => { let a = seed >>> 0; Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }, opt.seed); // same random numbers every run
   if (opt.clock != null) { await page.clock.install({ time: opt.clock }); await page.clock.pauseAt(opt.clock + 1000); } // time only moves when the test says so
+  if (opt.init) await page.addInitScript(opt.init); // a script to run before the page's own (e.g. counting alerts)
   if (opt.pid) await page.addInitScript(p => { try { localStorage.setItem('sl.pid', p) } catch (e) {} }, opt.pid);
   if (opt.ls) await page.addInitScript(o => { try { for (const k in o) localStorage.setItem(k, o[k]) } catch (e) {} }, opt.ls);
   await fb.attach(page, { name, user: opt.user });
@@ -1099,16 +1100,16 @@ S.watchers = async () => {
   await click(h, '#watchpanel [data-a=watchx]');
   // join asks (A.21) never interrupt the host: the ✋ badge and its list. With watchers = No each person asks once per
   // table, and the host gets at most one quiet toast per round
-  await h.evaluate(() => { const t = document.getElementById('toast'); t.dataset.asked = '0'; new MutationObserver(() => { if (/Someone asked to join/.test(t.textContent)) t.dataset.asked = String(+t.dataset.asked + 1); }).observe(t, { childList: true, characterData: true, subtree: true }); });
+  await h.evaluate(() => { const t = document.getElementById('notice'); t.dataset.asked = '0'; new MutationObserver(() => { if (/Someone asked to join/.test(t.textContent)) t.dataset.asked = String(+t.dataset.asked + 1); }).observe(t, { childList: true, characterData: true, subtree: true }); });
   await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="1"]'); await until(() => state(fb, code).set.wch === 'none', 5000, 'watchers off again'); await click(h, '[data-a=gearx]');
   await until(async () => /Ask to join/.test(await txt(r, '#mid')), 8000, 'the players-only card offers Ask to join'); await click(r, '#mid [data-a=join]');
   await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 8000, 'the host’s ✋ badge');
-  ok(await h.isHidden('#ask') && (await h.getAttribute('#toast', 'data-asked')) === '1', 'no popup; one quiet toast', await h.getAttribute('#toast', 'data-asked'));
+  ok(await h.isHidden('#ask') && (await h.getAttribute('#notice', 'data-asked')) === '1', 'no popup; one quiet notice', await h.getAttribute('#notice', 'data-asked'));
   ok(/Asked to join: waiting for the host/.test(await txt(r, '#mid')), 'Rohan sees he asked');
   const p2 = await open(fb, 'watcher:Priya', { pid: 'ppriya01', ls: { 'sl.nick': 'Priya' } }); await p2.goto(ORIGIN + '/?t=' + code);
   await until(async () => /Ask to join/.test(await txt(p2, '#mid')), 8000, 'Priya’s card'); await click(p2, '#mid [data-a=join]');
   await until(async () => (await txt(h, '#jbadge')) === '✋ 2 want to join', 8000, '✋ 2');
-  await sleep(500); ok((await h.getAttribute('#toast', 'data-asked')) === '1', 'a second ask in the same round: no second toast');
+  await sleep(500); ok((await h.getAttribute('#notice', 'data-asked')) === '1', 'a second ask in the same round: no second notice');
   await r.ctxClose(); await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 10000, 'Rohan leaves: his ask expires');
   const r2 = await open(fb, 'watcher:Rohan2', { pid: 'prohan01', ls: { 'sl.nick': 'Rohan' } }); await r2.goto(ORIGIN + '/?t=' + code);
   await until(async () => /You’ve asked to join this table/.test(await txt(r2, '#mid')), 10000, 'back again: no second ask');
@@ -1121,6 +1122,52 @@ S.watchers = async () => {
   ok(true, 'the host hands an AI seat to someone who asked');
   ok(![h, k, r2, p2].some(x => x.errors.length), 'watchers: no page errors', [h, k, r2, p2].map(x => x.errors));
   for (const x of [h, k, r2, p2]) await x.ctxClose();
+};
+
+// A.21: the join alert (a soft chime and one 35 ms buzz) fires once for a burst of joins, only on the host's phone for
+// watchers, and not at all for watchers once the host turns watcher notices off. Counted in the page: navigator.vibrate
+// calls with the join pattern, and oscillators starting at the chime's first note (659 Hz).
+S.alerts = async () => {
+  const fb = new FakeFB({});
+  const counting = () => {
+    window.__buzz = 0; window.__chime = 0;
+    navigator.vibrate = p => { if (p === 35) window.__buzz++; return true; };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...a) { if (Math.round(this.frequency.value) === 659) window.__chime++; return start.apply(this, a); };
+  };
+  const counts = async p => p.evaluate(() => [window.__buzz, window.__chime]);
+  const h = await open(fb, 'host:Asha', { init: counting }); await h.goto(ORIGIN + '/'); await h.fill('#nick', 'Asha'); await click(h, '[data-a=host]');
+  await h.waitForURL(/\?t=/); const code = new URL(h.url()).searchParams.get('t');
+  await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 10000, 'setup'); await click(h, '[data-a=setupok]');
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=max][data-v="5"]'); await until(() => state(fb, code).set.max === 5, 5000, '5 seats'); await click(h, '[data-a=gearx]');
+  await addAI(h); await until(() => state(fb, code).seats.length === 2, 5000, 'AI added');
+  const k = await open(fb, 'player:Kaka', { init: counting }); await k.goto(ORIGIN + '/?t=' + code); await k.fill('#nick', 'Kaka');
+  await until(async () => (await k.locator('[data-a=join]').count()) > 0, 15000, 'join button'); await click(k, '[data-a=join]');
+  await until(() => state(fb, code).seats.length === 3, 10000, 'Kaka seated');
+  await until(async () => /Kaka joined/.test(await txt(h, '#notice')), 6000, 'the host sees "Kaka joined"');
+  await sleep(1000); const h0 = await counts(h), k0 = await counts(k);
+  ok(h0[0] === 1 && k0[0] === 0, 'a new player: one alert on the host, none on the joiner’s own phone', [h0, k0]);
+  await sleep(10500); // past the 10 s gap
+  // a burst: three watchers within a second → one notice everywhere, one alert, on the host only
+  const ws = await Promise.all(['Rohan', 'Priya', 'Mira'].map(async n => { const w = await open(fb, 'watcher:' + n, { ls: { 'sl.nick': n } }); await w.goto(ORIGIN + '/?t=' + code); return w; }));
+  await until(async () => /3 people are watching 👀/.test(await txt(h, '#notice')) && /3 people are watching 👀/.test(await txt(k, '#notice')), 10000, 'one grouped notice for the burst');
+  await sleep(4000); const h1 = await counts(h), k1 = await counts(k);
+  ok(h1[0] - h0[0] === 1 && k1[0] - k0[0] === 0, 'a burst of three watchers: one alert on the host, none on a player', [h1, k1]);
+  ok(h1[1] - h0[1] <= 1, 'at most one chime for the burst (none where audio is still locked)', h1[1] - h0[1]);
+  // watcher notices off: nothing on the host for more watchers
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wnt][data-v="0"]'); await until(() => state(fb, code).set.wnt === false, 5000, 'watcher notices off'); await click(h, '[data-a=gearx]');
+  await sleep(10500);
+  const more = await Promise.all(['Tai', 'Ravi'].map(async n => { const w = await open(fb, 'watcher:' + n, { ls: { 'sl.nick': n } }); await w.goto(ORIGIN + '/?t=' + code); return w; }));
+  await until(async () => (await txt(h, '#wchip')) === '👀 5', 10000, '5 watching'); await sleep(4000);
+  const h2 = await counts(h);
+  ok(h2[0] === h1[0] && h2[1] === h1[1] && !/watching/.test(await txt(h, '#notice.show')), 'watcher notices off: no alert, no notice for two more watchers', h2);
+  // a watcher takes a seat: a player joined, which still alerts everyone (players' notices stay on)
+  await click(ws[0], '[data-a=join]'); await until(() => state(fb, code).seats.length === 4, 10000, 'Rohan seated');
+  await until(async () => /Rohan joined/.test(await txt(k, '#notice')), 6000, 'Kaka sees "Rohan joined"');
+  await sleep(1000); const k3 = await counts(k);
+  ok(k3[0] - k1[0] === 1, 'a new player alerts the other players too', k3);
+  const pages = [h, k, ...ws, ...more]; ok(pages.every(p => !p.errors.length), 'alerts: no page errors', pages.map(p => p.errors));
+  for (const p of pages) await p.ctxClose();
 };
 
 S.expertcpu = async () => {

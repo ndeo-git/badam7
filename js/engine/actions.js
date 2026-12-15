@@ -420,14 +420,15 @@ function answerBackOnAnotherDevice(gameState, question, choice, env) {
  * (it's locked during a match); the pace settings only between rounds. Values must be allowed ones.
  * @param {GameState} gameState
  * @param {{field: string, value: *}} change  field: hints | playersCanChangeHints | length | aiThinkSeconds |
- *   turnTimerSeconds | aiLevel | maxPlayers | watchers | watchersChat. A length is a preset index or a {type, value}; an AI level
+ *   turnTimerSeconds | aiLevel | maxPlayers | watchers | watchersChat | watcherNotices. A length is a preset index or a {type, value}; an AI level
  *   and a watchers choice are indexes.
  * @param {EngineEnv} env
  * @returns {boolean}
  */
 function changeSetting(gameState, { field, value }, env) {
   const settings = settingsOf(gameState);
-  if (field === 'hints' || field === 'playersCanChangeHints' || field === 'watchersChat') {
+  const switches = ['hints', 'playersCanChangeHints', 'watchersChat', 'watcherNotices'];
+  if (switches.includes(field)) {
     gameState.settings = { ...settings, [field]: value === 1 };
   } else if (field === 'length') {
     if (gameState.round) return false; // locked once round 1 is dealt
