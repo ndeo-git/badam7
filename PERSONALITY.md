@@ -1,6 +1,6 @@
 # Table personality (planned, not built)
 
-Status: design only. Unveil after the server-side game and per-move deltas (A.22) are done. Discussed with Nikhil,
+Status: design only. Unveil after the server-side game and per-move deltas (A.23) are done. Discussed with Nikhil,
 Dec 2026.
 
 ## Goal

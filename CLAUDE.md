@@ -381,31 +381,64 @@ Done phases and their detailed plans: CHANGELOG.md.
     6. **Checks:** re-record the replay and `ai-sim` baselines from A.18 first, then compare (screens identical apart
        from the header); `mixed` against A.18 (the AI runs only on the host; nothing stored changes).
     7. **Before pushing:** show Nikhil the before and after simulator numbers. Then the family test.
-  - Then **Expert AI**: the Monte Carlo AI from `docs/ai/` (spec v2.2), as a new level alongside Hard; Hard stays
-    the fallback. It must beat Hard in the simulator (`mcsim/`).
-    - **Before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
-      1. remove the clip on the points goal (done 2026-12-14: no measurable change);
-      2. the cases list acceptable moves; the Mavshi case accepts 3♣ as well as J♥ (Nikhil: a calculated risk).
-      - Checked, nothing to fix: `mcsim` gives Hard the same Sure / Not-sure calls as the game.
-    - **Port:** points goal, 200 deals, priority-order endgame, the game's last 8 moves; the anytime loop (batches of
-      25, stop at about 250 ms, fall back to Hard under 50 deals); 6–8 players benchmarked first or played as Hard.
-    - **Sure / Not-sure calls** (spec 1, 4.1, 4.2, 8.5): read from `AiView.calls`, a call counting only while its
-      `cardsLeft` equals the player's current card count; passed to `mcPick` as `view.calls` (per seat: true = Sure,
-      false = Not sure, null = none) with `useCalls: true`. At 1 card a call is a `cannotHold` constraint; at 2+ cards,
-      sampled deals that don't match are rejected (200 tries, then keep the last). Nothing assumes calls start at 2
-      cards, so a future "no calls" or "from 3 cards" setting needs no change. Plus the tactical rule: a Sure 1-card
-      opponent ends the round before Expert plays again. Measured: about 0.05 points per round; it must never make
-      Expert weaker.
-    - **After porting:** a small random choice among near-equal moves (within 0.25 points), only with no measurable
-      loss. Deferred: pass-aware BlockRisk, behavioural weighting, the match-aware goal.
-    - **Later, a table setting for calls** (none, from 2 cards as today, or from 3 cards). Expert and `mcsim` already
-      take any threshold. The game needs two changes then:
-      - `makeCalls` (`js/games/badam7/index.js`) hard-codes 1–2 cards; it reads the setting instead;
-      - Hard (`ai.js`) treats "no call" at 1 card as Not sure, which is right only while calls are on: with calls off
-        it would wrongly rule out the playable cards for every 1-card player. No call must mean unknown. Hard also
-        ignores 3-card calls (harmless; it could use them).
+  - Then **Expert AI**: A.20 below.
 
-- **A.20 — Table identity and watchers** (friends' link tables)
+- **A.20 — Expert AI** (plan agreed 2026-12-14; branch `a20`)
+  - **What:** the Monte Carlo AI from `docs/ai/` (spec v2.2), as a fourth level, **Expert**, after Hard. Hard stays
+    and is Expert's fallback. Easy, Normal, Hard and Classic (away and timed-out seats) are unchanged. It must beat
+    Hard in the simulator (`mcsim/`). No database rules change.
+  - **Before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
+    1. remove the clip on the points goal (done 2026-12-14: no measurable change);
+    2. the cases list acceptable moves; the Mavshi case accepts 3♣ as well as J♥ (Nikhil: a calculated risk).
+    - Checked, nothing to fix: `mcsim` gives Hard the same Sure / Not-sure calls as the game.
+  - **The module:** `js/games/badam7/expert.js` (deal sampler with passes and calls, simulations, endgame orders,
+    points goal, tactical rule) and `expert-policy.js` (the spec's quick move score for the imagined players), ported
+    from `mcsim`'s `core.js` and `mc.js` under the module and readability rules. Cards are numbers 0–51 inside and
+    the game's codes at the edges. `pickCard` gains `style === 'expert'`; the rest of `ai.js` is untouched.
+    - **Settings:** points goal, 200 deals, priority-order endgame at 3 cards or fewer, the game's last 8 moves.
+    - **Pure:** no `Math.random` and no clock of its own. The `random` the engine passes in seeds Expert's own random
+      numbers (seeded tests stay repeatable); the clock comes in through `env`. Tests freeze it and cap by deals.
+  - **Sure / Not-sure calls** (spec 1, 4.1, 4.2, 8.5): read from `AiView.calls`, a call counting only while its
+    `cardsLeft` equals the player's current card count; passed to `mcPick` as `view.calls` (per seat: true = Sure,
+    false = Not sure, null = none) with `useCalls: true`. At 1 card a call is a `cannotHold` constraint; at 2+ cards,
+    sampled deals that don't match are rejected (200 tries, then keep the last). Nothing assumes calls start at 2
+    cards, so a future "no calls" or "from 3 cards" setting needs no change. Plus the tactical rule: a Sure 1-card
+    opponent ends the round before Expert plays again; if they move next, Expert plays its highest-value legal card
+    at once, without simulating. Measured: about 0.05 points per round; it must never make Expert weaker.
+  - **Time:** synchronous on the host, as the AI is today. Batches of 25 deals; no new batch after about 250 ms;
+    Hard's pick if fewer than 50 deals finished.
+    - If the phone test shows a noticeable pause: first propose spreading the batches across the AI think time
+      (yield between batches), plan only. A Web Worker only after that.
+  - **Mixed versions:** the existing level fields (settings `ai`, seat `lvl`) keep `hard` for an Expert seat, and a
+    new schema-mapped field names the actual level (`expert`), with defaults wherever it's read. New pages play and
+    show Expert; old hosts play the seat as Hard and old pages show Hard. `e2e mixed` against A.19, both ways.
+  - **Screens:** the level picker becomes Easy · Normal · Hard · Expert (fits at 390 px, 44 px taps), with the hint
+    "Expert: thinks ahead with simulations" (it doesn't claim to be strongest). "Expert" also shows in seat badges,
+    the AI prompts, ⚙ and admin. New baselines for 01-lobby, 02-setup and 03-settings-panel; every other screen
+    identical.
+  - **6–8 players:** benchmark in `mcsim` first (time and strength against Hard) and report the numbers. If too slow
+    or not clearly better, Expert plays as Hard at those sizes, and the hint says so.
+  - **Tests:**
+    - **Port fidelity:** the port and `mcsim` choose the same card on a few thousand seeded random positions.
+    - **Cases:** `tests/ai-cases.js` lists acceptable moves (Mavshi: J♥ or 3♣) and runs Expert too; `mcsim`'s three
+      call and tactical-rule checks (`checks.js`) and the sampler's uniformity check join the repo tests.
+    - **`ai-sim`:** an Expert option measures it against Hard at 3–8 players (fewer rounds; it's slower). The default
+      Easy < Normal < Hard tournament, its baseline and `ROUNDS_ESTIMATE` stay as they are.
+    - **e2e:** `aiseats` gets an Expert seat; `mixed` both ways; `replay` identical (no Expert seat in it); a Chrome
+      CPU-slowdown run (4–6×) for decision times nearer a phone's. `sh tests/check.sh` passes.
+  - **Before pushing:** show Nikhil Expert against Hard by table size (points, rounds won) and decision times (mean,
+    p95, max on the Mac, with the CPU slowed down, and on his phone). Then a private try-out from the Mac on his phone,
+    then the release on his go (version A.20, CHANGELOG, push) and the family test.
+  - **After porting:** a small random choice among near-equal moves (within 0.25 points), only with no measurable
+    loss. Deferred: pass-aware BlockRisk, behavioural weighting, the match-aware goal.
+  - **Later, a table setting for calls** (none, from 2 cards as today, or from 3 cards). Expert and `mcsim` already
+    take any threshold. The game needs two changes then:
+    - `makeCalls` (`js/games/badam7/index.js`) hard-codes 1–2 cards; it reads the setting instead;
+    - Hard (`ai.js`) treats "no call" at 1 card as Not sure, which is right only while calls are on: with calls off
+      it would wrongly rule out the playable cards for every 1-card player. No call must mean unknown. Hard also
+      ignores 3-card calls (harmless; it could use them).
+
+- **A.21 — Table identity and watchers** (friends' link tables)
   - **Table name:** the host names the table; the name shows in the lobby, in the WhatsApp invite and in admin.
   - **Players per table:** default 4, minimum 3, maximum 6. Existing tables keep their limit. The game supports up
     to 8 today: decide whether 7–8 stays as an advanced option. Game-specific counts come from the game-module
@@ -424,7 +457,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     - A short soft sound, off when sounds are off. The host can turn off notices for watchers.
     - Built from presence data the table already syncs: no new Firebase writes. Old pages just don't show it.
 
-- **A.21 — Admin: reach, concurrency and bandwidth**
+- **A.22 — Admin: reach, concurrency and bandwidth**
   - **Reach:** the known circle versus outside tables.
   - **Concurrency:** peak simultaneous players; warn at 80 of Firebase's 100 connections.
   - **Bandwidth** per round per table, measured from real games.
@@ -432,13 +465,13 @@ Done phases and their detailed plans: CHANGELOG.md.
     rules change.
   - Then **Host keys:** control who can start tables, and a master pause switch.
 
-- **A.22 — Per-move deltas** (needs A.21's measurements)
+- **A.23 — Per-move deltas** (needs A.22's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move
     chat, history and logs out of the per-move payload. Target: under 300 KB per round per table.
-  - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.21's measurements for before and
+  - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.22's measurements for before and
     after.
 
-- **A.23 — Voice chat** (after A.22)
+- **A.24 — Voice chat** (after A.23)
   - **Opt-in voice per table**, off by default. Each player turns it on for themselves.
   - **How:** a WebRTC mesh between the players (3–6), with Firebase for signalling (offers, answers, ICE candidates
     under the table) and a TURN relay as the fallback when phones can't connect directly.
