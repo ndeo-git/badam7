@@ -43,7 +43,7 @@ js/engine/actions.js    player requests and host controls, validated; taking ove
 js/games/index.js       the games by id (GAMES, gameFor); tables without t/<code>/game are 'badam7'
 js/games/badam7/index.js  Badam 7 as a game module: deal, legal moves, play, round winner and points, Sure calls
 js/games/badam7/rules.js  piles, which card fits, how a pile grows, card points, "can go out alone"
-js/games/badam7/ai.js     Easy / Normal / Hard / Expert / Classic; what an AI may see
+js/games/badam7/ai.js     Easy / Normal / Hard / Expert (public Hard) / Classic; what an AI may see
 js/games/badam7/expert.js Expert: the Monte Carlo search (deals consistent with passes and calls); 3–5 players
 js/games/badam7/expert-policy.js  Expert's card numbers 0–51 and the imagined players' quick move score
 js/games/badam7/view.js   the four suit piles in the middle of the table
@@ -190,6 +190,12 @@ page doesn't know pass through untouched, so a newer or older page's fields surv
 only A.20 and later read, and only while the old field still says `hard`. So an older host plays an Expert AI as
 Hard and older phones show "Hard". The schema does this (`$level` in its specs); the code only ever sees
 `aiLevel: 'expert'`.
+
+**Public levels (A.20):** people see three levels, Easy · Normal · Hard (`PUBLIC_AI_LEVELS`), and the public Hard is
+the `expert` level; `AI_LEVEL_NAMES` writes both `hard` and `expert` as "Hard". `publicAiLevel()` (in
+`js/model/settings.js`) turns a plain `hard` into `expert`; `round.js` uses it to choose the style, so a seat stored
+as plain `hard` (a table from before A.20, or added by an older host) plays as the public Hard on an A.20 host. The
+internal `hard` style stays: Expert falls back to it, and the simulator still plays it.
 
 The main mappings:
 

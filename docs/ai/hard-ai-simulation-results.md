@@ -132,6 +132,34 @@ end. "Not over": not one of the players who crossed the limit. No match ended in
 | Two Normals, Hard and Expert, to 100; each set two matches on the same deals, Hard and Expert swapping seats | 1000 sets, 2000 matches | Expert won 796, Hard 688, the Normals 258 each; per round Expert 11.36, Hard 12.04; not last: Expert 1722, Hard 1656; not over 100: Expert 1647, Hard 1568 |
 | One of each level, to 75 and to 100, seats rotated | 300 each | Hard and Expert level (75: Hard 128, Expert 117; 100: Expert 127, Hard 122): too few matches to separate them at a table with Easy and Normal |
 
+### The public levels: Easy, Normal and Hard (Dec 15, 2026; A.20)
+
+From A.20 the host picks from three levels, and the public **Hard is Expert** (the A.19 Hard stays as its fallback at
+6+ players and on the time cap). Before the release, the target was that each level leaves at least about 1.5 points
+per round fewer than the one below, at 4 players. `node tests/ai-gaps.js 3000`: the game's own AI through `pickCard`,
+3,000 rounds per view and table size, every level in every seat equally often, Sure / Not-sure calls at 2 cards.
+Points left per round (lower is better) and share of rounds won; gaps with 95% ranges.
+
+**All three at one table:**
+
+| Players | Easy | Normal | Hard (Expert) | Easy − Normal | Normal − Hard |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 21.70 (12.2%) | 16.82 (24.5%) | 5.46 (63.3%) | 4.88 ± 0.90 | 11.36 ± 0.74 |
+| 4 | 16.62 (15.3%) | 13.41 (22.3%) | 9.78 (37.4%) | 3.21 ± 0.63 | 3.64 ± 0.59 |
+| 5 | 14.94 (14.6%) | 13.09 (18.4%) | 10.75 (26.9%) | 1.85 ± 0.51 | 2.34 ± 0.48 |
+
+**Head to head** (two levels, alternating seats):
+
+| Players | Easy − Normal | Normal − Hard (Expert) | Normal − Hard (A.19 Hard, for comparison) |
+| --- | --- | --- | --- |
+| 3 | 5.07 ± 0.52 | 7.12 ± 0.73 | 5.89 ± 0.69 |
+| 4 | 3.82 ± 0.42 | 4.34 ± 0.52 | 2.91 ± 0.50 |
+| 5 | 2.20 ± 0.36 | 2.18 ± 0.42 | 1.79 ± 0.40 |
+
+- **Clearly apart:** at 4 players both gaps are more than twice the target, so Easy and Normal stay as they are.
+- **Hard stands further above Normal than the A.19 Hard did,** most at 3 and 4 players.
+- At 5 players the gaps are about 2 points; at 6+ Hard plays by the A.19 rules, so the gaps there are A.19's.
+
 ## What the numbers mean for spec v2.1
 
 | Spec feature | Verdict | Evidence |

@@ -142,8 +142,12 @@ family and relatives over WhatsApp links. No accounts for players.
     (update the copy after each release that changes the AI).
   - `node tests/ai-cases.js`: hand-made positions Hard and Expert must play a set way (Nikhil's cases; a step may list
     acceptable cards); run by `check.sh`, and for Hard also by `ai-sim`.
+  - `node tests/ai-gaps.js [rounds] [jobs]`: how far apart the public levels are (Easy, Normal and the public Hard,
+    the `expert` level) at 3–5 players: all three at one table, and each pair head to head. About 10 minutes at
+    3000 rounds on 8 jobs. `LEVELS=easy,normal,hard` compares the internal levels.
   - `node tests/expert-fidelity.js [positions]`: Expert picks the same card as `mcsim` (500 positions in `check.sh`),
-    its time budget, mcsim's call and tactical-rule positions, and the deal sampler. Run by `check.sh`.
+    its time budget, mcsim's call and tactical-rule positions, the deal sampler, and that a `hard` or `expert` seat
+    plays with the expert style. Run by `check.sh`.
 - **The Monte Carlo AI** (`mcsim/`, offline; see its README): `node exp.js <experiment> <shard> <shards>`, then
   `node analyze.js <experiment>`; `node cases.js` runs Nikhil's cases with it, `node test_sampler.js` checks the
   deal sampler.
@@ -392,9 +396,24 @@ Done phases and their detailed plans: CHANGELOG.md.
 
 - **A.20 — Expert AI** (plan agreed 2026-12-14; built and tested on branch `a20` 2026-12-15, version A.20 there; not
   pushed: waits for Nikhil's go, then the family test)
-  - **What:** the Monte Carlo AI from `docs/ai/` (spec v2.2), as a fourth level, **Expert**, after Hard. Hard stays
-    and is Expert's fallback. Easy, Normal, Hard and Classic (away and timed-out seats) are unchanged. It must beat
-    Hard in the simulator (`mcsim/`). No database rules change.
+  - **What:** the Monte Carlo AI from `docs/ai/` (spec v2.2), as the internal level `expert`. The A.19 Hard stays
+    as the internal `hard` and is Expert's fallback. Easy, Normal and Classic (away and timed-out seats) are
+    unchanged. It must beat Hard in the simulator (`mcsim/`). No database rules change.
+  - **Three public levels** (decided by Nikhil 2026-12-15, before the release): Easy · Normal · **Hard**, and the
+    public Hard is the `expert` level (it plays as the internal `hard` at 6+ players or when the time cap leaves too
+    few deals). Nobody sees the word Expert: the picker, seat badges, replace prompt, ⚙ and admin say Hard
+    (`PUBLIC_AI_LEVELS`, `AI_LEVEL_NAMES` in `js/model/settings.js`). The hint under the picker while Hard is picked:
+    "Hard: thinks ahead with simulations".
+    - **Stored as planned below** (`hard` in the old fields plus the `expert` marker), so A.19 hosts still play these
+      seats as their Hard. A plain `hard` seat (a table started before A.20, or a seat an older host added) is played
+      by an A.20 host as the public Hard (`publicAiLevel`, used where `round.js` picks the style); its stored level
+      stays as it is.
+    - **Internal levels unchanged:** easy, normal, hard, expert and classic stay in `ai.js`, `ai-sim.js`,
+      `ai-cases.js` and the fidelity test.
+    - **The levels are clearly apart** (`node tests/ai-gaps.js 3000`, 3,000 rounds per view and table size; points
+      left per round): at 4 players, all three at one table, Easy 16.62, Normal 13.41, Hard 9.78 (gaps 3.21 ± 0.63
+      and 3.64 ± 0.59); head to head, Easy − Normal 3.82 ± 0.42 and Normal − Hard 4.34 ± 0.52. The target was 1.5,
+      so no tweak was needed. At 5 players the gaps are about 2 points; at 3, 5 and more.
   - **Before porting** (decided 2026-12-14; the follow-up table in `docs/ai/hard-ai-simulation-results.md`):
     1. remove the clip on the points goal (done 2026-12-14: no measurable change);
     2. the cases list acceptable moves; the Mavshi case accepts 3♣ as well as J♥ (Nikhil: a calculated risk).
@@ -418,15 +437,15 @@ Done phases and their detailed plans: CHANGELOG.md.
     - If the phone test shows a noticeable pause: first propose spreading the batches across the AI think time
       (yield between batches), plan only. A Web Worker only after that.
   - **Mixed versions:** the existing level fields (settings `ai`, seat `lvl`) keep `hard` for an Expert seat, and a
-    new schema-mapped field names the actual level (`expert`), with defaults wherever it's read. New pages play and
-    show Expert; old hosts play the seat as Hard and old pages show Hard. `e2e mixed` against A.19, both ways.
-  - **Screens:** the level picker becomes Easy · Normal · Hard · Expert (fits at 390 px, 44 px taps), with the hint
-    "Expert: thinks ahead with simulations" (it doesn't claim to be strongest). "Expert" also shows in seat badges,
-    the AI prompts, ⚙ and admin. New baselines for 01-lobby, 02-setup and 03-settings-panel; every other screen
-    identical.
+    new schema-mapped field names the actual level (`expert`), with defaults wherever it's read. New pages play it
+    as the public Hard; old hosts play the seat as their Hard and old pages show Hard. `e2e mixed` against A.19,
+    both ways.
+  - **Screens** (as built, after the three-level decision above): the picker shows Easy · Normal · Hard (fits at
+    390 px, 44 px taps), with the hint under it while Hard is picked. None of the baseline screenshots shows the
+    picker, so every screen stays identical; the replay changes (its Hard seat is now the expert level).
   - **6–8 players: Expert plays as Hard** (benchmarked 2026-12-14, 1000 deals each; `docs/ai/` results, "Table sizes
     5–8"). Points vs Hard: 5 players −0.40 ± 0.19, 6 −0.11 ± 0.15, 7 +0.01, 8 +0.02; at 8 the p95 decision time is
-    about 530 ms. The hint says so: "Expert: thinks ahead with simulations (plays as Hard at 6+)".
+    about 530 ms. (The first hint said so; with three public levels it's simply Hard.)
   - **Tests:**
     - **Port fidelity:** the port and `mcsim` choose the same card on a few thousand seeded random positions.
     - **Cases:** `tests/ai-cases.js` lists acceptable moves (Mavshi: J♥ or 3♣) and runs Expert too; `mcsim`'s three
