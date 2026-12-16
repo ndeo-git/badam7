@@ -491,13 +491,12 @@ Done phases and their detailed plans: CHANGELOG.md.
     - Shows in the lobby (above Players), in the WhatsApp invite ("Badam 7 at Deo family table! 🃏 Tap to
       join…"), as the page title ("Deo family table · Badam 7"), and in admin.
     - Stored as a new state key (`tn` → `tableName`), empty by default.
-  - **Players per table** (a seat limit; `max` → `maxPlayers`, a stepper on the setup screen and in ⚙):
-    - New tables default to 4; the host can pick 3 to 8 (decided). Existing tables (no `max` stored) keep 8.
-    - The host can't set it below the players already seated (and waiting).
-    - When the table is full, open seats and "Take a seat" disappear. A watcher can still ask to join; the host
-      makes room by handing over an AI seat.
-    - The game module's `players.max` stays the hard limit; the setting can only lower it. A future game with fixed
-      counts (5-3-2: 3, 7-8: 2) gets a fixed value and no stepper.
+  - **Players per table:** no choice (Nikhil, 2026-12-16: the host often doesn't know how many will come; the lobby
+    fills as people join). Every table seats up to 8, as before. The engine keeps the seat limit (`max` →
+    `maxPlayers`, 8 when missing, `seatLimit()` in `match.js`) with no screen for it, for open tables later or a game
+    with fixed counts (5-3-2: 3, 7-8: 2).
+    - A full table (8) shows no open seat or "Take a seat"; a watcher can still ask to join, and the host makes room
+      by handing over an AI seat.
   - **Watchers setting** (`wch` → `watchers`, on the setup screen and in ⚙): **Yes (only with link)** (the default and
     today's behaviour) / **No**. "Yes (any)" shows greyed, "with Open tables", until that phase.
     - **Yes:** a watcher follows the game like a person beside the table: who played what (the felt, each player's
@@ -555,7 +554,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     above).
   - **Tests:**
     - **e2e:**
-      - `settings`: name and limit on the setup screen and in ⚙; the limit can't go below the seated players.
+      - `settings`: the name on the setup screen and in ⚙; no Players stepper, new tables seat 8.
       - New `watchers`:
         - the 👀 chip (hidden with nobody watching) and its popup;
         - chat off and mute;

@@ -189,8 +189,7 @@ page doesn't know pass through untouched, so a newer or older page's fields surv
 **Watchers and joining (A.21):** everything about watchers is built on each phone from presence
 (`t/<code>/online`) and the state; nothing new is written per watcher. `presenceChanged` (a `screen` hook, called on
 every phone, the host's too) redraws the 👀 chip and queues join notices in `js/ui/watchers.js`. The table settings
-gain `maxPlayers` (`max`; `seatLimit()` in `match.js` replaces the fixed 8 in every seat check; tables without it
-keep 8), `watchers` (`wch`: link or none), `watchersChat` (`wcr`) and `watcherNotices` (`wnt`); the state gains
+gain `maxPlayers` (`max`, 8; no screen sets it; `seatLimit()` in `match.js` replaces the fixed 8 in every seat check), `watchers` (`wch`: link or none), `watchersChat` (`wcr`) and `watcherNotices` (`wnt`); the state gains
 `tableName` (`tn`), `muted` (`mut`) and `joinAsked` (`jn`). The host drops chat and reactions from watchers who may
 not speak (`maySpeak` in `actions.js`). A request to join becomes a `join` host question whenever the person can't
 simply sit; join questions never open the host popup (`#ask`), they wait in the ✋ badge, and the host drops an

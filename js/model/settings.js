@@ -34,7 +34,10 @@ export const AI_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard', ex
  */
 export const publicAiLevel = level => (level === 'hard' ? 'expert' : level);
 
-/** Players-per-table choices (A.21): 3 to deal, 8 at most (the game's limit). */
+/**
+ * Seat limits the engine accepts (A.21). No screen offers a choice: every table seats up to 8, and the lobby fills
+ * as people come. Kept for open tables (later), where a host may want to cap the seats.
+ */
 export const PLAYER_LIMITS = [3, 4, 5, 6, 7, 8];
 
 /**
@@ -64,7 +67,7 @@ export const DEFAULT_SETTINGS = {
   turnTimerSeconds: 30,
   aiLevel: 'normal',
   length: { type: 'open', value: 0 },
-  maxPlayers: 4,
+  maxPlayers: 8, // every table seats up to 8, as before A.21: the lobby fills as people come
   watchers: 'link',
   watchersChat: true,
   watcherNotices: true,
@@ -154,7 +157,6 @@ export function validSavedSettings(saved) {
   if (THINK_SECONDS.includes(saved.aiThinkSeconds)) valid.aiThinkSeconds = saved.aiThinkSeconds;
   if (TIMER_SECONDS.includes(saved.turnTimerSeconds)) valid.turnTimerSeconds = saved.turnTimerSeconds;
   if (AI_LEVELS.includes(saved.aiLevel)) valid.aiLevel = saved.aiLevel;
-  if (PLAYER_LIMITS.includes(saved.maxPlayers)) valid.maxPlayers = saved.maxPlayers;
   if (WATCHER_OPTIONS.includes(saved.watchers)) valid.watchers = saved.watchers;
   if (typeof saved.watchersChat === 'boolean') valid.watchersChat = saved.watchersChat;
   if (typeof saved.watcherNotices === 'boolean') valid.watcherNotices = saved.watcherNotices;

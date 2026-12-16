@@ -3,6 +3,7 @@
 Newest first: date, what changed, commit. Add an entry after every change. The detailed plans of the phases so far
 are under "Phase history" below; CLAUDE.md has the working guide and the roadmap.
 
+- 2026-12-16: A.21: the Players stepper is gone (Nikhil: the host often doesn't know how many will come). Every table seats up to 8 again, as before A.21; `maxPlayers` stays in the engine (8, no screen sets it) and the host no longer remembers it. e2e `settings` checks there's no stepper and new tables seat 8. New baselines: 02-setup, 03-settings-panel and the replay (`set.max` 4 → 8 only).
 - 2026-12-15: A.21 on branch `a21` (not pushed; no rules change), built step by step:
   - the table's name (`tn` → `tableName`): a row on the setup screen and in ⚙ (host only, up to 30 characters, cleaned by the host), shown in the lobby above Players, in the WhatsApp invite ("Badam 7 at <name>! 🃏 …") and as the tab title; escaped (`xss` covers it). e2e `settings`: typed, cleaned, shown to a player, renamed in ⚙.
   - players per table (`max` → `maxPlayers`): a Players stepper (3–8) on the setup screen and in ⚙; new tables start at 4, older tables keep 8; never below the people seated or waiting; the host remembers it for the next table. The engine's seat checks use `seatLimit()` instead of the fixed 8; a full table shows no open seat or Add AI; the host note says "3–N players". e2e `settings` (4 by default, up and down, not below the seated), `seats` raises the limit for its five people.
