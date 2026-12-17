@@ -3,8 +3,8 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.21 (table name, watchers: the 👀 chip, the ✋ join badge, join notices and alerts), live
-  since 2026-12-16.
+- **Current version:** A.22 (settings order and defaults: the Table section last, a 50-point limit by default), live
+  since 2026-12-17.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -573,7 +573,7 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Order** (a commit each): the name; the limit; the watchers setting and the 👀 chip; chat and mute; join asks
     and the ✋ badge; the notices and alerts; admin; then the checks and the version.
 
-- **A.22 — Settings order and defaults** (done, live 2026-12-17; decided by Nikhil 2026-12-16; UI and defaults only,
+- **A.22 — Settings order and defaults** (done, live 2026-12-17, eb5755a; decided by Nikhil 2026-12-16; UI and defaults only,
   no stored keys or rules change)
   - The Table section (name, watchers, notices about watchers) comes last, after the turn timer, on the setup screen
     and in ⚙. The name's example is "e.g. Summer of 86".
