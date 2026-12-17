@@ -718,9 +718,18 @@ S.seats = async () => {
   await click(h, '#jbadge'); await until(async () => /Ravi/.test(await txt(h, '#joinpanel')), 5000, 'the join list');
   ok(/Asked to join: waiting for the host/.test(await txt(rv, '#hand')), 'Ravi sees he is waiting');
   await h.screenshot({ path: path.join(OUT, 'seats-join.png') });
+  ok(await h.isHidden('#ask') && !(await h.locator('#ask [data-c^="seat:"]').count()), 'one way in: the ✋ list, never also a popup for the same ask');
+  const b4 = state(fb, code), aiIx = b4.seats.findIndex(x => x.sid === ai);
   await click(h, `#joinpanel [data-c="seat:${ai}"]`);
   await until(() => { const x = state(fb, code).seats.find(x => x.sid === ai); return !x.bot && x.name === 'Ravi'; }, 10000, 'Ravi takes the AI seat');
-  ok((state(fb, code).hands[state(fb, code).seats.findIndex(x => x.sid === ai)] || []).length > 0, 'Ravi gets that hand mid-round');
+  { const a = state(fb, code), moved = a.mv - b4.mv, was = b4.hands[aiIx], now = a.hands[aiIx];
+    ok(a.phase === 'play' && a.round === b4.round, 'mid-round: the round goes on');
+    ok(a.seats.map(x => x.sid).join() === b4.seats.map(x => x.sid).join() && a.seats.findIndex(x => x.sid === ai) === aiIx, 'the seat order is unchanged: Ravi sits where the AI sat', [b4.seats.map(x => x.sid), a.seats.map(x => x.sid)]);
+    ok(a.scores.join() === b4.scores.join(), 'every score carries over, the AI seat’s points included', [b4.scores, a.scores]);
+    ok(now.length > 0 && now.every(c => was.includes(c)) && was.length - now.length <= moved, 'Ravi gets the AI’s own hand (less any card it played just before)', { was, now, moved });
+    ok(moved > 0 || a.turn === b4.turn, 'the turn is unchanged by the handover', [b4.turn, a.turn]); }
+  await until(async () => (await rv.locator('#hand .cd').count()) === state(fb, code).hands[aiIx].length, 10000, 'Ravi’s phone shows that hand');
+  ok(true, 'Ravi’s phone shows the AI’s hand');
   // Mira gets a new seat at the highest total, from the next deal
   const mi = await open(fb, 'player:Mira'); await mi.goto(ORIGIN + '/?t=' + code); await mi.fill('#nick', 'Mira');
   await until(async () => /Ask to join/.test(await txt(mi, '#hand')), 15000, 'Mira ask'); await click(mi, '#hand [data-a=join]');
@@ -728,7 +737,8 @@ S.seats = async () => {
   await until(async () => /Mira/.test(await txt(h, '#joinpanel')), 5000, 'the join list'); await click(h, '#joinpanel [data-c=new]');
   await until(() => (state(fb, code).wait || []).some(w => w.name === 'Mira'), 10000, 'Mira waits');
   await until(async () => /seated when the next round/.test(await txt(mi, '#hand')), 10000, 'Mira told');
-  await playOut(fb, code, [h, k2, rv]);
+  const mvBefore = state(fb, code).mv; await playOut(fb, code, [h, k2, rv]); // Ravi must play his turns for the round to end
+  ok(state(fb, code).mv > mvBefore && state(fb, code).seats[aiIx].k !== undefined && !state(fb, code).seats[aiIx].bot, 'the round plays out in turn order with Ravi in the seat');
   const after = state(fb, code), hi = Math.max(...after.scores);
   await click(h, '#go [data-a=deal]'); await until(() => state(fb, code).round === 2, 10000, 'round 2');
   const s2 = state(fb, code), mIx = s2.seats.findIndex(x => x.name === 'Mira');
@@ -1123,8 +1133,34 @@ S.watchers = async () => {
   await until(() => { const x = state(fb, code).seats.find(x => x.sid === aaji); return x.k === 'ppriya01' && !x.bot; }, 8000, 'Priya takes the AI’s seat');
   await until(async () => await h.isHidden('#jbadge') && await p2.isVisible('.felt'), 8000, 'badge gone; Priya plays and sees the game');
   ok(true, 'the host hands an AI seat to someone who asked');
-  ok(![h, k, r2, p2].some(x => x.errors.length), 'watchers: no page errors', [h, k, r2, p2].map(x => x.errors));
-  for (const x of [h, k, r2, p2]) await x.ctxClose();
+  // mid-match with plenty of open seats (3 seated, 5 free): an ask gets an open seat from the next round. A stored seat
+  // limit (early A.21 builds wrote 3–8) is ignored: every table seats up to 8
+  ok(await h.evaluate(async () => { const url = performance.getEntriesByType('resource').map(e => e.name).find(n => /engine\/match\.js/.test(n)); const m = await import(url); return [3, 4, 8, undefined].every(max => m.seatLimit({ settings: { maxPlayers: max } }) === 8); }), 'a stored seat limit is ignored: 8 seats');
+  await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="0"]'); await until(() => state(fb, code).set.wch === 'link', 5000, 'watchers on (with the link)'); await click(h, '[data-a=gearx]');
+  ok(state(fb, code).phase === 'play' && state(fb, code).seats.length === 3, 'mid-round, 3 seated');
+  const m = await open(fb, 'watcher:Mira', { pid: 'pmira001', ls: { 'sl.nick': 'Mira' } }); await m.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await m.locator('[data-a=join]').count()) > 0, 10000, 'Mira can ask to join mid-match'); await click(m, '[data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 8000, 'the ✋ badge for Mira');
+  ok(await h.isHidden('#ask'), 'no popup for an ask mid-match');
+  await click(h, '#jbadge'); await until(async () => /Mira/.test(await txt(h, '#joinpanel')), 5000, 'Mira in the join list');
+  ok(/Open seat.*from the next round/.test(await txt(h, '#joinpanel')) && !(await h.locator('#joinpanel [data-c^="seat:"]').count()), 'an open seat from the next round (no AI seat left to give)', await txt(h, '#joinpanel'));
+  await click(h, '#joinpanel [data-c=new]');
+  await until(() => (state(fb, code).wait || []).some(x => x.k === 'pmira001'), 8000, 'Mira waits for the next deal');
+  await until(async () => await h.isHidden('#jbadge') && !(state(fb, code).asks || []).length, 8000, 'the badge clears');
+  ok(state(fb, code).seats.length === 3, 'the round goes on with 3');
+  // an ask the host ignores: it stays in the badge while the asker is here; they leave, come back, and can ask again
+  const n1 = await open(fb, 'watcher:Neel', { pid: 'pneel001', ls: { 'sl.nick': 'Neel' } }); await n1.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await n1.locator('[data-a=join]').count()) > 0, 10000, 'Neel can ask'); await click(n1, '[data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 8000, 'Neel in the badge');
+  await sleep(3000); ok(await h.isHidden('#ask') && (await txt(h, '#jbadge')) === '✋ 1 wants to join' && /Asked to join: waiting for the host/.test(await txt(n1, 'body')), 'ignored: no popup, the ask waits, Neel is told');
+  ok(await n1.isVisible('.felt') && !(await n1.locator('#hand .cd').count()), 'Neel watches meanwhile (the felt, no hand)');
+  await n1.ctxClose(); await until(async () => await h.isHidden('#jbadge'), 10000, 'Neel leaves: the ask expires');
+  const n2 = await open(fb, 'watcher:Neel2', { pid: 'pneel001', ls: { 'sl.nick': 'Neel' } }); await n2.goto(ORIGIN + '/?t=' + code);
+  await until(async () => (await n2.locator('[data-a=join]').count()) > 0, 10000, 'back again, Neel can ask again (watchers with the link)'); await click(n2, '[data-a=join]');
+  await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 8000, 'Neel’s new ask in the badge'); ok(await h.isHidden('#ask'), 'still no popup');
+  await n2.ctxClose();
+  ok(![h, k, r2, p2, m].some(x => x.errors.length), 'watchers: no page errors', [h, k, r2, p2, m].map(x => x.errors));
+  for (const x of [h, k, r2, p2, m]) await x.ctxClose();
 };
 
 // A.21: the join alert (a soft chime and one 35 ms buzz) fires once for a burst of joins, only on the host's phone for

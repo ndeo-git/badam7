@@ -15,7 +15,7 @@
  */
 
 import { clearBoard, nameOfSeat, seatNames, humanCount, seatOfPlayer } from './round.js?v=A.21';
-import { settingsOf, lengthOf, AI_LEVELS, PLAYER_LIMITS } from '../model/settings.js?v=A.21';
+import { settingsOf, lengthOf, AI_LEVELS } from '../model/settings.js?v=A.21';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Seat} Seat */
@@ -27,14 +27,14 @@ import { settingsOf, lengthOf, AI_LEVELS, PLAYER_LIMITS } from '../model/setting
 export const MAX_SEATS = 8;
 
 /**
- * How many seats this table has (A.21): the host's players-per-table setting, never more than MAX_SEATS. An
- * unknown value (anyone can write the state) counts as MAX_SEATS, which is what older hosts allow.
- * @param {GameState} gameState
+ * How many seats this table has: MAX_SEATS, always. A stored `maxPlayers` (written by early A.21 test builds, which had
+ * a players-per-table stepper, or by anyone: the state is open) is ignored, so every table seats up to 8 as before
+ * A.21. Kept as one function so a later seat limit (open tables) has one place to go.
+ * @param {GameState} _gameState
  * @returns {number}
  */
-export function seatLimit(gameState) {
-  const limit = settingsOf(gameState).maxPlayers;
-  return PLAYER_LIMITS.includes(limit) ? Math.min(limit, MAX_SEATS) : MAX_SEATS;
+export function seatLimit(_gameState) {
+  return MAX_SEATS;
 }
 /** Names given to AI players, in order; "(AI)" is added. */
 export const AI_NAMES = ['Aaji', 'Kaka', 'Mavshi', 'Atya', 'Mama', 'Dada', 'Tai'];
