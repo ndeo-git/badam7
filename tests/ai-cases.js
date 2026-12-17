@@ -1,7 +1,7 @@
 // Hand-made positions Hard and Expert must play a set way (Nikhil's cases from real games, and the endgame example in
 // CLAUDE.md). Each step of expect is a card, or a list of acceptable cards (spec v2.2, 10.4). Run alone:
 // node tests/ai-cases.js [path to another ai.js] (Hard, then Expert if that ai.js has it). tests/ai-sim.js runs them
-// for Hard as checks, and its tuner rejects weights that fail them.
+// for Hard as checks, and its tuner rejects weights that fail them. A case with levels runs only for those levels.
 // Card codes are rank + suit: 11D is J♦, 1C is A♣.
 const path = require('path');
 const { growPiles } = require('../js/games/badam7/rules.js');
@@ -48,6 +48,47 @@ const CASES = [
     history: [],
     expect: ['3D'],
   },
+  {
+    // From a live 4-player game (2026-12-16). Expert holds 4♥ and J♣; ♥ 5–K and ♣ A–10 are down, ♠ and ♦ complete.
+    // Five cards are unseen (A♥ 2♥ 3♥ Q♣ K♣): one opponent holds 1 (Not sure), the other two hold 2 each. Either
+    // card first, Expert fails to go out about as often (the 1-card player holding the card it opens), and J♣ first
+    // keeps Expert's own points lower (4 at risk, not 11). But 4♥ first keeps J♣ back, so Q♣ and K♣ (25 points) stay
+    // stuck in the others' hands when Expert goes out; J♣ first lets Q♣ go. Expert's goal counts the others' points
+    // too (the others' average minus its own): 4♥ scores about 2.4 points better per round, whichever seat the 1-card
+    // player is in. Tested against own points only, own × 1.5, and the gap to the closest rival, in 3–5-player
+    // matches against Hard and against Expert (docs/ai/hard-ai-simulation-results.md, "Round goal"): none beat the
+    // current goal, so 4♥ is the expected play. Expert only: Hard (A.19) plays J♣ by its own rules.
+    name: 'Expert, 4♥ or J♣, 1-card player in seat 1: 4♥ (keeps Q♣ K♣ stuck)',
+    levels: ['expert'],
+    hand: ['4H', '11C'],
+    piles: { S: [1, 13], H: [5, 13], C: [1, 10], D: [1, 13] },
+    cardsLeft: [2, 1, 2, 2],
+    calls: { 1: { call: 'unsure', cardsLeft: 1 }, 2: { call: 'unsure', cardsLeft: 2 }, 3: { call: 'unsure', cardsLeft: 2 } },
+    history: [],
+    expect: ['4H'],
+  },
+  {
+    // the same position, the 1-card player in another seat (see above)
+    name: 'Expert, 4♥ or J♣, 1-card player in seat 2: 4♥ (keeps Q♣ K♣ stuck)',
+    levels: ['expert'],
+    hand: ['4H', '11C'],
+    piles: { S: [1, 13], H: [5, 13], C: [1, 10], D: [1, 13] },
+    cardsLeft: [2, 2, 1, 2],
+    calls: { 1: { call: 'unsure', cardsLeft: 2 }, 2: { call: 'unsure', cardsLeft: 1 }, 3: { call: 'unsure', cardsLeft: 2 } },
+    history: [],
+    expect: ['4H'],
+  },
+  {
+    // the same position, the 1-card player in another seat (see above)
+    name: 'Expert, 4♥ or J♣, 1-card player in seat 3: 4♥ (keeps Q♣ K♣ stuck)',
+    levels: ['expert'],
+    hand: ['4H', '11C'],
+    piles: { S: [1, 13], H: [5, 13], C: [1, 10], D: [1, 13] },
+    cardsLeft: [2, 2, 2, 1],
+    calls: { 1: { call: 'unsure', cardsLeft: 2 }, 2: { call: 'unsure', cardsLeft: 2 }, 3: { call: 'unsure', cardsLeft: 1 } },
+    history: [],
+    expect: ['4H'],
+  },
 ];
 
 /** Is the card one of the step's acceptable cards? */
@@ -60,7 +101,8 @@ const stepText = step => (Array.isArray(step) ? step.join('/') : step);
  * @returns {{name: string, ok: boolean, got: string[], expect: string[]}[]}
  */
 function runCases(pickCard, weights, level = 'hard') {
-  return CASES.map(c => {
+  // a case with levels runs only for those levels (the 4♥ case is Expert's: Hard plays by its own rules)
+  return CASES.filter(c => !c.levels || c.levels.includes(level)).map(c => {
     const hand = c.hand.slice(), got = [], history = c.history.slice(), cardsLeft = c.cardsLeft.slice();
     let piles = c.piles;
     const rnd = rng(1);

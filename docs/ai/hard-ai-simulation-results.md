@@ -160,6 +160,46 @@ Points left per round (lower is better) and share of rounds won; gaps with 95% r
 - **Hard stands further above Normal than the A.19 Hard did,** most at 3 and 4 players.
 - At 5 players the gaps are about 2 points; at 6+ Hard plays by the A.19 rules, so the gaps there are A.19's.
 
+### Round goal: what Expert plays for (Dec 16–17, 2026)
+
+From a live game: Expert played 4♥ before J♣ when J♣ first would have left it fewer points (the position is in
+`tests/ai-cases.js`). Expert does this on purpose. Its goal is the others' average points left minus its own, and 4♥ first keeps
+J♣ back, so Q♣ and K♣ (25 points) stay in the others' hands when Expert goes out (about 2.4 points better per round
+by that goal). Three other goals were measured against it in `mcsim/goals.js`.
+
+**Method:**
+- A focal bot (the port's settings, the goal varied) plays against the current Expert or the live Hard, in matches
+  to 100.
+- Each set of deals is played once from every seat. Every goal plays the same sets, and the differences are taken
+  set by set.
+- **Wins:** match wins, with ties shared. **Points:** the focal bot's points per round minus the others' average.
+- Every difference is the new goal minus the current goal, ± a 95% interval.
+- Match wins are in percentage points; points are per round, and negative is better.
+- 500 sets against Hard and 250 against Expert at each table size: 1,500–2,500 and 750–1,250 matches.
+
+| Goal | Players | vs Hard: match wins | vs Hard: points | vs Expert: match wins | vs Expert: points |
+|---|---|---|---|---|---|
+| **Current: others' average − own** | 3 | 37.9% (fair 33.3%) | −1.86 | 33.3% (itself) | 0 |
+| | 4 | 28.8% (fair 25%) | −1.07 | 25.0% (itself) | 0 |
+| | 5 | 22.8% (fair 20%) | −0.42 | 20.0% (itself) | 0 |
+| Own points only | 3 | −14.4 ± 2.3 | +4.66 ± 0.37 | −11.7 ± 2.3 | +4.44 ± 0.50 |
+| | 4 | −9.0 ± 1.8 | +2.19 ± 0.22 | −7.6 ± 1.8 | +2.33 ± 0.32 |
+| | 5 | −7.0 ± 1.5 | +1.33 ± 0.16 | −4.2 ± 1.6 | +1.36 ± 0.22 |
+| Others' average − 1.5 × own | 3 | +0.9 ± 1.2 | −0.08 ± 0.17 | +0.0 ± 1.5 | +0.19 ± 0.29 |
+| | 4 | −1.4 ± 1.2 | −0.01 ± 0.12 | +0.1 ± 1.3 | +0.15 ± 0.19 |
+| | 5 | −0.0 ± 0.9 | +0.01 ± 0.08 | −0.6 ± 1.1 | +0.06 ± 0.13 |
+| Gap to the closest rival (match totals) | 3 | −0.3 ± 1.7 | +0.30 ± 0.29 | −1.3 ± 1.8 | +0.54 ± 0.42 |
+| | 4 | −0.7 ± 1.6 | +0.38 ± 0.18 | −1.0 ± 1.7 | +0.53 ± 0.27 |
+| | 5 | −1.2 ± 1.3 | +0.25 ± 0.12 | +1.6 ± 1.5 | +0.10 ± 0.18 |
+
+**Decision:** keep the current goal.
+- **Own points only** is much worse at every size: 4–14 points fewer match wins, and 1.3–4.7 points per round
+  worse. Leaving the others with points is a large part of Expert's strength.
+- **Own × 1.5** is level with the current goal, within noise everywhere. Not clearly better, so not adopted.
+- **Closest rival** gives up 0.25–0.5 points per round in most cells, with no clear gain in match wins.
+- **Your position:** stays as Expert-only cases in `tests/ai-cases.js` (the 1-card player in each seat), expecting
+  4♥.
+
 ## What the numbers mean for spec v2.1
 
 | Spec feature | Verdict | Evidence |

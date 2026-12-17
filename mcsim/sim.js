@@ -40,7 +40,7 @@ function playRound(lineup, deck, seed, mcOpts, ctxFor, callAt) {
         const t0 = process.hrtime.bigint();
         const full = !bot.startsWith('mc8');
         const opts = Object.assign({}, mcOpts[bot] || {}, { seed: seed * 1000 + (decision++), stats });
-        if (ctxFor) opts.ctx = ctxFor(turn);
+        if (ctxFor) opts.ctx = Object.assign({}, opts.ctx || {}, ctxFor(turn)); // a match's totals join the bot's own goal
         const auditBefore = stats.auditMs || 0;
         // a call counts only while its card count is the player's current count (as the port reads AiView.calls)
         const calls = hands.map((x, i) => (decl[i] && decl[i].cardsLeft === x.length ? decl[i].call === 'sure' : null));
@@ -97,7 +97,9 @@ function playMatch(lineup, limit, seed, mcOpts, matchAware) {
   const n = lineup.length, scores = Array(n).fill(0), won = Array(n).fill(0);
   let last = Array(n).fill(0), times = [], round = 0;
   for (; round < 200; round++) {
-    const ctxFor = matchAware ? (me => ({ mode: 'limit', limit, scores: scores.slice(), roundsWon: won.slice() })) : null;
+    // matchAware true: the win-probability goal ('limit'); 'scores': only hand each bot the totals (its own goal stays)
+    const ctxFor = matchAware === 'scores' ? () => ({ scores: scores.slice(), roundsWon: won.slice(), limit })
+      : matchAware ? (me => ({ mode: 'limit', limit, scores: scores.slice(), roundsWon: won.slice() })) : null;
     const res = playRound(lineup, shuffled(seed * 1009 + round), seed * 977 + round, mcOpts, ctxFor);
     res.pts.forEach((p, i) => { scores[i] += p; });
     won[res.winner]++; last = res.pts; times = times.concat(res.times);

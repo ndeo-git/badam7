@@ -105,6 +105,17 @@ function matchShare(totals, wins, last, me) {
 }
 function utility(pts, winner, me, ctx) {
   const n = pts.length;
+  // goal experiments (2026-12-16): own points only; own points weighted 1.5 against the others' average; and the gap
+  // to the closest rival in the running match totals (ctx.scores: the totals before this round, 0s without a match)
+  if (ctx && (ctx.mode === 'own' || ctx.mode === 'own15')) {
+    let opp = 0; for (let j = 0; j < n; j++) if (j !== me) opp += pts[j];
+    return ctx.mode === 'own' ? -pts[me] / 50 : (opp / (n - 1) - 1.5 * pts[me]) / 50;
+  }
+  if (ctx && ctx.mode === 'rival') {
+    const before = ctx.scores || Array(n).fill(0);
+    let rival = Infinity; for (let j = 0; j < n; j++) if (j !== me) rival = Math.min(rival, before[j] + pts[j]);
+    return (rival - (before[me] + pts[me])) / 50;
+  }
   if (!ctx || ctx.mode === 'round' || ctx.mode === 'pts') {
     let opp = 0; for (let j = 0; j < n; j++) if (j !== me) opp += pts[j];
     const gap = (opp / (n - 1) - pts[me]) / 50; // points goal: not clipped (spec v2.2, 7.3); 50 only sets the scale

@@ -19,6 +19,7 @@ copy). Needs Node 22.12+ (it `require`s the repo's ES modules).
 | `cases.js` | runs `tests/ai-cases.js` from the repo with the Monte Carlo AI |
 | `test_sampler.js` | checks the deal sampler is uniform and valid |
 | `checks.js` | hand-made positions for calls and the tactical rule (spec 8.5) |
+| `goals.js` | which round goal Expert should play for (Dec 2026): a focal bot with goal `pts` (current), `own`, `own15` or `rival` against the current Expert or Hard in matches, seats rotated, compared set by set; `node goals.js <players> <hard\|expert> <goal> <sets> <shard> <shards>`, then `--report <players> <opp> <sets> <shards>` |
 | `seatings.js` | matches with the game's Easy, Normal, Hard and Expert: per set, all 24 seatings on the same deals; `node seatings.js <limit> [sets] [shard shards]`, then `--report <limit> [shards]` |
 
 Recommended settings for porting: K = 200 deals, `ctx = { mode: 'pts' }`, endgame on, `mc8` (the game's last 8 moves),

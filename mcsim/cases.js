@@ -8,4 +8,5 @@ const pick = (style, hand, view) => {
   const c = MC.mcPick({ me: 0, hand: h, lo, hi, first: false, sizes: view.cardsLeft, history, historyIsFull: false }, { K: 200, seed: 3, ctx: { mode: 'pts' } });
   return C.toCode(c);
 };
-for (const r of runCases(pick)) console.log(r.ok ? 'PASS' : 'FAIL', r.name, r.ok ? '' : `(played ${r.got.join(' ')})`);
+// the Monte Carlo AI is Expert: every case, the Expert-only ones too
+for (const r of runCases(pick, undefined, 'expert')) console.log(r.ok ? 'PASS' : 'FAIL', r.name, r.ok ? '' : `(played ${r.got.join(' ')})`);
