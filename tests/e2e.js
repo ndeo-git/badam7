@@ -767,7 +767,8 @@ S.settings = async () => {
   ok(/Set up your table/.test(await txt(h, '#mid')) && !(await h.isVisible('#invite')), 'a new table starts on the setup screen, invite hidden');
   ok(/How long AI players wait/.test(await txt(h, '#mid')) && /Cards you can play glow/.test(await txt(h, '#mid')), 'setup explains each setting');
   ok((await h.locator('#mid [data-a=setupok]').count()) === 2 && /Add players/.test(await txt(h, '#mid .steps')), 'setup: two steps, Next at the top and the bottom (A.18)');
-  const s0 = state(fb, code).set; ok(s0.hints === true && s0.len.t === 'open' && s0.timer === 30, 'first-time host gets the defaults', s0);
+  const s0 = state(fb, code).set; ok(s0.hints === true && s0.len.t === 'pts' && s0.len.v === 50 && s0.timer === 30, 'first-time host gets the defaults: a points limit of 50', s0);
+  ok(await h.$eval('#mid', el => { const secs = [...el.querySelectorAll('.sec')].map(x => x.textContent.trim()); const timer = [...el.querySelectorAll('[aria-label]')].findIndex(x => x.getAttribute('aria-label') === 'Turn timer'); return secs[secs.length - 1] === 'Table' && el.innerHTML.indexOf('Turn timer') < el.innerHTML.indexOf('tnrow') && timer !== null; }) && (await h.getAttribute('#mid .tnv', 'placeholder')) === 'e.g. Summer of 86', 'the Table section (name, watchers) comes last, after the turn timer; the name’s example is Summer of 86');
   const k = await join(fb, code, 'Kaka');
   ok(/Asha is setting up the table/.test(await txt(k, '#mid')), 'players see the host is setting up', await txt(k, '#mid'));
   // points limit: + steps by 25 (A.18), the estimate follows, typing is clamped
@@ -863,7 +864,7 @@ S.settings = async () => {
   // a brand-new phone gets the defaults
   const f = await open(fb, 'fresh'); await f.goto(ORIGIN + '/'); await f.fill('#nick', 'Mira'); await click(f, '[data-a=host]'); await f.waitForURL(/\?t=/);
   const c3 = new URL(f.url()).searchParams.get('t'); await until(() => state(fb, c3), 10000, 'fresh table');
-  const s3 = state(fb, c3).set; ok(s3.hints === true && s3.len.t === 'open' && s3.timer === 30 && s3.ai === 'normal', 'a new phone starts with the defaults', s3);
+  const s3 = state(fb, c3).set; ok(s3.hints === true && s3.len.t === 'pts' && s3.len.v === 50 && s3.timer === 30 && s3.ai === 'normal', 'a new phone starts with the defaults', s3);
   const pg = [h, kp, old, f]; ok(pg.every(p => !p.errors.length), 'no page errors (settings)', pg.map(p => p.errors));
   for (const p of pg) await p.ctxClose();
 };

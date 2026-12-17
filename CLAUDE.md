@@ -573,6 +573,11 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Order** (a commit each): the name; the limit; the watchers setting and the 👀 chip; chat and mute; join asks
     and the ✋ badge; the notices and alerts; admin; then the checks and the version.
 
+- **Next release (branch `a22`, not released; the version number is still to decide):** settings order and
+  defaults (Nikhil, 2026-12-16). The Table section (name, watchers, notices about watchers) comes last, after the turn
+  timer; the name's example is "e.g. Summer of 86"; new tables default to a points limit of 50 (open-ended for a table
+  stored without a length).
+
 - **A.22 — Admin: reach, concurrency and bandwidth**
   - **Reach:** the known circle versus outside tables.
   - **Concurrency:** peak simultaneous players; warn at 80 of Firebase's 100 connections.

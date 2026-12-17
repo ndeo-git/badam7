@@ -56,8 +56,8 @@ export const THINK_SECONDS = [1, 2, 3, 4, 5];
 export const TIMER_SECONDS = [0, 15, 20, 30, 45, 60];
 
 /**
- * A new table's settings. Hints on and the 30 s timer are the family's choice (A.2); open-ended games are the
- * natural way the family plays, so a fixed length is opt-in.
+ * A new table's settings. Hints on and the 30 s timer are the family's choice (A.2). A points limit of 50 is the
+ * default length (Nikhil, 2026-12-16: a short match, about 3 rounds with 4 players); open-ended is one tap away.
  * @type {Settings}
  */
 export const DEFAULT_SETTINGS = {
@@ -66,7 +66,7 @@ export const DEFAULT_SETTINGS = {
   aiThinkSeconds: 2,
   turnTimerSeconds: 30,
   aiLevel: 'normal',
-  length: { type: 'open', value: 0 },
+  length: { type: 'pts', value: 50 },
   maxPlayers: 8, // every table seats up to 8, as before A.21: the lobby fills as people come
   watchers: 'link',
   watchersChat: true,
@@ -115,6 +115,7 @@ export function settingsOf(gameState) {
   return {
     ...DEFAULT_SETTINGS,
     maxPlayers: OLD_TABLE_MAX_PLAYERS, // a table with no limit stored is older than A.21
+    length: { type: 'open', value: 0 }, // a table with no length stored is older than A.10: it was open-ended
     ...((gameState && gameState.settings) || {}),
   };
 }
