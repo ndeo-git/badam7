@@ -573,20 +573,95 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Order** (a commit each): the name; the limit; the watchers setting and the 👀 chip; chat and mute; join asks
     and the ✋ badge; the notices and alerts; admin; then the checks and the version.
 
-- **A.22 — Settings order and defaults** (done, live 2026-12-17, eb5755a; decided by Nikhil 2026-12-16; UI and defaults only,
+- **A.22 — Settings order and defaults** (done, live 2026-12-17, eb5755a; family test done; decided by Nikhil 2026-12-16; UI and defaults only,
   no stored keys or rules change)
   - The Table section (name, watchers, notices about watchers) comes last, after the turn timer, on the setup screen
     and in ⚙. The name's example is "e.g. Summer of 86".
   - New tables default to a points limit of 50 (about 3 rounds with 4 players). A table stored without a length
     (older than A.10) still counts as open-ended; a host's phone still remembers its last settings.
 
-- **A.23 — Admin: reach, concurrency and bandwidth**
-  - **Reach:** the known circle versus outside tables.
-  - **Concurrency:** peak simultaneous players; warn at 80 of Firebase's 100 connections.
-  - **Bandwidth** per round per table, measured from real games.
-  - Bundled with **match stats** (matches played, length chosen, ended early, champion human or AI) in one Firebase
-    rules change.
-  - Then **Host keys:** control who can start tables, and a master pause switch.
+- **A.23 — Admin: reach, concurrency and bandwidth** (plan drafted 2026-12-17, branch `a23`; open decisions marked
+  **Decide**)
+  - **Goal:** measure before A.24 changes the protocol: who plays beyond the family, how close we get to Firebase's
+    100-connection limit, and what a round really costs in downloads. Plus match stats. **One rules change** for all
+    of it; game play and the table state (`t/<code>`) don't change.
+  - **What exists today** (the plan builds on it):
+    - `stats/tables/<code>` (created), `stats/rounds/<id>/dealt|done` (players, humans, AI, duration, AI won),
+      `stats/players/<pid>` and `stats/visits/<day>/<pid>` (phones), all write-once from any page, admin-only to read.
+    - The per-table event log (`t/<code>/log`) already holds a `match` entry (how it ended, length, rounds, champion,
+      champion is AI), and it's archived on cleanup. It isn't counted anywhere, and anyone can write `t/`.
+    - Admin reads `stats`, `feedback`, `admin`, `t` and `archive` once on open; "Exclude this device" marks Nikhil's
+      phones (`admin/me`).
+    - Every page opens a Firebase connection, the landing screen too. The state is one JSON string at
+      `t/<code>/state`, rewritten whole by the host for every move, chat message and reaction; every phone at the
+      table (players and watchers) downloads each write.
+  - **Reach: the known circle versus outside tables.**
+    - **New stats:** `stats/seen/<code>/<pid>` = server time, written once by each phone the first time it opens a
+      table (seated or watching). Write-once, like the visits. Admin needs this, because nothing stored today links
+      phones to tables once a table is cleaned up.
+    - **The circle** (**Decide**; recommended): Nikhil's excluded devices, plus every phone that has been at a table
+      with one of them. A table is **known** if any phone there is in the circle, **outside** otherwise (its link was
+      passed beyond the family). Alternative: grow the circle hop by hop (friends of friends), which tends to swallow
+      everyone.
+    - **Admin:** a Reach panel: known versus outside tables and phones, per week; outside tables listed with their
+      name, players, rounds and first seen. Tables from before A.23 have no `seen` entries and count as "unknown".
+  - **Concurrency: peak simultaneous connections.**
+    - **New stats:** while a phone hosts, it writes `stats/conc/<UTC 5-minute slot>/<code>` = the number of phones
+      online at the table (players and watchers), once per slot. About 12 tiny writes an hour per table.
+    - **Admin:** "connected now" (the sum of online phones over live tables, from data admin already loads), and the
+      peak per day for the last 30 days (the sum over tables in each slot, highest slot of the day). Amber at 60,
+      red with a warning at 80 of Firebase's 100 (Spark plan).
+    - **Known undercount:** phones on the landing screen, and pages left open in a background tab, hold a connection
+      but sit at no table. Admin says so next to the number; the Firebase console's Usage tab is the true count, and
+      the plan includes one cross-check against it on a family game day.
+    - **Decide:** is the admin page the only warning (it can't send email or push without a server), or should the
+      landing page also refuse to start a new table above, say, 90? Recommended: admin only for now; the master pause
+      below covers emergencies.
+  - **Bandwidth per round per table, from real games.**
+    - The host counts, for each round: its state writes, their total size, and size × phones online at that moment
+      (each listener downloads the whole string), split into moves, chat and reactions, and everything else.
+      Added to `stats/rounds/<id>/done` as optional fields (`w` writes, `kb` written, `dl` estimated KB downloaded,
+      `chat` its share); older pages simply leave them out.
+    - **Not counted:** presence, host lease, the action queue and Firebase's own overhead (protocol and TLS, roughly
+      10–30%). Admin labels it an estimate, and the cross-check against the console's Downloads for one day gives the
+      factor.
+    - **Admin:** median and p90 KB downloaded per round, by table size; per round per phone; the share that's chat;
+      and the month's projection at the current pace. This is A.24's before-number (target under 300 KB per round
+      per table).
+  - **Match stats.**
+    - **New stats:** `stats/matches/<id>/start` {at, code, length type and value, players, humans, AI, version} when a
+      match's first round is dealt, and `.../end` {at, how (won / ended early), rounds finished, champion is AI,
+      tie-break, version} when it ends. The engine emits `matchStarted` / `matchFinished` events (facts only), and
+      sync writes them, like the round stats. The match id is the one `matchOver` already gets, made at the start.
+    - **Admin:** matches started and finished, ended early, open-ended versus rounds versus points limit (and how
+      many keep the 50 default), rounds per match, champion human or AI.
+  - **Rules change** (published before the push; accepts A.22 and A.23 pages): the new `stats/seen`, `stats/conc`
+    and `stats/matches` paths, write-once with known fields, sane sizes and the server time; optional `w`, `kb`, `dl`,
+    `chat` on `rounds/<id>/done`. Only admin reads them. `tests/rules.test.js` covers each.
+  - **Storage:** `seen` is a few bytes per phone per table; `conc` about 30 bytes per table per 5 minutes while
+    hosted. **Decide:** admin's cleanup compacts `conc` older than 90 days into one peak per day (recommended), or
+    keeps it all.
+  - **Host keys and the master pause** (**Decide**: recommended as their own release right after: A.24, so per-move
+    deltas becomes A.25 and the later phases move up by one; or keep them inside A.23):
+    - **Master pause:** a public `cfg/pause` flag (readable by all, writable by admin). While set, new tables can't
+      be created (the landing page says "New tables are paused for now; tables in progress carry on"); running
+      tables carry on. The rules refuse creating `t/<code>` while it's set, so old pages are stopped too.
+    - **Host keys:** starting a table needs a key from admin (a short code in a link, remembered on the phone).
+      Admin lists keys with a name, makes and revokes them. The rules check the key when `t/<code>` is created.
+      **Decide:** keys needed by everyone, or only once the pause or a "keys required" switch is on (recommended:
+      switch, off by default, so nothing changes for the family until it's needed).
+    - Old pages can't send a key, so with keys required they can't start tables; they still join existing ones.
+  - **Mixed versions:** A.22 pages write none of the new stats; their tables count as unknown reach and miss from
+    concurrency and bandwidth until the host updates. Nothing they read changes. `e2e mixed` against A.22 (eb5755a).
+  - **Tests:**
+    - `rules.test.js`: each new path, its fields and write-once, and A.22's writes still pass.
+    - **e2e:** a new `stats` scenario: a short match writes `seen` for every phone, `conc` once per slot (with a
+      frozen clock), round `done` with the bandwidth fields, and match `start` and `end`; admin shows the Reach,
+      Concurrency, Bandwidth and Matches panels from seeded data, including the 80 warning. `admin` updated.
+    - **Unchanged:** the replay states (stats aren't in the state) and the game screenshots; admin isn't in `shots`.
+  - **Version:** A.23. **Order** (a commit each): rules and their tests; match stats; `seen` and Reach; `conc` and
+    Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
+    console on a family game day.
 
 - **A.24 — Per-move deltas** (needs A.23's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move
