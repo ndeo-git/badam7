@@ -5,7 +5,8 @@
       ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
       "$code": {
         ".read": true,
-        ".write": true
+        ".write": "data.exists() || (root.child('cfg/pause').val() != true && (root.child('cfg/keys').val() != true || root.child('hk/' + newData.child('hk').val()).exists()))",
+        "hk": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{10}$/)" }
       }
     },
     "stats": {
@@ -18,6 +19,7 @@
           "at": { ".validate": "newData.val() == now" },
           "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
           "h": { ".validate": "newData.isString() && newData.val().matches(/^p[a-z0-9]{1,12}$/)" },
+          "k": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{10}$/) && root.child('hk/' + newData.val()).exists()" },
           "$other": { ".validate": false }
         }
       },
@@ -161,6 +163,23 @@
     "admin": {
       ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
       ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'"
+    },
+    "cfg": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "pause": { ".validate": "newData.isBoolean()" },
+      "keys": { ".validate": "newData.isBoolean()" },
+      "$other": { ".validate": false }
+    },
+    "hk": {
+      ".read": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      ".write": "auth != null && auth.token.email_verified == true && auth.token.email == 'ADMIN_EMAIL'",
+      "$key": {
+        ".validate": "$key.matches(/^[a-z0-9]{10}$/) && newData.hasChildren(['name', 'at'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+        "at": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
     }
   }
 }

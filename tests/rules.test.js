@@ -149,6 +149,60 @@ W(anon,`stats/matches/${mid}/other`,{at:TS},false,'unknown match part');
 W(anon,'stats/matches/short/start',mstart,false,'bad match id');
 W(anon,`stats/matches/${mid}`,{start:mstart},false,'whole match node');
 R(anon,'stats/matches',false);R(OTHER,'stats/conc',false);R(ADMIN,'stats/matches',true);R(ADMIN,'stats/seen',true);
+// A.24: the master pause (cfg/pause) and host keys (cfg/keys, hk/<key>); "creating" a table is its first write
+const KEY='abcdefghij',KEY2='klmnopqrst',pres={nick:'Kaka',v:3,ver:'A.24',at:TS};
+const withData=(extra,fn)=>{const before=db;db=targaryen.database(rules,{...initial,...extra,t:{...initial.t,...(extra.t||{})}}).with({debug:false});fn();db=before};
+// both switches off (no cfg): as today
+R(anon,'cfg',true,'anyone reads cfg');R(anon,'cfg/pause',true);
+W(anon,'t/fresh1/online/pab12',pres,true,'off: a new table, no key');
+W(anon,'t/fresh1/hk',KEY2,true,'off: a key-shaped hk on a new table is fine (not checked)');
+W(anon,'t/fresh1/hk','Not a key!',false,'hk must look like a key');W(anon,'t/fresh1/hk',12,false,'hk must be a string');
+W(anon,'cfg/pause',true,false,'anon cannot pause');W(OTHER,'cfg/keys',true,false,'another account cannot require keys');W(FAKE,'cfg/pause',true,false,'unverified admin email');
+W(ADMIN,'cfg/pause',true,true,'admin pauses');W(ADMIN,'cfg/pause',null,true,'admin unpauses');W(ADMIN,'cfg/keys',true,true,'admin requires keys');
+W(ADMIN,'cfg/pause','yes',false,'pause is a boolean');W(ADMIN,'cfg/other',1,false,'unknown cfg field');
+R(anon,'hk',false,'nobody lists keys');R(anon,'hk/'+KEY,false,'nobody reads a key');R(OTHER,'hk',false);R(ADMIN,'hk',true);
+W(anon,'hk/'+KEY,{name:'Me',at:1},false,'anon cannot make a key');
+W(ADMIN,'hk/'+KEY,{name:'Pune cousins',at:TS},true,'admin makes a key');
+W(ADMIN,'hk/ABC',{name:'x',at:1},false,'bad key shape');W(ADMIN,'hk/'+KEY,{name:'',at:1},false,'empty name');
+W(ADMIN,'hk/'+KEY,{name:'x'.repeat(41),at:1},false,'long name');W(ADMIN,'hk/'+KEY,{name:'x'},false,'missing at');
+W(ADMIN,'hk/'+KEY,{name:'x',at:1,uses:3},false,'extra key field');
+// tables per key (admin-only stats): k must name a key that exists
+withData({hk:{[KEY]:{name:'Pune',at:1}}},()=>{
+  W(anon,'stats/tables/abc123',{at:TS,v:'A.24',h:'pab12',k:KEY},true,'table stat with its key');
+  W(anon,'stats/tables/abc123',{at:TS,v:'A.24',k:KEY2},false,'a key that does not exist (or was revoked)');
+  W(anon,'stats/tables/abc123',{at:TS,v:'A.24',k:'../hk'},false,'k must look like a key');
+});
+// paused
+withData({cfg:{pause:true},hk:{[KEY]:{name:'Pune',at:1}},t:{live1:{state:'{"seats":[]}',online:{pa:{nick:'A'}},host:{k:'pa'}}}},()=>{
+  W(anon,'t/fresh2/online/pab12',pres,false,'paused: a new table is refused');
+  W(anon,'t/fresh2/hk',KEY,false,'paused: a valid key does not help');
+  W(anon,'t/fresh2/acts/-x',{k:'pab12'},false,'paused: no queue write to a missing table (a cleaned-up link)');
+  W(anon,'t/fresh2',{state:'{}'},false,'paused: no whole-table write');
+  W(anon,'t/live1/state','{"seats":[1]}',true,'paused: a table in progress carries on');
+  W(anon,'t/live1/online/pnew1',pres,true,'paused: someone joins a table in progress');
+  W(anon,'t/live1/online/pa',null,true,'paused: leaving');
+  W(anon,'t/live1/acts/-y',{k:'pa'},true,'paused: a request to the host');
+  W(anon,'t/live1/host',{k:'pnew1'},true,'paused: host takeover');
+  W(ADMIN,'t/live1',null,true,'paused: cleanup still removes tables');
+  R(anon,'t/live1',true,'paused: tables stay readable');
+});
+// keys required
+withData({cfg:{keys:true},hk:{[KEY]:{name:'Pune',at:1}},t:{live2:{state:'{}',online:{pa:{nick:'A'}}},keyed:{hk:KEY,online:{pb:{nick:'B'}}}}},()=>{
+  W(anon,'t/fresh3/hk',KEY,true,'keys: a new table with a valid key (its first write)');
+  U(anon,'t/fresh3',{hk:KEY,'online/pab12':pres},true,'keys: key and presence in one update');
+  W(anon,'t/fresh3/online/pab12',pres,false,'keys: a new table without a key');
+  W(anon,'t/fresh3/hk',KEY2,false,'keys: a key that does not exist (revoked)');
+  W(anon,'t/fresh3/hk','ABCDEFGHIJ',false,'keys: a malformed key');
+  W(anon,'t/fresh3/hk',KEY+'/name',false,'keys: a path inside a key is not a key');
+  W(anon,'t/fresh3',{state:'{}'},false,'keys: a whole new table without a key (an A.23 page)');
+  W(anon,'t/live2/online/pnew2',pres,true,'keys: joining a table in progress needs no key');
+  W(anon,'t/live2/state','{"x":1}',true,'keys: playing needs no key');
+  W(anon,'t/keyed/hk',null,true,'keys: the creator deletes the key once its presence is written');
+});
+withData({cfg:{keys:true,pause:true},hk:{[KEY]:{name:'Pune',at:1}}},()=>{W(anon,'t/fresh4/hk',KEY,false,'paused with keys: refused')});
+withData({cfg:{keys:false,pause:false}},()=>{W(anon,'t/fresh5/online/pab12',pres,true,'switches stored as false: as off')});
+// A.23 pages' first writes still pass with both switches off
+W(anon,'t/fresh6/online/pab12',{nick:'K',v:3,ver:'A.23',at:TS},true,'A.23 presence on a new table');W(anon,'t/fresh6/host',{k:'pab12',at:TS},true,'A.23 host lease on a new table');
 // A.22 pages' writes still pass
 W(anon,'stats/tables/abc123',{at:TS,v:'A.22'},true,'A.22 table');W(anon,`stats/rounds/${rid}/done`,{...done,v:'A.22'},true,'A.22 done');
 W(anon,'junk',1,false,'root junk');

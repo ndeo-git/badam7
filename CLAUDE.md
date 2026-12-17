@@ -672,8 +672,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
     console on a family game day.
 
-- **A.24 — Host keys and the master pause** (decided by Nikhil 2026-12-17; plan drafted 2026-12-17, open points
-  below; one rules change; branch `a24`)
+- **A.24 — Host keys and the master pause** (decided by Nikhil 2026-12-17; plan drafted and its open points
+  decided the same day; one rules change; branch `a24`)
   - **Goal:** two emergency levers for admin, both off by default, so nothing changes for the family until one is
     needed: stop new tables (the pause), or let only people with a key start them (host keys). Tables in progress
     always carry on, and anyone can still join an existing table by its link.
@@ -696,8 +696,9 @@ Done phases and their detailed plans: CHANGELOG.md.
     - `cfg/pause` (true or absent): readable by everyone, written by admin only.
     - **New pages** read it before "Start a new table" / "Start my own table" and when a link or "Reopen" finds no
       table. While it's set, the landing screen shows "New tables are paused for now; tables in progress carry on"
-      in place of "Start a new table"; links to existing tables work as usual. A page that loses the race (the pause
-      is set while it creates) shows the same message.
+      in place of "Start a new table"; links to existing tables work as usual. A link to a table that no longer
+      exists (cleaned up), "Reopen my last table" for one, and a page that loses the race (the pause is set while it
+      creates) all show the same paused message, never "connecting…" (decided).
     - **Older pages** (A.23 and before) are stopped by the rules: their writes to a new code are refused. What they
       show then is measured in e2e (probably "connecting…"); acceptable for an emergency switch, and their update
       banner brings them to A.24.
@@ -720,18 +721,14 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Admin:** in "Host access": the "Keys required" switch (it warns if no key exists yet), "Make a key" (name),
       and the list: name, made, tables started with it, last used, Revoke (with a confirmation).
     - **Tables per key:** `stats/tables/<code>` gains an optional `k`, the key (validated against `hk/`;
-      stats are admin-only to read). Open point 2.
-  - **Open points** (for Nikhil):
-    1. **The key stays readable in the table.** Anyone who opens the table link can read `t/<code>/hk`, and so could
-       reuse the key. Options: (a) accept it (keys are for friends; revoke if one spreads); (b) the host deletes
-       `hk` from the table right after its presence is written (a moment's exposure; the rules allow the delete
-       because the table exists by then). Proposed: (b).
-    2. **Counting tables per key** for admin: the creator writes the key into `stats/tables/<code>` (`k`, validated
-       against `hk/`; stats are admin-only to read). Proposed: yes; it's how admin shows "tables started" per key.
-    3. **Keys and developer devices:** with keys required, developer devices need a key too (one named "Nikhil").
-       Proposed: yes, no exception, so the rules stay simple.
-    4. **The pause for links to cleaned-up tables:** they count as new tables and are refused. Proposed: yes (the
-       pause means no new tables at all).
+      stats are admin-only to read; decided).
+  - **Decided** (Nikhil, 2026-12-17):
+    1. **The key leaves the table at once:** the creating phone deletes `t/<code>/hk` right after its presence is
+       written (the rules allow it: the table exists by then). A watcher who opens the link afterwards can't read it
+       (e2e checks it).
+    2. **Tables per key** are counted in admin-only stats (`k` on `stats/tables/<code>`).
+    3. **No exception for developer devices:** with keys required they need a key too (one named "Nikhil").
+    4. **The pause blocks every new table,** links to cleaned-up tables included; those show the paused message.
   - **Rules change** (published before the push; accepts A.23 and A.24 pages while both switches are off):
     - `cfg`: `.read: true`; `pause` and `keys` booleans, written by admin only.
     - `hk/<key>`: admin only to read and write; {name (1–40 characters), at}.
@@ -748,7 +745,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **e2e:** a new `access` scenario: the pause (the landing message, an existing table still plays and accepts a
       join, a new code and a cleaned-up link refused, an A.23 page refused), the key link (saved, address bar
       cleaned), starting with a key, no key, a revoked key (message, key forgotten), the key gone from the table
-      (point 1), and admin's panel (both switches, making, listing and revoking a key, tables per key).
+      (a watcher who opens the link afterwards can't read it), and admin's panel (both switches, making, listing and revoking a key, tables per key).
     - **Screens:** the landing and game screens stay identical with both switches off; admin's shots (09, 13) shift
       for the new panel; the replay stays identical.
   - **Version:** A.24. **Order** (a commit each): rules and their tests; the pause (pages, then admin); host keys
