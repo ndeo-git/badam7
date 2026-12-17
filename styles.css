@@ -2384,6 +2384,25 @@ button.next {
   color: #3a1a00;
   border-color: #0002;
 }
+/* a gentle pulse while any ask waits (the badge only shows then); silent: the chime already told the host */
+.tchip.ask {
+  animation: askpulse 2.4s ease-in-out infinite;
+}
+@keyframes askpulse {
+  50% {
+    box-shadow:
+      0 2px 6px #0003,
+      0 0 0 5px #f2a90055;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tchip.ask {
+    animation: none;
+    box-shadow:
+      0 2px 6px #0003,
+      0 0 0 3px #f2a90088;
+  }
+}
 #joinpanel {
   max-height: calc(100svh - 64px);
   overflow-y: auto;

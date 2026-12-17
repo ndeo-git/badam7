@@ -1116,6 +1116,9 @@ S.watchers = async () => {
   await until(async () => /Ask to join/.test(await txt(r, '#mid')), 8000, 'the players-only card offers Ask to join'); await click(r, '#mid [data-a=join]');
   await until(async () => (await txt(h, '#jbadge')) === '✋ 1 wants to join', 8000, 'the host’s ✋ badge');
   ok(await h.isHidden('#ask') && (await h.getAttribute('#notice', 'data-asked')) === '1', 'no popup; one quiet notice', await h.getAttribute('#notice', 'data-asked'));
+  { const anim = () => h.$eval('#jbadge', el => getComputedStyle(el).animationName);
+    ok((await anim()) === 'askpulse', 'the ✋ badge pulses while an ask waits', await anim());
+    await h.emulateMedia({ reducedMotion: 'reduce' }); ok((await anim()) === 'none', 'reduced motion: no pulse, a steady ring', await anim()); await h.emulateMedia({ reducedMotion: 'no-preference' }); }
   ok(/Asked to join: waiting for the host/.test(await txt(r, '#mid')), 'Rohan sees he asked');
   const p2 = await open(fb, 'watcher:Priya', { pid: 'ppriya01', ls: { 'sl.nick': 'Priya' } }); await p2.goto(ORIGIN + '/?t=' + code);
   await until(async () => /Ask to join/.test(await txt(p2, '#mid')), 8000, 'Priya’s card'); await click(p2, '#mid [data-a=join]');
