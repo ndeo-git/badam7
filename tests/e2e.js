@@ -1480,8 +1480,8 @@ S.access = async () => {
   const made = Object.keys(fb.get('hk')).find(k => fb.get('hk/' + k).name === 'Nagpur <b>mavshi</b>');
   await a.waitForSelector('#newkey');
   ok(/^[a-z0-9]{10}$/.test(made) && typeof fb.get('hk/' + made).at === 'number' && (await txt(a, '#newkey')).includes('?key=' + made) && !(await a.locator('#newkey b b').count()), 'the new key: its link shown, its name escaped', await txt(a, '#newkey'));
-  await click(a, `[data-a=krevoke][data-k=${made}]`); await until(() => !fb.get('hk/' + made), 5000, 'key revoked');
-  ok(!pages.some(p => p.errors.length), 'no page errors (access)', pages.map(p => p.errors));
+  await click(a, `[data-a=krevoke][data-k="${made}"]`); await until(() => !fb.get('hk/' + made), 5000, 'key revoked');
+  ok(!pages.some(p => p !== old && p.errors.length), 'no page errors (access; the older page’s own refusals aside)', pages.map(p => p.errors));
   for (const p of [...pages, h, m1, j1]) await p.ctxClose();
 };
 

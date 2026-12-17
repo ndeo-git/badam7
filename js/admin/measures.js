@@ -11,8 +11,8 @@
  * Used by: admin/admin.js. Never put here: DOM or Firebase code.
  */
 
-import { CONC_SLOT_MS } from '../sync/usage.js?v=A.23';
-import { PLAYER_ID_PATTERN } from '../sync/stats.js?v=A.23';
+import { CONC_SLOT_MS } from '../sync/usage.js?v=A.24';
+import { PLAYER_ID_PATTERN } from '../sync/stats.js?v=A.24';
 
 /** Firebase's Spark plan allows 100 simultaneous connections; admin turns amber and then warns before that. */
 export const CONNECTION_LIMIT = 100;

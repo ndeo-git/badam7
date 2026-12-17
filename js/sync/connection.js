@@ -12,13 +12,13 @@
  * Never put here: DOM code.
  */
 
-import { session, now } from '../session.js?v=A.23';
-import { storage } from '../storage.js?v=A.23';
-import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.23';
-import { fromStored, toStored, SAVED_SETTINGS, ACTION } from '../model/schema.js?v=A.23';
-import { validSavedSettings } from '../model/settings.js?v=A.23';
-import { seatOfPlayer, turnDeadline, moveForTurn } from '../engine/round.js?v=A.23';
-import { leaveSeat } from '../engine/match.js?v=A.23';
+import { session, now } from '../session.js?v=A.24';
+import { storage } from '../storage.js?v=A.24';
+import { VERSION, PAGE_PROTOCOL } from '../version.js?v=A.24';
+import { fromStored, toStored, SAVED_SETTINGS, ACTION } from '../model/schema.js?v=A.24';
+import { validSavedSettings } from '../model/settings.js?v=A.24';
+import { seatOfPlayer, turnDeadline, moveForTurn } from '../engine/round.js?v=A.24';
+import { leaveSeat } from '../engine/match.js?v=A.24';
 import {
   newGameState,
   applyPlayerAction,
@@ -26,7 +26,7 @@ import {
   applyHostControl,
   takeOverAsHost,
   dropAsksOfAbsent,
-} from '../engine/actions.js?v=A.23';
+} from '../engine/actions.js?v=A.24';
 import {
   newRoundStatsId,
   recordRoundDealt,
@@ -37,7 +37,7 @@ import {
   recordMatchFinished,
   recordConcurrency,
   appendTableLog,
-} from './stats.js?v=A.23';
+} from './stats.js?v=A.24';
 import {
   LEASE_CHECK_MS,
   HOST_WRITE_STALE_MS,
@@ -46,7 +46,7 @@ import {
   WAKE_HOLD_MS,
   nextLease,
   creatorHandBack,
-} from './host.js?v=A.23';
+} from './host.js?v=A.24';
 import {
   TABLE_CLOSED_AFTER_MS,
   tableRefs,
@@ -54,8 +54,8 @@ import {
   writeStoredState,
   announcePresence,
   sendAction,
-} from './table.js?v=A.23';
-import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.23';
+} from './table.js?v=A.24';
+import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.24';
 import {
   startRoundUsage,
   finishRoundUsage,
@@ -63,9 +63,9 @@ import {
   utf8Bytes,
   concSlot,
   CONC_CHECK_MS,
-} from './usage.js?v=A.23';
-import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.23';
-import { readAccess, savedHostKey, forgetHostKey } from './access.js?v=A.23';
+} from './usage.js?v=A.24';
+import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.24';
+import { readAccess, savedHostKey, forgetHostKey } from './access.js?v=A.24';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../engine/round.js').EngineEnv} EngineEnv */

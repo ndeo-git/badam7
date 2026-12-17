@@ -12,8 +12,8 @@
  * Never put here: DOM, Firebase, Date.now() or Math.random(). The random function is always passed in.
  */
 
-import { fitsPiles, growPiles, canGoOutAlone } from './rules.js?v=A.23';
-import { expertPick, EXPERT_MAX_PLAYERS } from './expert.js?v=A.23';
+import { fitsPiles, growPiles, canGoOutAlone } from './rules.js?v=A.24';
+import { expertPick, EXPERT_MAX_PLAYERS } from './expert.js?v=A.24';
 
 /** @typedef {import('../../model/schema.js').Card} Card */
 /** @typedef {import('../../model/schema.js').Piles} Piles */

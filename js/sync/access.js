@@ -10,8 +10,8 @@
  * (the screens own it).
  */
 
-import { storage } from '../storage.js?v=A.23';
-import { HOST_KEY_PATTERN } from './stats.js?v=A.23';
+import { storage } from '../storage.js?v=A.24';
+import { HOST_KEY_PATTERN } from './stats.js?v=A.24';
 
 /** Where this browser keeps its host key (per browser, like the developer-device mark). */
 const HOST_KEY_STORAGE = 'sl.hkey';

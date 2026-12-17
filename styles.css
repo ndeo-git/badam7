@@ -1521,13 +1521,13 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
-.hkin {
-  flex: 1 1 8em;
-  min-width: 0;
-}
 input:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
+}
+.hkin {
+  flex: 1 1 8em;
+  min-width: 0;
 }
 .btns {
   display: flex;
