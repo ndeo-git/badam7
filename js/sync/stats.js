@@ -11,8 +11,8 @@
  * Never put here: game rules or DOM code.
  */
 
-import { toStored, LOG_ENTRY, FEEDBACK } from '../model/schema.js?v=A.22';
-import { VERSION } from '../version.js?v=A.22';
+import { toStored, LOG_ENTRY, FEEDBACK } from '../model/schema.js?v=A.23';
+import { VERSION } from '../version.js?v=A.23';
 
 /** A player id as the rules accept it ('p' + up to 12 lowercase letters or digits). */
 export const PLAYER_ID_PATTERN = /^p[a-z0-9]{1,12}$/;

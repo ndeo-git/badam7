@@ -664,7 +664,7 @@ Done phases and their detailed plans: CHANGELOG.md.
       Concurrency, Bandwidth and Matches panels from seeded data, including the 80 warning. `admin` updated.
     - **Replay:** the states gain one key, `msid` (the match's stats id, kept in the state so a new host can record
       the end); nothing else changes. Re-record its baseline from A.22 first, then compare. The game screenshots stay
-      identical; admin isn't in `shots`.
+      identical; the two admin screenshots (09, 13) shift by about a pixel as the page above them grows.
   - **Version:** A.23. **Order** (a commit each): rules and their tests; match stats; `seen` and Reach; `conc` and
     Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
     console on a family game day.

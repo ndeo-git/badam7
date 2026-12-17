@@ -14,8 +14,8 @@
  * Never put here: Firebase code; changes go through controls.js to the host.
  */
 
-import { session } from '../session.js?v=A.22';
-import { storage } from '../storage.js?v=A.22';
+import { session } from '../session.js?v=A.23';
+import { storage } from '../storage.js?v=A.23';
 import {
   DEFAULT_SETTINGS,
   THINK_SECONDS,
@@ -24,12 +24,12 @@ import {
   WATCHER_OPTIONS,
   lengthText,
   estimateText,
-} from '../model/settings.js?v=A.22';
-import { byId, escapeHtml } from './dom.js?v=A.22';
-import { isSoundOn } from './sound.js?v=A.22';
-import { openFeedback } from './feedback.js?v=A.22';
-import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.22';
-import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.22';
+} from '../model/settings.js?v=A.23';
+import { byId, escapeHtml } from './dom.js?v=A.23';
+import { isSoundOn } from './sound.js?v=A.23';
+import { openFeedback } from './feedback.js?v=A.23';
+import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.23';
+import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.23';
 
 /** @typedef {'rounds'|'pts'} CustomLengthType */
 
