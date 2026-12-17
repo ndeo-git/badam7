@@ -573,12 +573,14 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Order** (a commit each): the name; the limit; the watchers setting and the 👀 chip; chat and mute; join asks
     and the ✋ badge; the notices and alerts; admin; then the checks and the version.
 
-- **Next release (branch `a22`, not released; the version number is still to decide):** settings order and
-  defaults (Nikhil, 2026-12-16). The Table section (name, watchers, notices about watchers) comes last, after the turn
-  timer; the name's example is "e.g. Summer of 86"; new tables default to a points limit of 50 (open-ended for a table
-  stored without a length).
+- **A.22 — Settings order and defaults** (done, live 2026-12-17; decided by Nikhil 2026-12-16; UI and defaults only,
+  no stored keys or rules change)
+  - The Table section (name, watchers, notices about watchers) comes last, after the turn timer, on the setup screen
+    and in ⚙. The name's example is "e.g. Summer of 86".
+  - New tables default to a points limit of 50 (about 3 rounds with 4 players). A table stored without a length
+    (older than A.10) still counts as open-ended; a host's phone still remembers its last settings.
 
-- **A.22 — Admin: reach, concurrency and bandwidth**
+- **A.23 — Admin: reach, concurrency and bandwidth**
   - **Reach:** the known circle versus outside tables.
   - **Concurrency:** peak simultaneous players; warn at 80 of Firebase's 100 connections.
   - **Bandwidth** per round per table, measured from real games.
@@ -586,13 +588,13 @@ Done phases and their detailed plans: CHANGELOG.md.
     rules change.
   - Then **Host keys:** control who can start tables, and a master pause switch.
 
-- **A.23 — Per-move deltas** (needs A.22's measurements)
+- **A.24 — Per-move deltas** (needs A.23's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move
     chat, history and logs out of the per-move payload. Target: under 300 KB per round per table.
-  - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.22's measurements for before and
+  - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.23's measurements for before and
     after.
 
-- **A.24 — Voice chat** (after A.23)
+- **A.25 — Voice chat** (after A.24)
   - **Opt-in voice per table**, off by default. Each player turns it on for themselves.
   - **How:** a WebRTC mesh between the players (3–6), with Firebase for signalling (offers, answers, ICE candidates
     under the table) and a TURN relay as the fallback when phones can't connect directly.
@@ -658,6 +660,12 @@ Done phases and their detailed plans: CHANGELOG.md.
 - **AI lab:** the Monte Carlo AI itself moved up to Expert AI (above), since it runs on the host phone within the
   time budget. Left for after the server-side game: ISMCTS, self-play tuning, a learned match win probability
   (spec v2.2, 11.1), measured in `mcsim` against the Monte Carlo AI.
+  - **Match-context goal** (Nikhil, 2026-12-17; can run in `mcsim` any time): Expert's goal weights its own points by
+    a factor k against the others' average, with k rising near the points limit or in a match's final rounds (k = 1
+    is today's goal). The plain goals (own only, own × 1.5, closest rival) gave no gain over a whole match
+    (`docs/ai/hard-ai-simulation-results.md`, "Round goal"), so measure where the context should matter: the
+    closing-round decisions (rounds where someone may reach the limit) and match wins, with `mcsim/goals.js`, against
+    the current Expert and Hard at 3–5 players. Adopt only if it clearly beats the current goal on match wins.
 
 - **Research** (`mcsim/` in this repo; can run alongside)
   - The fast simulator is `mcsim/`; next: information-set Monte Carlo search, self-play learning, and a strategy

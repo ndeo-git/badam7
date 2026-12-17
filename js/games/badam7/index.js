@@ -9,9 +9,9 @@
  * Never put here: DOM, Firebase, Date.now() or Math.random().
  */
 
-import { fullDeck, shuffle, CARD_PATTERN } from '../../engine/cards.js?v=A.21';
-import { OPENING_CARD, fitsPiles, emptyPiles, cardPoints, canGoOutAlone } from './rules.js?v=A.21';
-import { pickCard } from './ai.js?v=A.21';
+import { fullDeck, shuffle, CARD_PATTERN } from '../../engine/cards.js?v=A.22';
+import { OPENING_CARD, fitsPiles, emptyPiles, cardPoints, canGoOutAlone } from './rules.js?v=A.22';
+import { pickCard } from './ai.js?v=A.22';
 
 /** @typedef {import('../../model/schema.js').GameState} GameState */
 /** @typedef {import('../../model/schema.js').Card} Card */

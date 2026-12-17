@@ -63,7 +63,11 @@ async function startTable(fb, url, hostName, keepSetup) {
   await h.goto(ORIGIN + url); await h.fill('#nick', hostName); await click(h, '[data-a=host]');
   await h.waitForURL(/\?t=/); const code = new URL(h.url()).searchParams.get('t');
   await until(() => { const s = state(fb, code); return s && s.seats.length === 1; }, 15000, 'host seated');
-  if (!keepSetup) { await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 10000, 'setup screen'); await click(h, '[data-a=setupok]'); } // pages since A.10 open on the setup screen
+  if (!keepSetup) { // pages since A.10 open on the setup screen
+    await until(async () => (await h.locator('[data-a=setupok]').count()) > 0, 10000, 'setup screen');
+    // open-ended, as these flows were written for (new tables default to a 50-point limit since A.22, which can end a match after one round); `settings` checks the default
+    if (await h.locator('#mid [data-a=lent][data-t=open]').count()) { await click(h, '#mid [data-a=lent][data-t=open]'); await until(() => state(fb, code).set.len.t === 'open', 5000, 'open-ended'); }
+    await click(h, '[data-a=setupok]'); }
   return { h, code };
 }
 async function join(fb, code, name, file = '/') {

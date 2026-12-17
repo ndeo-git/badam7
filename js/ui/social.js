@@ -10,15 +10,15 @@
  * Never put here: game rules; host decisions go through controls.js.
  */
 
-import { session } from '../session.js?v=A.21';
-import { VERSION } from '../version.js?v=A.21';
-import { isNewerVersion } from '../sync/updates.js?v=A.21';
-import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.21';
-import { standings, seatIndexById } from '../engine/match.js?v=A.21';
-import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.21';
-import { ding, sureDing } from './sound.js?v=A.21';
-import { drawChips, flashEndsAt } from './board.js?v=A.21';
-import { isFinale, showOpen } from './show.js?v=A.21';
+import { session } from '../session.js?v=A.22';
+import { VERSION } from '../version.js?v=A.22';
+import { isNewerVersion } from '../sync/updates.js?v=A.22';
+import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.22';
+import { standings, seatIndexById } from '../engine/match.js?v=A.22';
+import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.22';
+import { ding, sureDing } from './sound.js?v=A.22';
+import { drawChips, flashEndsAt } from './board.js?v=A.22';
+import { isFinale, showOpen } from './show.js?v=A.22';
 import {
   game,
   mySeat,
@@ -30,7 +30,7 @@ import {
   PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
   tableSeatLimit,
-} from './view.js?v=A.21';
+} from './view.js?v=A.22';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reactions (A.4): fly from the sender's chip to the middle of the board, with a trail and the sender's name
