@@ -3,8 +3,8 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.20 (Hard plays with Monte Carlo simulations; three levels: Easy, Normal, Hard), live since
-  2026-12-15.
+- **Current version:** A.21 (table name, watchers: the 👀 chip, the ✋ join badge, join notices and alerts), live
+  since 2026-12-16.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -472,8 +472,8 @@ Done phases and their detailed plans: CHANGELOG.md.
       ignores 3-card calls (harmless; it could use them).
 
 - **A.21 — Table identity and watchers** (friends' link tables; plan drafted and decided with Nikhil 2026-12-15;
-  built and tested on branch `a21` 2026-12-15, version A.21 there; not pushed: waits for Nikhil's go, then the family
-  test. As built: CHANGELOG.md)
+  done, live 2026-12-16, 2b19e2d; family test next. As built: CHANGELOG.md. Changed after the plan: no players-per-table
+  setting, every table seats up to 8; the ✋ badge pulses gently while an ask waits)
   - **What exists today** (the plan builds on it):
     - Anyone with the link can watch: a phone at the table without a seat sees the board, never hands ("You're
       watching this round"), and can take a seat in the lobby before a match starts.
@@ -509,6 +509,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     - A watcher's "Ask to join" (shown whenever they can't simply sit: a match is on, a round is running, or the
       table is full) is a join question as today (`hostQuestions`, type `join`).
     - The host gets **no popup** for it: join asks collect in one badge, "✋ 3 want to join", on the host's screen.
+      The badge pulses gently while any ask waits (a steady ring with reduced motion; no sound beyond the chime).
       Tapping it opens a list, one row per asker: hand over an AI seat (with its points), a seat an AI holds for
       someone who left (second tap, as A.17), or an open seat (a new seat at the highest total, from the next deal,
       as the A.9 "new" choice). No "Not now".
