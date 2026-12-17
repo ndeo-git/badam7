@@ -3,8 +3,8 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.22 (settings order and defaults: the Table section last, a 50-point limit by default), live
-  since 2026-12-17.
+- **Current version:** A.23 (admin: reach, concurrency, bandwidth and match stats; the game length can change once a
+  match is decided), live since 2026-12-17.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -585,7 +585,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     (older than A.10) still counts as open-ended; a host's phone still remembers its last settings.
 
 - **A.23 — Admin: reach, concurrency and bandwidth** (plan drafted 2026-12-17 and decided with Nikhil the same
-  day; branch `a23`)
+  day; done, live 2026-12-17, 5783141, rules published first; family test and the Firebase console cross-check next)
   - **Goal:** measure before A.25 changes the protocol: who plays beyond the family, how close we get to Firebase's
     100-connection limit, and what a round really costs in downloads. Plus match stats. **One rules change** for all
     of it; game play and the table state (`t/<code>`) don't change.
