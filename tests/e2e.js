@@ -77,7 +77,7 @@ async function join(fb, code, name, file = '/') {
   return p;
 }
 const addAI = async (h, l) => { if (l) await click(h, `[data-a=ailvl][data-l=${l}]`); await click(h, '[data-a=bot]'); }; // pick the level (radio), then Add AI player
-const statDenied = fb => fb.denied.filter(d => !/^stats\/(players|visits)\//.test(d.path)); // repeat first-visit writes are refused on purpose
+const statDenied = fb => fb.denied.filter(d => !/^stats\/(players|visits|seen|conc)\//.test(d.path)); // repeat first-visit, seen-at-table and same-slot writes are refused on purpose
 const endgame = (s, turn) => ({ ...s, rows: { S: [1, 12], H: [2, 13], C: [1, 12], D: [1, 13] }, hands: [['13S'], ['1H'], ['13C']], first: false, turn, turnAt: 0, decl: {}, anns: [] });
 
 const S = {};
@@ -104,6 +104,12 @@ S.game = async () => {
   await addAI(h, 'easy'); await until(() => state(fb, code).seats.length === 3 && state(fb, code).seats[2].lvl === 'easy', 5000, 're-added at Easy');
   await until(async () => /AI: Easy/.test(await txt(p, '#mid .sum')), 5000, 'summary follows');
   ok(!!fb.get('stats/tables/' + code) && fb.get('stats/tables/' + code).v === VER, 'table created stat', fb.get('stats/tables'));
+  const creator = state(fb, code).owner;
+  ok(/^p[a-z0-9]+$/.test(creator) && fb.get('stats/tables/' + code).h === creator, 'A.23: the table stat names its creator', [creator, fb.get('stats/tables/' + code)]);
+  await until(() => Object.keys(fb.get('stats/seen/' + code) || {}).length === 2, 5000, 'seen by both phones');
+  ok(Object.values(fb.get('stats/seen/' + code)).every(t => typeof t === 'number') && creator in fb.get('stats/seen/' + code), 'A.23: each phone is seen at the table once, with the server time', fb.get('stats/seen/' + code));
+  { const samples = Object.values(fb.get('stats/conc') || {}).map(slot => slot[code]).filter(Boolean);
+    ok(samples.length >= 1 && samples.every(x => x.n >= 1 && x.n <= 2 && typeof x.at === 'number') && samples.some(x => x.n === 2), 'A.23: the host samples the phones at the table once per 5-minute slot', fb.get('stats/conc')); }
   ok(fb.get(`t/${code}/game`) === 'badam7', 'the table stores its game id (multi-game interface)', fb.get(`t/${code}/game`));
   await click(h, '[data-a=deal]');
   await until(() => state(fb, code).phase === 'play', 10000, 'dealt');
@@ -116,6 +122,11 @@ S.game = async () => {
   await until(() => r1().done, 8000, 'done stat');
   const d = r1().done, st = state(fb, code);
   ok(d && d.n === 3 && d.humans === 2 && d.ai === 1 && d.ms > 10000 && d.aiWon === !!st.seats[st.winner].bot, 'round finished stat', d);
+  // one other phone (Kaka) listens, so the download estimate is about the KB written; chat is part of it
+  ok(d.w > 10 && d.kb > 10 && d.dl > 0.5 * d.kb && d.dl <= d.kb + 0.2 && d.chat >= 0 && d.chat <= d.dl, 'A.23: the round stat has its bandwidth (writes, KB written, KB downloaded, chat share)', d);
+  { const M = Object.values(fb.get('stats/matches') || {}).filter(m => m.start && m.start.code === code);
+    ok(M.length === 1 && M[0].start.len === 'open' && M[0].start.lv === 0 && M[0].start.n === 3 && M[0].start.humans === 2 && M[0].start.ai === 1 && M[0].start.v === VER && !M[0].end, 'A.23: the match start is recorded at its first deal (open-ended, still running)', M);
+    ok(typeof st.msid === 'string' && st.msid.length === 20, 'A.23: the state keeps the match stats id', st.msid); }
   const pl = fb.get('stats/players') || {}, day = new Date().toISOString().slice(0, 10), vis = fb.get('stats/visits/' + day) || {};
   const pids = st.seats.filter(x => !x.bot).map(x => x.k);
   ok(pids.every(k => pl[k] && pl[k].v === VER) && pids.every(k => typeof vis[k] === 'number'), 'players and visits recorded', { pl, vis, pids });
@@ -134,6 +145,8 @@ S.game = async () => {
   await click(h, '[data-a=deal]'); await until(() => state(fb, code).phase === 'play' && state(fb, code).round === 1, 10000, 'new game round 1');
   const R = fb.get('stats/rounds'), ids = Object.keys(R);
   ok(ids.length === 3 && ids.filter(i => R[i].done).length === 1 && Object.values(R).filter(r => r.dealt.round === 1).length === 2, 'abandoned round kept, new game gets a new id', R);
+  { const M = Object.values(fb.get('stats/matches') || {}).filter(m => m.start && m.start.code === code);
+    ok(M.length === 2 && M.every(m => !m.end), 'A.23: New game starts a second match record; the reset one stays without an end (not finished)', M); }
   // the host leaves mid-round: the next host finishes the round and its stats
   const rid = state(fb, code).rs.id, hostSeat = state(fb, code).seats.findIndex(x => x.name === 'Asha');
   await h.ctxClose();
@@ -142,6 +155,8 @@ S.game = async () => {
   await playOut(fb, code, [p]); // usually the prepared endgame; if Kaka took over before it was written, the whole round
   await until(() => (fb.get('stats/rounds/' + rid) || {}).done, 8000, 'done by new host');
   ok((fb.get('stats/rounds/' + rid) || {}).done.humans === 2, 'new host records the round (Asha is away, still a person)', fb.get('stats/rounds/' + rid));
+  ok(!('w' in fb.get('stats/rounds/' + rid).done) && !('dl' in fb.get('stats/rounds/' + rid).done), 'A.23: a round taken over mid-way has no bandwidth (only the dealing host measures)', fb.get('stats/rounds/' + rid).done);
+  ok(fb.get('stats/tables/' + code).h === creator, 'A.23: after the hand-off the table stat still names the creator, not the new host', fb.get('stats/tables/' + code));
   ok(statDenied(fb).length === 0, 'no refused writes', statDenied(fb).map(d => d.path + ' ' + JSON.stringify(d.value)));
   ok(!h.errors.length && !p.errors.length, 'no page errors', [...h.errors, ...p.errors]);
   await p.ctxClose();
@@ -154,7 +169,7 @@ function seedState(o) {
   const m = (w, rp) => ({ w, rp });
   return { phase: 'play', seats: [{ k: 'bot1', name: 'Aaji (AI)', bot: true, lvl: 'normal', sid: 'sid001', m: m(...o.m[0]) }, { k: P.A, name: 'Asha', sid: 'sid002', m: m(...o.m[1]) }, { k: P.K, name: 'Kaka', sid: 'sid003', m: m(...o.m[2]) }],
     hands: o.hands, rows: o.rows || { S: [1, 12], H: [2, 13], C: [1, 12], D: [1, 13] }, turn: 1, turnAt: 0, first: false, last: null, log: '', scores: o.scores, lastPts: [], round: o.round,
-    lastBy: {}, hist: [], seq: {}, chat: [], rx: null, host: 'Asha', anns: [], decl: {}, mv: 40, fr: o.fr, upd: Date.now(), set: { hints: true, hintOv: false, think: 1, timer: 30, ai: 'normal', len: o.len } };
+    lastBy: {}, hist: [], seq: {}, chat: [], rx: null, host: 'Asha', anns: [], decl: {}, mv: 40, fr: o.fr, upd: Date.now(), set: { hints: true, hintOv: false, think: 1, timer: 30, ai: 'normal', len: o.len }, ...(o.msid ? { msid: o.msid } : {}) };
 }
 async function seeded(fb, code, o) {
   fb.put(`t/${code}/state`, JSON.stringify(seedState(o)));
@@ -171,7 +186,7 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     return { ...st, phase: 'lobby', hands: [], rows: { S: null, H: null, C: null, D: null }, first: true, ...extra }; };
   const host = async code => { const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/?t=' + code);
     await until(() => (fb.get(`t/${code}/host`) || {}).k === P.A, 15000, 'Asha hosts'); await until(async () => (await h.locator('#mid [data-a=rm]').count()) === 4, 10000, 'lobby'); return h; };
-  { const code = 'aiseat'; fb.put(`t/${code}/state`, JSON.stringify(seed({}))); const h = await host(code);
+  { const code = 'aiseat'; fb.put(`t/${code}/state`, JSON.stringify(seed({ msid: '-NmAtChEaRlY00000001' }))); const h = await host(code);
     ok(!(await h.locator('[data-a=lvl]').count()) && /AI · Normal/.test(await txt(h, '#mid .seats')), 'mid-match: AI rows show a tag only');
     await click(h, '#mid [data-a=rm][data-i="0"]'); await until(async () => /Remove Aaji \(AI\)\?/.test(await txt(h, '#ask')), 5000, 'remove prompt');
     ok(/40 points \(1st\)/.test(await txt(h, '#ask')) && state(fb, code).seats.length === 4, 'prompt names the points and place; nothing removed yet', await txt(h, '#ask'));
@@ -190,6 +205,8 @@ S.aiseats = async () => { // Phase A.12: removing or adding an AI during a match
     await click(h, '#mid [data-a=rm][data-i="3"]'); await click(h, '#ask [data-c=end]'); await click(h, '#ask [data-c=end]');
     await until(() => (state(fb, code) || {}).mo, 5000, 'match ended');
     { const e = state(fb, code); ok(e.mo.how === 'early' && e.mo.rows.length === 4 && e.seats.length === 3 && e.phase === 'lobby', 'end match: standings with everyone, then the AI is gone', e.mo); }
+    await until(() => fb.get('stats/matches/-NmAtChEaRlY00000001/end'), 5000, 'early end stat');
+    { const e = fb.get('stats/matches/-NmAtChEaRlY00000001/end'); ok(e.how === 'early' && e.rd === 2 && e.bot === false, 'A.23: a match ended early is recorded as early, with its rounds and no champion', e); }
     await until(async () => /Match ended early/.test(await txt(h, '#mid')), 5000, 'standings shown');
     await click(h, '[data-a=tolobby]'); await until(() => state(fb, code).round === 0, 5000, 'new game');
     await addAI(h); await until(() => state(fb, code).seats.length === 4 && !(state(fb, code).asks || []).length, 5000, 'before round 1, Add AI is immediate again');
@@ -580,7 +597,7 @@ S.match = async () => {
   const fb = new FakeFB({});
   // 1. last of 3 rounds: an AI is champion
   { const code = 'mrounds';
-    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [15, 30, 20], m: [[1, [0, 15]], [0, [10, 20]], [1, [20, 0]]], hands: [['13S'], ['1H'], ['13C']] });
+    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [15, 30, 20], m: [[1, [0, 15]], [0, [10, 20]], [1, [20, 0]]], hands: [['13S'], ['1H'], ['13C']], msid: '-NmAtChRoUnDs0000001' });
     ok(/Round 3 of 3/.test(await txt(k, '#pts')), 'progress: Round 3 of 3', await txt(k, '#pts'));
     await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=lent][disabled]').count()) === LENS_N && /Locked until this match ends/.test(await txt(h, '#setpanel')), 'game length is locked during a match'); await click(h, '[data-a=gearx]');
     await tap(h);
@@ -589,6 +606,8 @@ S.match = async () => {
     ok(mo.how === 'won' && mo.rows[0].name === 'Aaji (AI)' && mo.rows[0].bot && mo.rows.map(x => x.total).join() === '28,30,33' && mo.fr === 3, 'AI wins the match on the lowest total', mo);
     ok(!state(fb, code).bust, 'no limit tease in a rounds match');
     { const L = Object.values(fb.get(`t/${code}/log`) || {}), x = L.find(x => x.e === 'match'); ok(x && x.how === 'won' && x.champ === 'Aaji (AI)' && x.bot === true && x.fr === 3 && x.len.t === 'rounds' && x.len.v === 3, 'log: match result', L); }
+    await until(() => fb.get('stats/matches/-NmAtChRoUnDs0000001/end'), 5000, 'match end stat');
+    { const e = fb.get('stats/matches/-NmAtChRoUnDs0000001/end'); ok(e.how === 'won' && e.rd === 3 && e.bot === true && e.tb === '' && e.v === VER && typeof e.at === 'number' && !state(fb, code).msid, 'A.23: the match end is recorded (won, 3 rounds, an AI champion) and the id leaves the state', e); }
     ok(mo.rows[0].w === 1 && Math.abs(mo.rows[0].avg - 28 / 3) < 1e-9 && mo.rows[0].worst === 15 && mo.rows[1].w === 1, 'rounds won, average, worst round', mo.rows);
     await until(async () => /champion/.test(await txt(k, '#show')), 20000, 'champion show on Kaka’s phone');
     ok(/Aaji \(AI\) is the champion/.test(await txt(k, '#show')) && (await k.locator('#show .pod .p1 .tag').count()) === 1, 'champion show names the AI, with its tag on the podium');

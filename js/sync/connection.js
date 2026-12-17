@@ -32,6 +32,10 @@ import {
   recordRoundDealt,
   recordRoundFinished,
   recordTableCreated,
+  recordSeenAtTable,
+  recordMatchStarted,
+  recordMatchFinished,
+  recordConcurrency,
   appendTableLog,
 } from './stats.js?v=A.22';
 import {
@@ -52,6 +56,14 @@ import {
   sendAction,
 } from './table.js?v=A.22';
 import { isNewerVersion, fetchLiveVersion } from './updates.js?v=A.22';
+import {
+  startRoundUsage,
+  finishRoundUsage,
+  noteStateWrite,
+  utf8Bytes,
+  concSlot,
+  CONC_CHECK_MS,
+} from './usage.js?v=A.22';
 import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.22';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
@@ -104,8 +116,13 @@ const engineEnv = {
 
 /** @param {EngineEvent} event */
 function handleEngineEvent(event) {
-  if (event.type === 'roundDealt') recordRoundDealt(statsSink, event, session.tableCode);
-  else if (event.type === 'roundFinished') recordRoundFinished(statsSink, event);
+  if (event.type === 'roundDealt') {
+    recordRoundDealt(statsSink, event, session.tableCode);
+    startRoundUsage(event.roundStatsId);
+  } else if (event.type === 'roundFinished')
+    recordRoundFinished(statsSink, event, finishRoundUsage(event.roundStatsId));
+  else if (event.type === 'matchStarted') recordMatchStarted(statsSink, event, session.tableCode);
+  else if (event.type === 'matchFinished') recordMatchFinished(statsSink, event);
   else if (event.type === 'log') {
     if (session.isHost && session.tableRef) appendTableLog(session.tableRef, event.entry, serverTimestamp);
   } else if (event.type === 'notice') screen.toast(event.text);
@@ -138,6 +155,7 @@ function rememberHostSettings(settings) {
  */
 export function sendRequest(type, data) {
   if (session.isHost) {
+    markIfChat(type);
     applyPlayerAction(
       /** @type {GameState} */ (session.gameState),
       session.playerId,
@@ -189,9 +207,33 @@ export function saveState() {
     return;
   }
   session.gameState.updatedAt = now();
-  writeStoredState(session.tableRef, toStored(session.gameState)).catch(() =>
+  const json = JSON.stringify(toStored(session.gameState));
+  // every other phone online downloads the whole string (A.23's bandwidth estimate)
+  const listeners = session.online.size - (session.online.has(session.playerId) ? 1 : 0);
+  noteStateWrite(utf8Bytes(json), listeners, writingForChat);
+  writingForChat = false;
+  writeStoredState(session.tableRef, json).catch(() =>
     screen.toast('Could not save — check your connection')
   );
+}
+
+/** The next state write is for a chat message or reaction (A.23: admin shows chat's share of the bandwidth). */
+let writingForChat = false;
+/** @param {string} type  An action code ('ch', 'rx', 'mv', …). */
+const markIfChat = type => {
+  writingForChat = type === 'ch' || type === 'rx';
+};
+
+/** The last 5-minute slot this phone sampled as host. */
+let lastConcSlot = -1;
+
+/** While this phone hosts, it records how many phones are at the table once per 5-minute slot (A.23). */
+function sampleConcurrency() {
+  if (!session.isHost || !session.presenceLoaded || !session.tableCode) return;
+  const slot = concSlot(now());
+  if (slot === lastConcSlot) return;
+  lastConcSlot = slot;
+  recordConcurrency(statsSink, slot, session.tableCode, session.online.size);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -313,7 +355,7 @@ function becomeHost() {
     );
   }
   if (!remote) {
-    recordTableCreated(statsSink, session.tableCode);
+    recordTableCreated(statsSink, session.tableCode, session.playerId);
     // the table's game, stored once beside the state (tables without it are Badam 7)
     session.tableRef
       .child('game')
@@ -356,8 +398,10 @@ function onQueuedAction(snapshot) {
   const action = snapshot.val() || {};
   snapshot.ref.remove();
   if (!session.isHost) return;
-  if (applyQueuedAction(/** @type {GameState} */ (session.gameState), fromStored(action, ACTION), engineEnv))
-    saveState();
+  const readable = fromStored(action, ACTION);
+  markIfChat(readable.type);
+  if (applyQueuedAction(/** @type {GameState} */ (session.gameState), readable, engineEnv)) saveState();
+  else writingForChat = false;
 }
 
 /** The screen stays on while this phone hosts (where the browser allows it). */
@@ -429,6 +473,9 @@ function followTable(refs) {
   session.hostRef = refs.host;
   session.actionsRef = refs.actions;
   const created = () => storage.get('sl.host.' + session.tableCode) === '1';
+  // once per page load: the rules keep the first visit's time and refuse the rest anyway
+  let seenRecorded = false;
+  setInterval(sampleConcurrency, CONC_CHECK_MS);
   session.awaitingLease = created();
   session.db.ref('.info/connected').on(
     'value',
@@ -438,6 +485,10 @@ function followTable(refs) {
         return;
       }
       announcePresence(session.tableRef, session.playerId, session.nick, serverTimestamp);
+      if (!seenRecorded) {
+        seenRecorded = true;
+        recordSeenAtTable(statsSink, session.tableCode, session.playerId);
+      }
       screen.netStatus(currentLease ? '' : 'Opening the table…');
       setTimeout(checkLease, 300);
     }
@@ -460,6 +511,7 @@ function followTable(refs) {
       };
       if (session.isHost && session.gameState && dropAsksOfAbsent(session.gameState, hostContext))
         saveState();
+      sampleConcurrency();
       screen.presenceChanged();
     }
   );

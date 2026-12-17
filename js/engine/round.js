@@ -15,7 +15,7 @@
 
 import { RANK_LABEL, SUIT_SYMBOL } from './cards.js?v=A.22';
 import { endRound, seatWaitingPlayers, aiLevelOf } from './match.js?v=A.22';
-import { settingsOf, publicAiLevel } from '../model/settings.js?v=A.22';
+import { settingsOf, publicAiLevel, lengthOf } from '../model/settings.js?v=A.22';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Card} Card */
@@ -28,7 +28,8 @@ import { settingsOf, publicAiLevel } from '../model/settings.js?v=A.22';
  * @property {() => number} now        Server time in ms (the phone's clock corrected by Firebase's offset).
  * @property {() => number} random     Like Math.random.
  * @property {(event: EngineEvent) => void} emit  Stats, log entries and notices. Performed at once, in order.
- * @property {() => string|null} newRoundStatsId  A fresh id for this round's stats, or null when offline.
+ * @property {() => string|null} newRoundStatsId  A fresh, globally unique stats id (a round's or, since A.23, a
+ *   match's), or null when offline.
  * @property {GameModule} game        The table's game.
  * @property {(playerId: string) => boolean} [isOnline]  Who is at the table right now (the host's presence list).
  */
@@ -37,6 +38,8 @@ import { settingsOf, publicAiLevel } from '../model/settings.js?v=A.22';
  * Something the outside world should do. The engine never does I/O itself.
  * @typedef {{type: 'roundDealt', roundStatsId: string, round: number, players: number, humans: number}
  *   | {type: 'roundFinished', roundStatsId: string, durationMs: number, players: number, humans: number, aiWon: boolean}
+ *   | {type: 'matchStarted', matchStatsId: string, length: import('../model/schema.js').GameLength, players: number, humans: number}
+ *   | {type: 'matchFinished', matchStatsId: string, how: 'won'|'early', finishedRounds: number, championIsAI: boolean, tieBreak: string}
  *   | {type: 'log', entry: Object<string, *>}
  *   | {type: 'notice', text: string}
  *   | {type: 'settingsChanged', settings: import('../model/schema.js').Settings}} EngineEvent
@@ -189,6 +192,7 @@ export function dealRound(gameState, env) {
   gameState.hands = env.game.dealHands(deck, players);
   while (gameState.scores.length < players) gameState.scores.push(0);
   gameState.phase = 'play';
+  const isFirstDeal = !gameState.round;
   gameState.round++;
   gameState.suddenDeathRound =
     gameState.suddenDeathSeats && gameState.suddenDeathSeats.length ? gameState.round : 0;
@@ -207,6 +211,7 @@ export function dealRound(gameState, env) {
       humans: humanCount(gameState),
     });
   }
+  if (isFirstDeal) startMatchStats(gameState, players, env);
   gameState.statusLine =
     (gameState.suddenDeathRound ? 'Sudden death' : 'Round ' + ((gameState.finishedRounds || 0) + 1)) +
     ' — ' +
@@ -221,6 +226,26 @@ export function dealRound(gameState, env) {
       seatNames: seatNames(gameState),
       aiCount: gameState.seats.filter(seat => seat.isAI).length,
     },
+  });
+}
+
+/**
+ * The match's first deal (A.23): a stats id for the whole match, kept in the state like the round's, so whichever
+ * phone hosts at the end can record how it ended. Offline, the match goes unrecorded.
+ * @param {GameState} gameState
+ * @param {number} players
+ * @param {EngineEnv} env
+ */
+function startMatchStats(gameState, players, env) {
+  const matchStatsId = env.newRoundStatsId();
+  gameState.matchStatsId = matchStatsId;
+  if (!matchStatsId) return;
+  env.emit({
+    type: 'matchStarted',
+    matchStatsId,
+    length: lengthOf(gameState),
+    players,
+    humans: humanCount(gameState),
   });
 }
 

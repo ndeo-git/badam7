@@ -96,6 +96,7 @@
  * @property {string[]|null} [suddenDeathSeats]
  * @property {number} [suddenDeathRound]
  * @property {MatchOver|null} [matchOver]
+ * @property {string|null} [matchStatsId]  This match's stats id (A.23), from its first deal until it ends.
  * @property {HostQuestion[]} [hostQuestions]
  * @property {WaitingSeat[]} [waitingSeats]   People seated at the next deal.
  * @property {Object<string, RemovedSeat>} [removedSeats]  Seats removed mid-match, by player id.
@@ -222,6 +223,7 @@ export const GAME_STATE = {
   sd: 'suddenDeathSeats',
   sdr: 'suddenDeathRound',
   mo: ['matchOver', MATCH_OVER],
+  msid: 'matchStatsId',
   asks: ['hostQuestions', { items: HOST_QUESTION }],
   wait: ['waitingSeats', { items: WAITING_SEAT }],
   gone: ['removedSeats', { values: REMOVED_SEAT }],

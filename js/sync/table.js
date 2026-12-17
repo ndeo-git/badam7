@@ -73,13 +73,12 @@ export function parseStoredState(value) {
 }
 
 /**
- * Writes the state (host only), as one JSON string.
+ * Writes the state (host only), as one JSON string. The caller stringifies it, so it can measure the size (A.23).
  * @param {*} tableRef
- * @param {*} storedState
+ * @param {string} stateJson  JSON.stringify of the stored state.
  * @returns {Promise<void>}
  */
-export const writeStoredState = (tableRef, storedState) =>
-  tableRef.child('state').set(JSON.stringify(storedState));
+export const writeStoredState = (tableRef, stateJson) => tableRef.child('state').set(stateJson);
 
 /**
  * Announces this phone at the table: name, page protocol and version (the host passes for pages without a Pass

@@ -444,6 +444,17 @@ export function finishMatch(gameState, how, champion, tieBreak, env) {
     order.unshift(champion);
   }
   const crowned = how === 'won' && champion >= 0;
+  if (gameState.matchStatsId) {
+    env.emit({
+      type: 'matchFinished',
+      matchStatsId: gameState.matchStatsId,
+      how,
+      finishedRounds: gameState.finishedRounds || 0,
+      championIsAI: crowned && !!gameState.seats[champion].isAI,
+      tieBreak: tieBreak || '',
+    });
+    gameState.matchStatsId = null;
+  }
   env.emit({
     type: 'log',
     entry: {
@@ -539,6 +550,8 @@ export function startNewGame(gameState, env) {
   gameState.round = 0;
   gameState.finishedRounds = 0;
   gameState.matchOver = null;
+  // a match ended before any round finished keeps its start record without an end: admin counts it as not finished
+  gameState.matchStatsId = null;
   gameState.suddenDeathSeats = null;
   gameState.suddenDeathRound = 0;
   gameState.removedSeats = {};

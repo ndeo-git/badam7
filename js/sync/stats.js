@@ -66,13 +66,20 @@ export function recordRoundDealt(sink, { roundStatsId, round, players, humans },
   });
 }
 
+/** The rules' ceilings for the bandwidth fields: a runaway count is clamped rather than losing the round's entry. */
+const USAGE_LIMITS = { w: 100000, kb: 1000000, dl: 10000000, chat: 10000000 };
+
 /**
- * The round finished: stats/rounds/<id>/done. A round dealt but never finished was abandoned.
+ * The round finished: stats/rounds/<id>/done. A round dealt but never finished was abandoned. Since A.23 the host
+ * that dealt it adds what the round's state writes cost (usage.js): writes, KB written, KB downloaded (estimated),
+ * and the chat's share.
  * @param {StatsSink} sink
  * @param {{roundStatsId: string, durationMs: number, players: number, humans: number, aiWon: boolean}} round
+ * @param {{w: number, kb: number, dl: number, chat: number}|null} [usage]
  */
-export function recordRoundFinished(sink, { roundStatsId, durationMs, players, humans, aiWon }) {
-  writeStat(sink, 'rounds/' + roundStatsId + '/done', {
+export function recordRoundFinished(sink, { roundStatsId, durationMs, players, humans, aiWon }, usage) {
+  /** @type {Object<string, *>} */
+  const entry = {
     at: sink.serverTimestamp(),
     ms: durationMs,
     n: players,
@@ -80,16 +87,88 @@ export function recordRoundFinished(sink, { roundStatsId, durationMs, players, h
     ai: players - humans,
     aiWon,
     v: VERSION,
+  };
+  if (usage) {
+    for (const key of /** @type {('w'|'kb'|'dl'|'chat')[]} */ (Object.keys(USAGE_LIMITS)))
+      entry[key] = Math.max(0, Math.min(USAGE_LIMITS[key], usage[key]));
+  }
+  writeStat(sink, 'rounds/' + roundStatsId + '/done', entry);
+}
+
+/**
+ * How many phones are at this table (A.23), once per 5-minute slot while a phone hosts it: stats/conc/<slot>/<code>.
+ * Admin adds up the tables in each slot for the peak.
+ * @param {StatsSink} sink
+ * @param {number} slot  usage.concSlot(server time).
+ * @param {string} tableCode
+ * @param {number} phones  Players and watchers online, the host included.
+ */
+export function recordConcurrency(sink, slot, tableCode, phones) {
+  writeStat(sink, 'conc/' + slot + '/' + tableCode, {
+    n: Math.max(0, Math.min(200, Math.round(phones))),
+    at: sink.serverTimestamp(),
   });
 }
 
 /**
- * A table was created (written by its first host): stats/tables/<code>.
+ * A table was created (written by its first host): stats/tables/<code>. Since A.23 it names the creator (h), so admin
+ * can split tables by who started them even after a hand-off or a cleanup.
  * @param {StatsSink} sink
  * @param {string} tableCode
+ * @param {string} creatorId  The creating phone's player id; left out if the rules wouldn't accept it.
  */
-export function recordTableCreated(sink, tableCode) {
-  writeStat(sink, 'tables/' + tableCode, { at: sink.serverTimestamp(), v: VERSION });
+export function recordTableCreated(sink, tableCode, creatorId) {
+  /** @type {Object<string, *>} */
+  const entry = { at: sink.serverTimestamp(), v: VERSION };
+  if (PLAYER_ID_PATTERN.test(creatorId)) entry.h = creatorId;
+  writeStat(sink, 'tables/' + tableCode, entry);
+}
+
+/**
+ * This phone opened this table (A.23): stats/seen/<code>/<pid>, seated or watching. Write-once: a later visit's
+ * write is refused by the rules and ignored, so the first visit's time stays.
+ * @param {StatsSink} sink
+ * @param {string} tableCode
+ * @param {string} playerId
+ */
+export function recordSeenAtTable(sink, tableCode, playerId) {
+  if (!PLAYER_ID_PATTERN.test(playerId)) return;
+  writeStat(sink, 'seen/' + tableCode + '/' + playerId, sink.serverTimestamp());
+}
+
+/**
+ * A match's first deal (A.23): stats/matches/<id>/start. No names: only the length chosen and the seats.
+ * @param {StatsSink} sink
+ * @param {{matchStatsId: string, length: {type: string, value: number}, players: number, humans: number}} match
+ * @param {string} tableCode
+ */
+export function recordMatchStarted(sink, { matchStatsId, length, players, humans }, tableCode) {
+  writeStat(sink, 'matches/' + matchStatsId + '/start', {
+    at: sink.serverTimestamp(),
+    code: tableCode,
+    len: length.type,
+    lv: length.value || 0,
+    n: players,
+    humans,
+    ai: players - humans,
+    v: VERSION,
+  });
+}
+
+/**
+ * The match ended (A.23): stats/matches/<id>/end. how: 'won' (a champion) or 'early' (the host ended it).
+ * @param {StatsSink} sink
+ * @param {{matchStatsId: string, how: string, finishedRounds: number, championIsAI: boolean, tieBreak: string}} match
+ */
+export function recordMatchFinished(sink, { matchStatsId, how, finishedRounds, championIsAI, tieBreak }) {
+  writeStat(sink, 'matches/' + matchStatsId + '/end', {
+    at: sink.serverTimestamp(),
+    how,
+    rd: finishedRounds,
+    bot: championIsAI,
+    tb: tieBreak,
+    v: VERSION,
+  });
 }
 
 /**
