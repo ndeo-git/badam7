@@ -26,6 +26,7 @@ import {
   estimateText,
 } from '../model/settings.js?v=A.23';
 import { byId, escapeHtml } from './dom.js?v=A.23';
+import { isMatchOn } from '../engine/match.js?v=A.23';
 import { isSoundOn } from './sound.js?v=A.23';
 import { openFeedback } from './feedback.js?v=A.23';
 import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.23';
@@ -176,7 +177,10 @@ function tableRows(explained) {
   /** @param {string} text */
   const explain = text => (explained ? text : '');
   const paceLocked = state.phase === 'play' ? 'Change between rounds' : '';
-  const lengthLocked = state.round ? 'Locked until this match ends (now ' + lengthText(length) + ')' : '';
+  // free again once the match is decided, so the host can pick the next match's length before Play again
+  const lengthLocked = isMatchOn(state)
+    ? 'Locked until this match ends (now ' + lengthText(length) + ')'
+    : '';
   const chosen = lengthDraft ? lengthDraft.type : length.type;
   const estimate = `<span class="est">${estimateText(customValue('pts'), state.seats.length)}</span>`;
   const nameRow =
@@ -330,8 +334,8 @@ export function onSettingChange(send) {
   sendSetting = send;
 }
 
-/** May the game length change now? Only the host, and only before round 1. */
-const lengthEditable = () => session.isHost && !!session.gameState && !session.gameState.round;
+/** May the game length change now? Only the host, and only while no match is on (before round 1, or once decided). */
+const lengthEditable = () => session.isHost && !!session.gameState && !isMatchOn(session.gameState);
 
 /**
  * Picked a game-length choice: Open-ended, or Rounds / Points limit at the value its box shows.

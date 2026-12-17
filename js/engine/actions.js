@@ -416,8 +416,9 @@ function answerBackOnAnotherDevice(gameState, question, choice, env) {
  */
 
 /**
- * A table setting changed by the host. Hints apply at once, even mid-round; the game length only before round 1
- * (it's locked during a match); the pace settings only between rounds. Values must be allowed ones.
+ * A table setting changed by the host. Hints apply at once, even mid-round; the game length only while no match is
+ * on (before round 1, or once the match is decided and its standings show: Play again then starts the next match with
+ * it); the pace settings only between rounds. Values must be allowed ones.
  * @param {GameState} gameState
  * @param {{field: string, value: *}} change  field: hints | playersCanChangeHints | length | aiThinkSeconds |
  *   turnTimerSeconds | aiLevel | maxPlayers | watchers | watchersChat | watcherNotices. A length is a preset index or a {type, value}; an AI level
@@ -431,7 +432,8 @@ function changeSetting(gameState, { field, value }, env) {
   if (switches.includes(field)) {
     gameState.settings = { ...settings, [field]: value === 1 };
   } else if (field === 'length') {
-    if (gameState.round) return false; // locked once round 1 is dealt
+    // locked during a match, sudden death included; not after it's decided (before A.23 it stayed locked until Play again)
+    if (isMatchOn(gameState)) return false;
     let length = null;
     if (value && typeof value === 'object')
       length = { type: String(value.type), value: value.type === 'open' ? 0 : Math.round(+value.value) };

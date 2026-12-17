@@ -665,6 +665,9 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Replay:** the states gain one key, `msid` (the match's stats id, kept in the state so a new host can record
       the end); nothing else changes. Re-record its baseline from A.22 first, then compare. The game screenshots stay
       identical; the two admin screenshots (09, 13) shift by about a pixel as the page above them grows.
+  - **Fix in A.23** (Nikhil's report, 2026-12-17; the bug dates from A.10): once a match is decided, the host can
+    change the game length before Play again, which starts the next match with it. It stays locked mid-match. An A.22
+    host keeps the lock until it updates.
   - **Version:** A.23. **Order** (a commit each): rules and their tests; match stats; `seen` and Reach; `conc` and
     Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
     console on a family game day.

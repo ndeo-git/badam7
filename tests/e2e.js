@@ -175,7 +175,7 @@ async function seeded(fb, code, o) {
   fb.put(`t/${code}/state`, JSON.stringify(seedState(o)));
   const h = await open(fb, 'host:Asha', { pid: P.A, ls: { 'sl.nick': 'Asha', ['sl.host.' + code]: '1' } }); await h.goto(ORIGIN + '/?t=' + code);
   await until(() => (fb.get(`t/${code}/host`) || {}).k === P.A, 15000, 'Asha hosts');
-  const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + '/?t=' + code);
+  const k = await open(fb, 'player:Kaka', { pid: P.K, ls: { 'sl.nick': 'Kaka' } }); await k.goto(ORIGIN + (o.kFile || '/') + '?t=' + code);
   await until(async () => (await k.locator('.chip').count()) === 3, 15000, 'Kaka sees the table'); await sleep(600);
   return { h, k };
 }
@@ -593,6 +593,23 @@ S.seatmemory = async () => {
 };
 const txt = (p, sel) => p.textContent(sel).catch(() => '');
 const inView = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; }, sel); // on screen without scrolling (A.18)
+// A.23 fix: after a match is decided the length is free again: ⚙ shows no lock, the host picks a 50-point limit
+async function pickNextLength(h, fb, code) {
+  await click(h, '#gear');
+  ok((await h.locator('#setpanel [data-a=lent]:not([disabled])').count()) === LENS_N && !/Locked until this match ends/.test(await txt(h, '#setpanel')), 'after the match: the game length is editable, no lock note', await txt(h, '#setpanel'));
+  await click(h, '#setpanel [data-a=lent][data-t=pts]'); await h.fill('#setpanel .lenv[data-t=pts]', '50'); await h.press('#setpanel .lenv[data-t=pts]', 'Enter');
+  await until(() => state(fb, code).set.len.t === 'pts' && state(fb, code).set.len.v === 50, 5000, 'next match: points limit 50');
+  await click(h, '[data-a=gearx]');
+}
+// …and Play again starts a match with it: on every phone, in the match stats, and locked again mid-match
+async function nextMatchUses50(h, fb, code, others) {
+  for (const x of others) await until(async () => /Limit 50 · highest/.test(await txt(x, '#pts')), 10000, 'the new limit on ' + x.name);
+  ok(true, 'the new match shows Limit 50 on ' + others.map(x => x.name).join(', '));
+  await until(() => Object.values(fb.get('stats/matches') || {}).some(m => m.start && m.start.code === code), 5000, 'new match stat');
+  const M = Object.values(fb.get('stats/matches')).filter(m => m.start && m.start.code === code);
+  ok(M.length === 1 && M[0].start.len === 'pts' && M[0].start.lv === 50 && !M[0].end, 'the new match’s stats record shows the 50-point limit', M);
+  await click(h, '#gear'); ok((await h.locator('#setpanel [data-a=lent][disabled]').count()) === LENS_N && /Locked until this match ends \(now points limit 50\)/.test(await txt(h, '#setpanel')), 'mid-match: locked again', await txt(h, '#setpanel')); await click(h, '[data-a=gearx]');
+}
 S.match = async () => {
   const fb = new FakeFB({});
   // 1. last of 3 rounds: an AI is champion
@@ -616,11 +633,28 @@ S.match = async () => {
     ok(/Aaji \(AI\) wins the match/.test(await txt(k, '#mid')) && /Waiting for the host/.test(await txt(k, '#mid')) && (await k.locator('#mid table tbody tr').count()) === 3, 'final standings for players', await txt(k, '#mid'));
     await until(async () => (await h.locator('[data-a=again]').count()) > 0, 25000, 'host buttons');
     await h.screenshot({ path: path.join(OUT, 'match-standings.png'), fullPage: true });
+    // A.23 fix: once the match is decided, the host can pick the next match's length before Play again
+    await pickNextLength(h, fb, code);
+    ok(state(fb, code).mo.len.t === 'rounds' && state(fb, code).mo.len.v === 3 && /Aaji \(AI\) wins the match/.test(await txt(k, '#mid')), 'the decided match keeps its own length in the standings', state(fb, code).mo.len);
     await click(h, '[data-a=again]');
     await until(() => { const s = state(fb, code); return s.phase === 'play' && s.round === 1 && !s.mo; }, 10000, 'play again deals');
     const s1 = state(fb, code);
-    ok(s1.scores.join() === '0,0,0' && s1.fr === 0 && s1.set.len.v === 3 && s1.seats.every(x => x.m.rp.length === 0), 'play again: same players and settings, scores at 0', s1);
+    ok(s1.scores.join() === '0,0,0' && s1.fr === 0 && s1.set.len.t === 'pts' && s1.set.len.v === 50 && s1.seats.every(x => x.m.rp.length === 0), 'play again: same players, scores at 0, the new length (points limit 50)', s1);
+    k.name = 'Kaka'; await nextMatchUses50(h, fb, code, [k]);
     ok(!h.errors.length && !k.errors.length, 'no page errors (rounds)', [...h.errors, ...k.errors]); await h.ctxClose(); await k.ctxClose(); }
+  // 1b. A.23 fix with an A.22 player (Kaka) and a watcher: the new length reaches every phone
+  { const code = 'mnext';
+    const { h, k } = await seeded(fb, code, { len: { t: 'rounds', v: 3 }, round: 2, fr: 2, scores: [15, 30, 20], m: [[1, [0, 15]], [0, [10, 20]], [1, [20, 0]]], hands: [['13S'], ['1H'], ['13C']], kFile: '/old.html' });
+    const w = await open(fb, 'watcher:Ravi', { pid: 'pwatch1', ls: { 'sl.nick': 'Ravi' } }); await w.goto(ORIGIN + '/?t=' + code);
+    await until(async () => (await w.locator('.chip').count()) === 3, 15000, 'the watcher sees the table');
+    k.name = `Kaka (${OLD_VER})`; w.name = 'the watcher';
+    await tap(h); await until(() => (state(fb, code) || {}).mo, 10000, 'match over');
+    await until(async () => (await h.locator('[data-a=again]').count()) > 0, 25000, 'host buttons');
+    await pickNextLength(h, fb, code);
+    await click(h, '[data-a=again]');
+    await until(() => { const s = state(fb, code); return s.phase === 'play' && s.round === 1 && !s.mo; }, 10000, 'play again deals (old player)');
+    await nextMatchUses50(h, fb, code, [k, w]);
+    ok(![h, k, w].some(x => x.errors.length), 'no page errors (next length, old player, watcher)', [h, k, w].map(x => x.errors)); for (const x of [h, k, w]) await x.ctxClose(); }
   // 2. points limit, tie on points and rounds won: fewer points in the last round wins
   { const code = 'mlimit';
     const { h, k } = await seeded(fb, code, { len: { t: 'pts', v: 100 }, round: 4, fr: 4, scores: [50, 63, 90], m: [[1, [0, 20, 10, 20]], [0, [20, 13, 15, 15]], [1, [30, 0, 30, 30]]], hands: [['13S'], ['1H'], ['13C']] });

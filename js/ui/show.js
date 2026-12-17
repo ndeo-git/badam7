@@ -114,7 +114,8 @@ export function startRoundShow() {
 function totalText(seat, isWinnerLine) {
   const state = game();
   if (state.suddenDeathRound === state.round) return '';
-  const length = gameLength();
+  // the decided match's own length: the host may already have picked the next match's (A.23)
+  const length = isGameOverShown(state) && state.matchOver ? state.matchOver.length : gameLength();
   const total = state.scores[seat] || 0;
   const over = length.type === 'pts' && total >= length.value;
   const limit = isWinnerLine && length.type === 'pts' ? ' · Limit ' + length.value : '';
