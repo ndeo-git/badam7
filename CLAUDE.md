@@ -103,6 +103,7 @@ family and relatives over WhatsApp links. No accounts for players.
   needs Java, which isn't installed.
 - **After every change:** `sh tests/check.sh [--estimate]`, about 10 minutes. It runs:
   - `node tests/rules.test.js`: the database rules, offline.
+  - `node tests/admin-measures.js`: admin's A.23 numbers offline (reach, peaks and compaction, bandwidth, matches).
   - `node tests/expert-fidelity.js` and `node tests/ai-cases.js`: Expert against `mcsim`, and Nikhil's cases for Hard
     and Expert (see "The AI on its own").
   - `node tests/e2e.js [scenario …]`: real pages in Chrome against `tests/fakefb.js`, a fake Firebase that checks
@@ -126,6 +127,9 @@ family and relatives over WhatsApp links. No accounts for players.
       (once per table with no watchers, expiry, handing over an AI seat), 44 px taps (A.21).
     - `alerts`: the join alert fires once for a burst of joins, only on the host for watchers, and never with watcher
       notices off; counted from `navigator.vibrate` and the chime's oscillator in the page (A.21).
+    - `adminstats`: admin's Reach (by creator: a table a developer device creates and hands off stays (a)), Connections
+      (the warning at 80), Bandwidth and Matches panels from seeded stats; old samples folded on open; the developer-device
+      mark, per browser (A.23).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -658,7 +662,9 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **e2e:** a new `stats` scenario: a short match writes `seen` for every phone, `conc` once per slot (with a
       frozen clock), round `done` with the bandwidth fields, and match `start` and `end`; admin shows the Reach,
       Concurrency, Bandwidth and Matches panels from seeded data, including the 80 warning. `admin` updated.
-    - **Unchanged:** the replay states (stats aren't in the state) and the game screenshots; admin isn't in `shots`.
+    - **Replay:** the states gain one key, `msid` (the match's stats id, kept in the state so a new host can record
+      the end); nothing else changes. Re-record its baseline from A.22 first, then compare. The game screenshots stay
+      identical; admin isn't in `shots`.
   - **Version:** A.23. **Order** (a commit each): rules and their tests; match stats; `seen` and Reach; `conc` and
     Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
     console on a family game day.

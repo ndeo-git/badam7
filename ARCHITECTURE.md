@@ -53,6 +53,7 @@ js/sync/table.js        t/<code>: the state string, presence, the actions queue
 js/sync/host.js         the host lease rules and their timings, as plain functions
 js/sync/stats.js        stats, the per-table event log, feedback (paths and payloads, shared with admin)
 js/sync/updates.js      "New version available"
+js/sync/usage.js        the host's measurements (A.23): each round's state writes and downloads, the 5-minute slot
 js/sync/connection.js   this phone at a table: following the state, sending requests; as host, running the engine
 
 js/ui/dom.js            element lookup, escaping, toast, bubbles, vibration
@@ -69,7 +70,9 @@ js/ui/render.js         render(): the whole screen, the middle panels (lobby's P
 js/ui/game-views.js     each game's drawing for the middle of the table, by game id
 js/ui/controls.js       every tap, key and form (one delegated click handler; no inline handlers)
 
-js/admin/admin.js       the admin page (stats, Day view, active tables, inbox, upkeep)
+js/admin/admin.js       the admin page (stats, reach, connections, bandwidth, matches, Day view, active tables, inbox, upkeep)
+js/admin/measures.js    the numbers behind admin's A.23 panels (no DOM): reach by creator and circle, daily peaks and
+                        their compaction, bandwidth per round, match stats
 js/package.json         {"type": "module"} so Node tests can load the modules; browsers never fetch it
 ```
 

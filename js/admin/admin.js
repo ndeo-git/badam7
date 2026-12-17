@@ -18,6 +18,20 @@ import { fromStored, toStored, LOG_ENTRY, FEEDBACK, ARCHIVE_SUMMARY } from '../m
 import { cleanTableName } from '../engine/actions.js?v=A.22';
 import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.22';
 import { escapeHtml as esc } from '../ui/dom.js?v=A.22';
+import {
+  reachOfTables,
+  reachByWeek,
+  circleByWeek,
+  dailyPeaks,
+  connectedNow,
+  connectionLevel,
+  sampleCompaction,
+  bandwidth,
+  matchSummary,
+  CONNECTION_LIMIT,
+  CONNECTION_WARNING,
+  SAMPLE_KEEP_DAYS,
+} from './measures.js?v=A.22';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 
@@ -198,7 +212,8 @@ async function load() {
   autoCleanupDone = true;
   try {
     const removed = await runCleanup();
-    if (removed.length) await loadData();
+    const compacted = await compactSamples();
+    if (removed.length || compacted) await loadData();
     else draw();
   } catch (error) {
     // cleanup failing must never stop the page; the button is still there
@@ -500,6 +515,186 @@ function hours(m) {
       )
     : '<p class="empty">No recorded rounds yet. Backfilled rounds have no time of day.</p>';
   return `<section class="panel"><h2>Busiest hours</h2>${body}</section>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reach, connections, bandwidth and matches (A.23; the numbers come from measures.js)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** One line under every reach view: what the estimates can't see. */
+const REACH_DISCLAIMER =
+  'Estimates: phones get reset, devices are shared, and a phone first seen after its table was cleaned up is missed.';
+
+/** The last 12 weeks, oldest first, Monday to Monday in this device's time zone. */
+function lastWeeks() {
+  const week = weekStart(now());
+  const out = [];
+  for (let back = 11; back >= 0; back--) {
+    const start = new Date(week);
+    start.setDate(start.getDate() - 7 * back);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 7);
+    out.push({ s: start.getTime(), e: end.getTime(), l: back % 2 ? '' : formatDate(start.getTime()) });
+  }
+  return out;
+}
+
+/** @param {number|null} share @returns {string} '67%', or '—' for a week without tables. */
+const percent = share => (share == null || !isFinite(share) ? '—' : Math.round(share * 100) + '%');
+
+/** A table's name, from the live table or its latest archive ('' when it has none). @param {string} code */
+function tableNameOf(code) {
+  const live = readState(data.tables[code] && data.tables[code].state);
+  if (live && live.tableName) return live.tableName;
+  const archived = latestArchive(code);
+  return (archived && archived.summary && archived.summary.tableName) || '';
+}
+
+/** Rounds dealt at a table, from the round stats. @param {string} code */
+const roundsAt = code =>
+  Object.values(data.stats.rounds || {}).filter(round => round && round.dealt && round.dealt.code === code)
+    .length;
+
+/** The Reach panel: tables by who created them (the growth metric), then the known circle as a second view. */
+function reachPanel() {
+  const developers = (data.admin && data.admin.me) || {};
+  const tables = reachOfTables(data.stats, developers);
+  const weeks = lastWeeks();
+  const byHost = reachByWeek(tables, weeks);
+  const byCircle = circleByWeek(tables, data.stats, developers, weeks);
+  const labels = weeks.map(week => week.l);
+  const tips = weeks.map(week => 'Week of ' + formatDate(week.s));
+  const rows = weeks
+    .map((week, index) => ({ week, counts: byHost[index] }))
+    .filter(row => row.counts.a + row.counts.b + row.counts.c + row.counts.unknown)
+    .reverse()
+    .map(
+      ({ week, counts }) =>
+        `<tr><td>${esc(formatDate(week.s))}</td><td class="n">${counts.a}</td><td class="n">${counts.b}</td><td class="n">${counts.c}</td><td class="n">${counts.unknown}</td><td class="n"><b>${percent(counts.shareBC)}</b></td><td class="n"><b>${percent(counts.shareC)}</b></td></tr>`
+    )
+    .join('');
+  const outsiders = tables
+    .filter(table => table.host === 'c')
+    .sort((x, y) => y.at - x.at)
+    .slice(0, 30)
+    .map(table => {
+      const name = tableNameOf(table.code);
+      return `<tr><td>${esc(table.code)}${name ? `<br><span class="note">${esc(name)}</span>` : ''}</td><td class="n">${table.phones.length}</td><td class="n">${roundsAt(table.code)}</td><td>${esc(formatTime(table.at))}</td></tr>`;
+    })
+    .join('');
+  const hasDevelopers = Object.values(developers).some(Boolean);
+  return `<section class="panel" id="reach"><h2>Reach</h2>
+ <p class="note">By who created the table: <b>(a)</b> a developer device; <b>(b)</b> another phone, with a developer device there at some point; <b>(c)</b> another phone, with no developer device ever there. Unknown: created by a page older than A.23. The shares (out of tables with a known creator) are the growth metric.</p>
+ ${hasDevelopers ? '' : '<p class="msg">No developer device is marked yet, so every table counts as (b) or (c). Mark yours under Upkeep.</p>'}
+ ${chart(
+   'Tables by who created them, per week',
+   labels,
+   [
+     { name: '(a) developer', color: 'var(--c1)', vals: byHost.map(w => w.a) },
+     { name: '(b) with a developer there', color: 'var(--c2)', vals: byHost.map(w => w.b) },
+     { name: '(c) no developer ever there', color: 'var(--c3)', vals: byHost.map(w => w.c) },
+     { name: 'Unknown', cls: 'bfp', vals: byHost.map(w => w.unknown) },
+   ],
+   tips
+ )}
+ ${rows ? `<div class="scroll"><table class="reach"><thead><tr><th>Week of</th><th class="n">(a)</th><th class="n">(b)</th><th class="n">(c)</th><th class="n">Unknown</th><th class="n">(b)+(c)</th><th class="n">(c) alone</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="empty">No tables with a recorded creator in the last 12 weeks.</p>'}
+ <h3>Tables in (c)</h3>
+ ${outsiders ? `<div class="scroll"><table class="outc"><thead><tr><th>Table</th><th class="n">Phones</th><th class="n">Rounds</th><th>Created</th></tr></thead><tbody>${outsiders}</tbody></table></div>` : '<p class="empty">None yet.</p>'}
+ <h3>Known circle (second view)</h3>
+ <p class="note">The circle is the developer devices plus every phone that has been at a table with one of them. A table is known if any phone there is in the circle, outside if none is; unknown if no phone was recorded there (older pages).</p>
+ ${chart(
+   'Tables, known or outside the circle, per week',
+   labels,
+   [
+     { name: 'Known', color: 'var(--c1)', vals: byCircle.map(w => w.known) },
+     { name: 'Outside', color: 'var(--c3)', vals: byCircle.map(w => w.outside) },
+     { name: 'Unknown', cls: 'bfp', vals: byCircle.map(w => w.unknown) },
+   ],
+   tips
+ )}
+ ${chart(
+   'Phones first seen at a table, per week',
+   labels,
+   [
+     { name: 'In the circle', color: 'var(--c1)', vals: byCircle.map(w => w.phonesKnown) },
+     { name: 'Outside', color: 'var(--c3)', vals: byCircle.map(w => w.phonesOutside) },
+   ],
+   tips
+ )}
+ <p class="note" id="reachnote">${REACH_DISCLAIMER}</p></section>`;
+}
+
+/** The Connections panel: phones at tables now, the daily peak for 30 days, and the warning at 80 of 100. */
+function connectionsPanel() {
+  const peaks = dailyPeaks(data.stats, dayKey);
+  const days = [];
+  const today = new Date(now());
+  today.setHours(0, 0, 0, 0);
+  for (let back = 29; back >= 0; back--) {
+    const start = new Date(today);
+    start.setDate(today.getDate() - back);
+    days.push({
+      s: start.getTime(),
+      key: dayKey(start.getTime()),
+      l: back % 7 === 0 ? formatDate(start.getTime()) : '',
+    });
+  }
+  const values = days.map(day => peaks[day.key] || 0);
+  const current = connectedNow(data.tables);
+  const highest = Math.max(current, ...values);
+  const level = connectionLevel(highest);
+  const warning =
+    level === 'warn'
+      ? `<p class="cwarn" role="alert">Warning: ${highest} of ${CONNECTION_LIMIT} connections${current >= CONNECTION_WARNING ? ' right now' : ' at the busiest moment of the last 30 days'}. At ${CONNECTION_LIMIT}, Firebase refuses new connections: upgrade the plan, or use the pause (A.24) before then.</p>`
+      : level === 'amber'
+        ? `<p class="camber">${highest} of ${CONNECTION_LIMIT} connections at the busiest moment: getting busy.</p>`
+        : '';
+  return `<section class="panel" id="conns"><h2>Connections</h2>${warning}
+ <p><b class="lvl-${connectionLevel(current) || 'ok'}" id="connnow">${current}</b> phone${current === 1 ? '' : 's'} at tables now, of ${CONNECTION_LIMIT} allowed (players and watchers).</p>
+ ${chart(
+   'Most phones at tables at once, per day',
+   days.map(day => day.l),
+   [{ name: 'Peak', color: 'var(--c2)', vals: values }],
+   days.map(day => formatDate(day.s))
+ )}
+ <p class="note">From each host's count of the phones at its table, every 5 minutes, added up over tables. It misses phones on the start screen and pages left open in a background tab, which hold a connection too, and tables hosted by pages older than A.23: Firebase's Usage tab has the true count.</p></section>`;
+}
+
+/** @param {number} kb @returns {string} '640 KB' or '1.4 MB'. */
+const kbWords = kb =>
+  !isFinite(kb) ? '—' : kb >= 1024 ? oneDecimal(kb / 1024) + ' MB' : Math.round(kb) + ' KB';
+
+/** The Bandwidth panel: what a round's state writes cost in downloads, by table size, and the month at this pace. */
+function bandwidthPanel() {
+  const b = bandwidth(data.stats, now());
+  if (!b.rounds)
+    return '<section class="panel" id="bandw"><h2>Bandwidth</h2><p class="empty">No measured rounds yet: hosts measure from A.23 on.</p></section>';
+  const rows = Object.entries(b.bySize)
+    .map(
+      ([size, row]) =>
+        `<tr><td>${esc(size)} players</td><td class="n">${row.rounds}</td><td class="n">${kbWords(row.median)}</td><td class="n">${kbWords(row.p90)}</td></tr>`
+    )
+    .join('');
+  const dollars = isFinite(b.monthDollars)
+    ? '$' + (b.monthDollars < 10 ? b.monthDollars.toFixed(2) : Math.round(b.monthDollars))
+    : '—';
+  return `<section class="panel" id="bandw"><h2>Bandwidth</h2>
+ <p>Downloaded per round per table: median <b>${kbWords(b.median)}</b>, 90th percentile <b>${kbWords(b.p90)}</b>, over ${b.rounds} measured round${b.rounds === 1 ? '' : 's'}. Target for per-move deltas (A.25): under 300 KB.</p>
+ <div class="scroll"><table class="bw"><thead><tr><th>Table size</th><th class="n">Rounds</th><th class="n">Median</th><th class="n">90th percentile</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <p>A round's state writes: median ${Math.round(b.writesMedian)} writes, ${kbWords(b.writtenMedian)} written by the host. Chat and reactions: ${percent(b.chatShare)} of the downloads.</p>
+ <p>At the last 30 days' pace (${b.roundsLastMonth} round${b.roundsLastMonth === 1 ? '' : 's'}): about <b>${b.monthGb < 0.1 ? oneDecimal(b.monthGb * 1024) + ' MB' : oneDecimal(b.monthGb) + ' GB'}</b> a month, about <b>${dollars}</b> at $1 per GB.</p>
+ <p class="note">An estimate: each state write × the other phones online at that moment. It leaves out presence, the host lease, players' requests, and Firebase's own protocol and TLS overhead (compare one day with Firebase's Usage tab for the factor).</p></section>`;
+}
+
+/** The Matches panel: how matches start and end. */
+function matchesPanel() {
+  const m = matchSummary(data.stats);
+  if (!m.started)
+    return '<section class="panel" id="matches"><h2>Matches</h2><p class="empty">No matches recorded yet: hosts record them from A.23 on.</p></section>';
+  const tile = (/** @type {*} */ value, /** @type {string} */ label) =>
+    `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
+  return `<section class="panel" id="matches"><h2>Matches</h2><div class="tiles">${tile(m.started, 'started')}${tile(m.won, 'played to a champion')}${tile(m.early, 'ended early')}${tile(m.unfinished, 'without an end (running, abandoned or New game)')}${tile(oneDecimal(m.averageRounds), 'rounds per ended match')}${tile(`${m.humanChampions} · ${m.aiChampions}`, 'champions: people · AI')}</div>
+ <p>Length chosen: points limit ${m.lengths.pts} (${m.lengths.pts50} at the 50 default), rounds ${m.lengths.rounds}, open-ended ${m.lengths.open}.</p></section>`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1029,6 +1224,22 @@ async function archiveAndRemove(code, reason) {
 let lastCleanup = null;
 let autoCleanupDone = false;
 
+/** What the last sample compaction did, for the Upkeep panel. @type {{at: number, slots: number}|null} */
+let lastCompaction = null;
+
+/**
+ * Folds connection samples older than 90 days into one peak per day and deletes them (A.23), in one update.
+ * @returns {Promise<boolean>} Whether anything changed.
+ */
+async function compactSamples() {
+  const updates = sampleCompaction(data.stats, now(), dayKey);
+  const slots = Object.keys(updates).filter(path => path.startsWith('conc/')).length;
+  lastCompaction = { at: now(), slots };
+  if (!Object.keys(updates).length) return false;
+  await db.ref('stats').update(updates);
+  return true;
+}
+
 /** Archives and removes every stale table, one at a time. @returns {Promise<string[]>} The codes removed. */
 async function runCleanup() {
   const removed = [];
@@ -1121,7 +1332,8 @@ function upkeep(m) {
   return `<section class="panel"><h2>Upkeep</h2>
  <p><b>Backfill</b> — stats for tables from before stats were recorded. ${backfilledAt ? `Last run ${esc(formatTime(backfilledAt))}. ` : ''}${todo ? `${todo} table${todo > 1 ? 's' : ''} to add.` : 'Nothing left to add.'} <button type="button" class="sm" data-a="bf" ${todo ? '' : 'disabled'}>Backfill</button></p>
  <p><b>Clean up</b> — tables with nobody online are archived (summary and event log) and removed after 24 h without activity (never dealt or finished) or 48 h (abandoned). This runs when you open this page.${report} ${due ? `${due} table${due > 1 ? 's' : ''} due.` : 'Nothing due.'} <button type="button" class="sm" data-a="clean" ${due ? '' : 'disabled'}>Clean up now</button></p>
- <p><b>This device</b> — ${me ? (mine ? 'excluded from player counts.' : 'counted as a player when it opens the game.') : 'hasn’t opened the game yet.'} ${me ? `<button type="button" class="alt sm" data-a="me">${mine ? 'Count this device again' : 'Exclude this device'}</button>` : ''}<br><span class="note">Exclude each phone and computer you play on. It only affects player counts; tables and rounds you play still count. ${excludedCount} device${excludedCount === 1 ? '' : 's'} excluded.</span></p></section>`;
+ <p><b>Connection samples</b> — kept ${SAMPLE_KEEP_DAYS} days, then folded into one peak per day. This runs when you open this page.${lastCompaction ? ` Last run ${esc(formatTime(lastCompaction.at))}: ${lastCompaction.slots ? `${lastCompaction.slots} slot${lastCompaction.slots === 1 ? '' : 's'} folded` : 'nothing to fold'}.` : ''}</p>
+ <p id="devdev"><b>Developer device</b> — this browser ${me ? (mine ? 'is marked as a developer device: left out of player counts, and the tables it creates count as (a) in Reach.' : 'isn’t marked: it counts as a player when it opens the game.') : 'hasn’t opened the game yet; open it once, then come back.'} ${me ? `<button type="button" class="alt sm" data-a="me">${mine ? 'Unmark this browser' : 'Mark this browser as a developer device'}</button>` : ''}<br><span class="note">The mark is kept per browser, in its storage: mark each browser you use (Safari and Chrome on each phone, each computer). A private window, or clearing the browser's data, makes a new unmarked device. ${excludedCount} developer device${excludedCount === 1 ? '' : 's'} marked.</span></p></section>`;
 }
 
 /** Draws the whole admin page from the loaded data. */
@@ -1144,7 +1356,7 @@ function draw() {
  ${tile(players, 'players')}${tile(returning, 'returning (seen on 2+ days)')}${tile(oneDecimal(average(m.perV)), `players per table (${oneDecimal(average(m.hum))} people, ${oneDecimal(average(m.ai))} AI)`)}
  ${tile(duration(m.ms.length ? average(m.ms) : NaN), m.ms.length ? `average round (median ${duration(m.ms[m.ms.length >> 1])}) · ${recorded}` : 'average round · none recorded yet')}${tile(m.done.length ? Math.round((aiWon / m.done.length) * 100) + '%' : '—', m.done.length ? `won by AI: ${aiWon} of ${recorded}` : 'won by AI · none recorded yet')}
  ${tile(active, 'tables active now')}${tile(unread, 'new feedback')}</div>
- ${activity(m)}${dayView()}${hours(m)}${tablesPanel()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
+ ${activity(m)}${reachPanel()}${connectionsPanel()}${bandwidthPanel()}${matchesPanel()}${dayView()}${hours(m)}${tablesPanel()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

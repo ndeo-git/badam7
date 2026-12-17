@@ -1025,6 +1025,72 @@ S.admin = async () => {
   await a.ctxClose();
 };
 
+// A.23: admin's Reach, Connections, Bandwidth and Matches panels from seeded stats; the 80-connection warning; old
+// samples folded into a daily peak on open; the developer-device mark, per browser
+S.adminstats = async () => {
+  const T = Date.now(), D = 864e5, SLOT = 300000, slot = t => Math.floor(t / SLOT);
+  const st = o => JSON.stringify({ phase: 'lobby', seats: [], round: 0, upd: T - 60000, ...o });
+  const oldSlot = slot(T - 100 * D);
+  const fb = new FakeFB({
+    t: {
+      handoff: { state: st({ seats: [{ k: 'pkaka', name: 'Kaka' }, { k: 'pdev1', name: 'Nikhil' }], owner: 'pdev1', host: 'Kaka' }), host: { k: 'pkaka', at: T - 3000 }, online: { pkaka: { nick: 'Kaka', v: 2, at: T } } },
+      summer: { state: st({ seats: [{ k: 'pfriend', name: 'Ravi' }], tn: 'Summer <b>86</b>' }), host: { k: 'pfriend', at: T - 3000 }, online: { pfriend: { nick: 'Ravi', v: 2, at: T }, pother: { nick: 'Watcher', v: 2, at: T } } },
+    },
+    admin: { me: { pdev1: true } },
+    stats: {
+      tables: {
+        mine: { at: T - 600e3, v: 'A.23', h: 'pdev1' },
+        handoff: { at: T - 500e3, v: 'A.23', h: 'pdev1' },   // created by a developer device, now hosted by Kaka: still (a)
+        withme: { at: T - 400e3, v: 'A.23', h: 'pkaka' },    // (b)
+        summer: { at: T - 300e3, v: 'A.23', h: 'pfriend' },  // (c), named
+        older: { at: T - 200e3, v: 'A.22' },                 // unknown
+      },
+      seen: { mine: { pdev1: T }, handoff: { pdev1: T, pkaka: T }, withme: { pkaka: T, pdev1: T }, summer: { pfriend: T, pother: T } },
+      conc: { [slot(T - 3600e3)]: { mine: { n: 40, at: T }, summer: { n: 45, at: T } }, [oldSlot]: { mine: { n: 6, at: T - 100 * D } } },
+      rounds: {
+        '-Nbandwidth000000001': { dealt: { at: T - 3000e3, code: 'summer', round: 1, n: 3, humans: 2, ai: 1, v: 'A.23' }, done: { at: T - 2400e3, ms: 600000, n: 3, humans: 2, ai: 1, aiWon: false, v: 'A.23', w: 300, kb: 1500, dl: 3000, chat: 300 } },
+        '-Nbandwidth000000002': { dealt: { at: T - 2000e3, code: 'summer', round: 2, n: 3, humans: 2, ai: 1, v: 'A.23' }, done: { at: T - 1400e3, ms: 600000, n: 3, humans: 2, ai: 1, aiWon: true, v: 'A.23', w: 200, kb: 1000, dl: 2000, chat: 0 } },
+      },
+      matches: {
+        '-Nmatch0000000000001': { start: { at: T - 3000e3, code: 'summer', len: 'pts', lv: 50, n: 3, humans: 2, ai: 1, v: 'A.23' }, end: { at: T - 1400e3, how: 'won', rd: 2, bot: true, tb: '', v: 'A.23' } },
+        '-Nmatch0000000000002': { start: { at: T - 3000e3, code: 'mine', len: 'open', lv: 0, n: 3, humans: 3, ai: 0, v: 'A.23' } },
+      },
+    },
+  });
+  const a = await open(fb, 'admin', { user: { email: ADMIN }, pid: 'pnew1', viewport: { width: 1200, height: 900 } });
+  a.on('dialog', d => d.accept());
+  await a.goto(ORIGIN + '/admin.html'); await click(a, '[data-a=in]'); await a.waitForSelector('#reach');
+  // compaction on open: the 100-day-old slot becomes a day's peak; recent samples stay
+  await until(() => !fb.get('stats/conc/' + oldSlot), 8000, 'old samples folded');
+  ok(Object.values(fb.get('stats/peaks') || {}).join() === '6' && !!fb.get('stats/conc/' + slot(T - 3600e3)), 'A.23: samples older than 90 days are folded into one peak per day; recent ones kept', [fb.get('stats/peaks'), Object.keys(fb.get('stats/conc') || {})]);
+  await a.waitForSelector('#reach');
+  // Reach
+  const reachRow = await a.$eval('#reach table.reach tbody tr', r => [...r.cells].map(x => x.textContent.trim()));
+  ok(reachRow.slice(1).join() === '2,1,1,1,50%,25%', 'A.23 Reach: this week 2 (a) (incl. the handed-off table), 1 (b), 1 (c), 1 unknown; shares of the 4 with a known creator: (b)+(c) 50%, (c) 25%', reachRow);
+  const outc = await a.$$eval('#reach table.outc tbody tr', rows => rows.map(r => [...r.cells].map(x => x.textContent.trim())));
+  ok(outc.length === 1 && /^summer/.test(outc[0][0]) && /Summer <b>86<\/b>/.test(outc[0][0]) && outc[0][1] === '2' && outc[0][2] === '2', 'A.23 Reach: the (c) table is listed with its name (escaped), phones and rounds', outc);
+  ok((await a.locator('#reach b:text("86")').count()) === 0, 'A.23: the table name is text, not markup');
+  ok(/phones get reset, devices are shared, and a phone first seen after its table was cleaned up is missed/.test(await txt(a, '#reachnote')), 'A.23 Reach: the estimates disclaimer');
+  ok(/Known circle \(second view\)/.test(await txt(a, '#reach')), 'A.23 Reach: the known circle as a second view');
+  // Connections: 85 at once an hour ago (40 + 45) -> the warning; 3 phones online now
+  ok(/Warning: 85 of 100 connections at the busiest moment of the last 30 days/.test(await txt(a, '#conns .cwarn')), 'A.23 Connections: the warning at 80 and over', await txt(a, '#conns'));
+  ok((await txt(a, '#connnow')) === '3' && /phones at tables now, of 100 allowed/.test(await txt(a, '#conns')), 'A.23 Connections: phones at tables now', await txt(a, '#conns'));
+  // Bandwidth and matches
+  ok(/median 2\.9 MB, 90th percentile 2\.9 MB, over 2 measured rounds/.test(await txt(a, '#bandw')) && /Chat and reactions: 6% of the downloads/.test(await txt(a, '#bandw')) && /An estimate/.test(await txt(a, '#bandw')), 'A.23 Bandwidth: per round, chat share, labelled an estimate', await txt(a, '#bandw'));
+  const mt = await a.$$eval('#matches .tile', t => t.map(x => x.textContent));
+  ok(mt[0] === '2started' && mt[1] === '1played to a champion' && mt[3].startsWith('1without an end') && mt[5].startsWith('0 · 1champions') && /points limit 1 \(1 at the 50 default\), rounds 0, open-ended 1/.test(await txt(a, '#matches')), 'A.23 Matches: tiles and lengths', mt);
+  // the developer-device mark, per browser
+  ok(/this browser isn’t marked/.test(await txt(a, '#devdev')) && /kept per browser/.test(await txt(a, '#devdev')) && /mark each browser you use/.test(await txt(a, '#devdev')), 'A.23: the developer-device label says the mark is per browser', await txt(a, '#devdev'));
+  await click(a, '#devdev [data-a=me]'); await until(() => fb.get('admin/me/pnew1') === true, 5000, 'marked');
+  await until(async () => /is marked as a developer device/.test(await txt(a, '#devdev')), 5000, 'label follows');
+  ok(/2 developer devices marked/.test(await txt(a, '#devdev')) && /Unmark this browser/.test(await txt(a, '#devdev')), 'A.23: marked, with the count', await txt(a, '#devdev'));
+  await a.screenshot({ path: path.join(OUT, 'admin-a23.png'), fullPage: true });
+  await a.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+  ok(await a.evaluate(() => document.documentElement.scrollWidth <= 390 + 1), 'A.23 panels fit a 390 px phone (tables scroll inside)', await a.evaluate(() => document.documentElement.scrollWidth));
+  await a.screenshot({ path: path.join(OUT, 'admin-a23-phone.png'), fullPage: true });
+  ok(fb.denied.length === 0, 'A.23 admin writes allowed', fb.denied.map(d => d.path));
+  ok(!a.errors.length, 'no admin page errors (A.23 panels)', a.errors); await a.ctxClose();
+};
 S.mixed = async () => { // both directions: a previous-release host with two new players, then a new host with two previous-release players
   const fb = new FakeFB({});
   const react = async (from, code, e) => { await click(from, `#emo [data-e="${e}"]`); await until(() => (state(fb, code).rxs || []).some(r => r.e === e), 8000, 'reaction ' + e + ' reaches the host'); };

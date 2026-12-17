@@ -6,6 +6,7 @@
 set -e
 cd "$(dirname "$0")/.."
 node tests/rules.test.js
+node tests/admin-measures.js
 node tests/expert-fidelity.js
 node tests/ai-cases.js
 node tests/e2e.js
