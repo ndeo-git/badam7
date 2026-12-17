@@ -1,7 +1,7 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory, firstscreen. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory, firstscreen, watchers, alerts, adminstats, expertcpu, access. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
@@ -1374,6 +1374,115 @@ S.expertcpu = async () => {
     if (rate === 4) ok(r.fallbacks <= 7, 'Expert at 4x CPU: Hard fills in for at most 5% of moves', r.fallbacks);
   }
   ok(!pg.errors.length, 'no page errors (Expert timing)', pg.errors); await pg.ctxClose();
+};
+
+// A.24: the master pause and host keys. Refusals are explained (never "connecting…"); a key never stays in a table.
+S.access = async () => {
+  const KEY = 'pune123456', KEY2 = 'kaka987654', T = Date.now();
+  const lobby = (pid, name) => JSON.stringify({ phase: 'lobby', seats: [{ k: pid, name }], round: 0, hands: [], scores: [0], upd: T });
+  const fb = new FakeFB({});
+  const pages = [];
+  const page = async (name, opt) => { const p = await open(fb, name, opt); pages.push(p); return p; };
+  const landing = async (name, opt) => { const p = await page(name, opt); await p.goto(ORIGIN + '/'); await sleep(800); return p; };
+  const quiet = async p => { await sleep(2500); return txt(p, '#net'); };
+  // --- both switches off: the landing page as before
+  const l0 = await landing('landing:off');
+  ok(await l0.locator('[data-a=host]').count() === 1 && !(await l0.locator('#paused, #needkey').count()), 'switches off: Start a new table as before');
+  // a table in progress before the pause
+  const { h, code } = await startTable(fb, '/', 'Asha');
+  // --- paused
+  fb.put('cfg/pause', true);
+  const l1 = await landing('landing:paused');
+  ok(/New tables are paused for now; tables in progress carry on/.test(await txt(l1, '#paused')) && !(await l1.locator('[data-a=host]').count()), 'paused: the landing page says so, no Start button', await txt(l1, '#mid'));
+  const c1 = await page('creator:paused', { ls: { 'sl.host.newab1': '1', 'sl.setup.newab1': '1' } }); await c1.goto(ORIGIN + '/?t=newab1');
+  await until(async () => /paused/.test(await txt(c1, '#paused')), 8000, 'creator told it is paused');
+  ok(!fb.get('t/newab1') && !/Connecting|Opening/.test(await quiet(c1)), 'paused: a new table is never written, and the page doesn’t hang on “connecting”', [fb.get('t/newab1'), await txt(c1, '#net')]);
+  ok(/paused/.test(await txt(c1, '#status')) && !(await c1.locator('[data-a=host]').count()), 'paused: the status line says so, no Start button', await txt(c1, '#status'));
+  const g1 = await page('link:gone'); await g1.goto(ORIGIN + '/?t=gone12');
+  await until(async () => /paused/.test(await txt(g1, '#paused')), 8000, 'a cleaned-up link shows the paused message');
+  ok(!fb.get('t/gone12') && !/Connecting|Opening/.test(await quiet(g1)), 'paused: a link to a cleaned-up table shows the paused message, nothing written', fb.get('t/gone12'));
+  const r1 = await page('reopen:paused', { ls: { 'sl.lasthost': 'gone34', 'sl.host.gone34': '1' } }); await r1.goto(ORIGIN + '/'); await sleep(800);
+  ok(/paused/.test(await txt(r1, '#paused')) && await r1.locator('[data-a=reopen]').count() === 1, 'paused: Reopen my last table stays');
+  await click(r1, '[data-a=reopen]'); await until(async () => /paused/.test(await txt(r1, '#paused')), 8000, 'reopening a cleaned-up table: paused');
+  ok(!fb.get('t/gone34'), 'paused: reopening a cleaned-up table writes nothing');
+  const m1 = await join(fb, code, 'Mama'); // a table in progress carries on
+  ok((state(fb, code).seats || []).length === 2, 'paused: someone still joins a table in progress');
+  // an older page's Start: what its button does (it marks itself the creator and opens the new link); until the version
+  // is bumped, old.html runs this working copy, which hides the button
+  const oldCode = 'oldab1', old = await page('old:paused', { ls: { 'sl.nick': 'Kaka', ['sl.host.' + oldCode]: '1', ['sl.setup.' + oldCode]: '1', ['sl.autoseat.' + oldCode]: '1' } });
+  await old.goto(ORIGIN + '/old.html?t=' + oldCode); await sleep(4000);
+  ok(!fb.get('t/' + oldCode) && (OLD_VER === VER || fb.denied.some(d => d.path.startsWith('t/' + oldCode + '/'))), `paused: an ${OLD_VER} page can’t start a table (the rules refuse it)`, fb.get('t/' + oldCode));
+  console.log(`  ${OLD_VER} page while paused shows: “${(await txt(old, '#status')).trim()}” / “${(await txt(old, '#net')).trim()}”`);
+  // the pause comes while a page is creating its table: the refused write is explained
+  fb.put('cfg/pause', null);
+  fb.hold = async (name, op, p) => { if (name === 'creator:race' && p === 't/race12/online/prace1') fb.put('cfg/pause', true); };
+  const race = await page('creator:race', { pid: 'prace1', ls: { 'sl.host.race12': '1', 'sl.setup.race12': '1', 'sl.nick': 'Ravi' } }); await race.goto(ORIGIN + '/?t=race12');
+  await until(async () => /paused/.test(await txt(race, '#paused')), 15000, 'the race is explained');
+  fb.hold = null; ok(!fb.get('t/race12'), 'paused mid-creation: nothing of the table remains', fb.get('t/race12'));
+  fb.put('cfg/pause', null);
+  // --- keys required
+  fb.put('cfg/keys', true); fb.put('hk/' + KEY, { name: 'Pune', at: T }); fb.put('hk/' + KEY2, { name: 'Kaka', at: T });
+  const n1 = await landing('landing:nokey');
+  ok(/needs a host key/.test(await txt(n1, '#needkey')) && !(await n1.locator('[data-a=host]').count()) && await n1.locator('#hkey').count() === 1, 'keys required, none here: the landing page asks for one');
+  await n1.fill('#hkey', 'abc'); await click(n1, '[data-a=savekey]'); await sleep(300);
+  ok(!(await n1.evaluate(() => localStorage.getItem('sl.hkey'))) && /isn’t a host key/.test(await txt(n1, '#toast')), 'a mistyped key is not kept', await txt(n1, '#toast'));
+  const k1 = await page('host:keyed', { pid: 'pkeyd1', ls: { 'sl.nick': 'Priya' } });
+  await k1.goto(ORIGIN + '/?key=' + KEY.toUpperCase() + '&x=1'); await sleep(800);
+  ok(await k1.evaluate(() => localStorage.getItem('sl.hkey')) === KEY && !/key=/.test(k1.url()) && /x=1/.test(k1.url()), 'a key link: the key is kept, and taken out of the address bar', k1.url());
+  ok(await k1.locator('[data-a=host]').count() === 1, 'with a key: Start a new table');
+  await click(k1, '[data-a=host]'); await k1.waitForURL(/\?t=/); const kc = new URL(k1.url()).searchParams.get('t');
+  await until(() => state(fb, kc), 15000, 'the keyed table is created');
+  await until(() => fb.get(`t/${kc}`) && fb.get(`t/${kc}/hk`) === null, 8000, 'the key leaves the table');
+  ok((fb.get('stats/tables/' + kc) || {}).k === KEY && (fb.get('stats/tables/' + kc) || {}).h === 'pkeyd1', 'the table’s stats name its key and creator', fb.get('stats/tables/' + kc));
+  ok(fb.log.some(e => e.who === 'host:keyed' && e.path === `t/${kc}/hk`) && fb.log.findIndex(e => e.path === `t/${kc}/hk`) < fb.log.findIndex(e => e.path.startsWith(`t/${kc}/online`)), 'the key is the table’s first write, before any presence');
+  const w1 = await page('watcher:keyed'); await w1.goto(ORIGIN + '/?t=' + kc); await sleep(1500);
+  const seen = await w1.evaluate(c => window.firebase.database().ref('t/' + c + '/hk').once('value').then(s => s.val()), kc);
+  ok(seen === null, 'a watcher who opens the link afterwards can’t read the key', seen);
+  const j1 = await join(fb, kc, 'Mama2'); ok(!!j1, 'joining needs no key');
+  // revoked: the next table is refused, the key forgotten; typing a good key starts it
+  fb.put('hk/' + KEY, null);
+  await k1.goto(ORIGIN + '/'); await sleep(800); await click(k1, '[data-a=host]'); await k1.waitForURL(/\?t=/); const rc = new URL(k1.url()).searchParams.get('t');
+  await until(async () => /no longer works/.test(await txt(k1, '#needkey')), 8000, 'revoked key explained');
+  ok(!fb.get('t/' + rc) && !(await k1.evaluate(() => localStorage.getItem('sl.hkey'))), 'revoked: nothing written, the key forgotten', fb.get('t/' + rc));
+  await k1.fill('#hkey', KEY2); await click(k1, '[data-a=savekey]');
+  await until(() => state(fb, rc), 15000, 'a typed key starts the same table');
+  await until(() => fb.get(`t/${rc}/hk`) === null, 8000, 'its key leaves the table too');
+  ok((fb.get('stats/tables/' + rc) || {}).k === KEY2, 'counted for the typed key', fb.get('stats/tables/' + rc));
+  // no key on this browser: a creator's link explains, nothing written
+  const nk = await page('creator:nokey', { ls: { 'sl.host.nokey1': '1' } }); await nk.goto(ORIGIN + '/?t=nokey1');
+  await until(async () => /needs a host key/.test(await txt(nk, '#needkey')), 8000, 'no key explained');
+  ok(!fb.get('t/nokey1') && !/Connecting|Opening/.test(await quiet(nk)), 'no key: nothing written, no “connecting”');
+  // a creator that dropped before removing its key: the next host removes it
+  fb.put('t/drop01', { hk: KEY2, state: lobby('pdrop1', 'Dev') });
+  const d1 = await page('host:drop', { pid: 'pdrop1', ls: { 'sl.nick': 'Dev', 'sl.host.drop01': '1' } }); await d1.goto(ORIGIN + '/?t=drop01');
+  await until(() => (fb.get('t/drop01/host') || {}).k === 'pdrop1', 15000, 'Dev hosts drop01');
+  await until(() => fb.get('t/drop01/hk') === null, 8000, 'the next host removes a key left behind');
+  ok(fb.get('t/drop01/hk') === null && !!fb.get('t/drop01/state'), 'a key left by a dropped creator: removed on takeover, the table kept');
+  // ... and admin's cleanup removes any left (a table where someone is online, and a key-only stub)
+  fb.put('t/drop02', { hk: KEY2, state: lobby('pdrop2', 'Eve'), online: { pdrop2: { nick: 'Eve', v: 3, at: T } } }); fb.put('t/drop03', { hk: KEY2 });
+  fb.put('stats/tables/zz9', { at: T - 5000, v: 'A.24', k: KEY2 });
+  const a = await page('admin', { user: { email: ADMIN }, viewport: { width: 1200, height: 900 } }); a.on('dialog', dl => dl.accept());
+  await a.goto(ORIGIN + '/admin.html'); await click(a, '[data-a=in]'); await a.waitForSelector('#access');
+  await until(() => fb.get('t/drop02/hk') === null && fb.get('t/drop03') === null, 10000, 'admin cleanup removes keys left on tables');
+  ok(!!fb.get('t/drop02/state') && !!fb.get('t/drop02/online'), 'cleanup removes only the key (the table carries on)');
+  await until(async () => /archived and removed drop03\. Deleted 1 host key left on a table/.test(await txt(a, '#main')), 8000, 'cleanup reports the keys');
+  ok(!JSON.stringify(fb.get('archive') || {}).includes(KEY2), 'the stub’s archive doesn’t keep the key', fb.get('archive'));
+  // --- admin's Host access panel
+  const row = await a.$$eval('#access table.keys tr', rows => rows.slice(1).map(r => [...r.cells].slice(0, 3).map(c => c.textContent)));
+  ok(row.length === 1 && row[0][0] === 'Kaka' && row[0][2] === '2', 'keys listed with tables started (2 for Kaka: one table here, one in the stats); a revoked key is gone', row);
+  ok(/required/.test(await txt(a, '#access')) && !(await a.locator('#pausedline').count()), 'keys shown as required; no paused line');
+  await click(a, '[data-a=pause]'); await until(() => fb.get('cfg/pause') === true, 5000, 'paused from admin');
+  await a.waitForSelector('#pausedline'); ok(/New tables are paused/.test(await txt(a, '#pausedline')), 'the red line at the top while paused');
+  await click(a, '[data-a=pause]'); await until(() => fb.get('cfg/pause') === null, 5000, 'resumed from admin');
+  await click(a, '[data-a=keys]'); await until(() => fb.get('cfg/keys') === null, 5000, 'keys no longer required');
+  await a.waitForSelector('#access'); await a.fill('#kname', 'Nagpur <b>mavshi</b>'); await click(a, '[data-a=kmake]');
+  await until(() => Object.values(fb.get('hk') || {}).some(e => e.name === 'Nagpur <b>mavshi</b>'), 5000, 'a key made');
+  const made = Object.keys(fb.get('hk')).find(k => fb.get('hk/' + k).name === 'Nagpur <b>mavshi</b>');
+  await a.waitForSelector('#newkey');
+  ok(/^[a-z0-9]{10}$/.test(made) && typeof fb.get('hk/' + made).at === 'number' && (await txt(a, '#newkey')).includes('?key=' + made) && !(await a.locator('#newkey b b').count()), 'the new key: its link shown, its name escaped', await txt(a, '#newkey'));
+  await click(a, `[data-a=krevoke][data-k=${made}]`); await until(() => !fb.get('hk/' + made), 5000, 'key revoked');
+  ok(!pages.some(p => p.errors.length), 'no page errors (access)', pages.map(p => p.errors));
+  for (const p of [...pages, h, m1, j1]) await p.ctxClose();
 };
 
 (async () => {

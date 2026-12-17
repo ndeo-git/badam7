@@ -30,12 +30,15 @@ import {
   showInvite,
   showClosed,
   showNewerGame,
+  showCreateRefused,
+  noteHostKeySaved,
 } from './ui/render.js?v=A.23';
 import { wireControls } from './ui/controls.js?v=A.23';
 import { drawWatcherChip, drawJoinBadge } from './ui/watchers.js?v=A.23';
 import { submitFeedback } from './ui/feedback.js?v=A.23';
 import { setFeedbackTimestamp } from './ui/controls.js?v=A.23';
 import { storage } from './storage.js?v=A.23';
+import { readAccess, hostKeyFromLink, saveHostKey, linkWithoutKey } from './sync/access.js?v=A.23';
 
 /** How often chips, the countdown and the turn label refresh. */
 const UI_TICK_MS = 100;
@@ -49,6 +52,7 @@ screen.netStatus = text => {
 screen.showInvite = showInvite;
 screen.showClosed = showClosed;
 screen.showNewerGame = showNewerGame;
+screen.showCreateRefused = showCreateRefused;
 screen.presenceChanged = () => {
   drawWatcherChip();
   drawJoinBadge();
@@ -85,8 +89,15 @@ if (!firebase) {
       storage,
       new Date().toISOString().slice(0, 10)
     );
+  // a host key link (A.24): keep the key on this browser and take it out of the address bar
+  const linkedKey = hostKeyFromLink(location.search);
+  if (linkedKey && saveHostKey(linkedKey)) {
+    history.replaceState(null, '', linkWithoutKey(location.href));
+    noteHostKeySaved();
+  }
   if (!session.tableCode) {
     recordThisVisit();
     showLanding();
+    readAccess(session.db).then(showLanding);
   } else openTable(recordThisVisit);
 }

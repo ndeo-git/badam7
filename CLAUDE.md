@@ -130,6 +130,11 @@ family and relatives over WhatsApp links. No accounts for players.
     - `adminstats`: admin's Reach (by creator: a table a developer device creates and hands off stays (a)), Connections
       (the warning at 80), Bandwidth and Matches panels from seeded stats; old samples folded on open; the developer-device
       mark, per browser (A.23).
+    - `access`: the master pause (the landing page, a new code, a cleaned-up link and "Reopen" show the paused message
+      and write nothing; a table in progress carries on; an older page is refused; the pause arriving mid-creation),
+      host keys (a key link, a mistyped key, the key as a table's first write and gone right after, a watcher can't
+      read it, a revoked key, a typed key), keys left behind (removed by the next host and by admin's cleanup), and
+      admin's Host access panel (A.24).
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);

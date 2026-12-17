@@ -87,11 +87,12 @@ export const writeStoredState = (tableRef, stateJson) => tableRef.child('state')
  * @param {string} playerId
  * @param {string} nick
  * @param {() => object} serverTimestamp
+ * @returns {Promise<void>}  Refused when the rules refuse it (A.24: a new table while paused, or without a key).
  */
 export function announcePresence(tableRef, playerId, nick, serverTimestamp) {
   const me = tableRef.child('online/' + playerId);
   me.onDisconnect().remove();
-  me.set({ nick: nick || '', v: PAGE_PROTOCOL, ver: VERSION, at: serverTimestamp() });
+  return me.set({ nick: nick || '', v: PAGE_PROTOCOL, ver: VERSION, at: serverTimestamp() });
 }
 
 /**

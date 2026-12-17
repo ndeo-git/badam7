@@ -65,10 +65,12 @@ import {
   CONC_CHECK_MS,
 } from './usage.js?v=A.23';
 import { gameFor, isKnownGame, DEFAULT_GAME_ID } from '../games/index.js?v=A.23';
+import { readAccess, savedHostKey, forgetHostKey } from './access.js?v=A.23';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../engine/round.js').EngineEnv} EngineEnv */
 /** @typedef {import('../engine/round.js').EngineEvent} EngineEvent */
+/** @typedef {'paused'|'nokey'|'badkey'} CreateRefusal  Why a table can't be started (A.24). */
 
 /**
  * What this file needs from the screen. main.js fills these in.
@@ -84,6 +86,12 @@ export const screen = {
   showClosed: message => {},
   /** The table plays a game this page doesn't know (a newer page made it): ask for a reload. */
   showNewerGame: () => {},
+  /**
+   * This page can't start the table (A.24): new tables are paused, or keys are required and this browser has none,
+   * or its key was refused (revoked).
+   * @param {CreateRefusal} reason
+   */
+  showCreateRefused: reason => {},
   /** Someone came online or left (A.21: the 👀 chip, notices); on every phone, the host's too. */
   presenceChanged: () => {},
 };
@@ -319,7 +327,9 @@ function checkLease() {
       const firstAnswer = session.awaitingLease;
       session.awaitingLease = false;
       if (error) {
-        if (firstAnswer) screen.render(); // no answer: show what there is (the next check retries)
+        // a new table refused by the rules (A.24): the pause or a key came in while this page was creating it
+        if (firstAnswer && !session.remoteState && createdHere()) explainRefusedTable();
+        else if (firstAnswer) screen.render(); // no answer: show what there is (the next check retries)
         return;
       }
       const lease = snapshot && snapshot.val();
@@ -354,8 +364,14 @@ function becomeHost() {
       engineEnv.game
     );
   }
+  // a host key never stays in the table (A.24): anyone at the table could read it. The creator removes it here, and
+  // so does every later host, in case the creator dropped before it could (cleanup removes any that are left too)
+  session.tableRef
+    .child('hk')
+    .remove()
+    .catch(() => {});
   if (!remote) {
-    recordTableCreated(statsSink, session.tableCode, session.playerId);
+    recordTableCreated(statsSink, session.tableCode, session.playerId, session.hostKeyUsed);
     // the table's game, stored once beside the state (tables without it are Badam 7)
     session.tableRef
       .child('game')
@@ -453,14 +469,89 @@ export function openTable(onUsable) {
         }
         session.gameId = gameId || DEFAULT_GAME_ID;
         onUsable();
-        followTable(refs);
+        startFollowing(refs);
       },
       () => {
         // the game id couldn't be read: carry on as Badam 7, as before the interface
         onUsable();
-        followTable(refs);
+        startFollowing(refs);
       }
     );
+}
+
+/** This phone opened the table as its creator: a new table, its own link, or "Reopen my last table". */
+const createdHere = () => storage.get('sl.host.' + session.tableCode) === '1';
+
+/**
+ * Follows the table; first, on the creator's phone, makes sure it may start the table if it doesn't exist (A.24).
+ * @param {{table: *, host: *, actions: *, state: *, online: *}} refs  From tableRefs().
+ */
+function startFollowing(refs) {
+  if (!createdHere()) {
+    followTable(refs);
+    return;
+  }
+  readyToCreate(refs).then(ready => {
+    if (ready) followTable(refs);
+  });
+}
+
+/**
+ * Before the creator's first write (A.24): with both switches off, nothing to check. Otherwise, if the table doesn't
+ * exist yet, it may only be started when not paused, and, with keys required, with this browser's key, written
+ * alone as the table's first write (so a dropped phone can't leave a presence behind). A refusal is explained on the
+ * screen and nothing else is written.
+ * @param {{table: *, state: *}} refs
+ * @returns {Promise<boolean>}  Whether to follow the table.
+ */
+async function readyToCreate(refs) {
+  const access = await readAccess(session.db);
+  if (!access.paused && !access.keysRequired) return true;
+  let exists = true;
+  try {
+    exists = (await refs.state.once('value')).exists();
+  } catch (error) {
+    return true; // can't tell: carry on as before; the rules decide, and a refusal is explained then
+  }
+  if (exists) return true;
+  if (access.paused) return refuseBeforeFollowing('paused');
+  const key = savedHostKey();
+  if (!key) return refuseBeforeFollowing('nokey');
+  try {
+    await refs.table.child('hk').set(key);
+  } catch (error) {
+    const again = await readAccess(session.db);
+    if (again.paused) return refuseBeforeFollowing('paused');
+    forgetHostKey();
+    return refuseBeforeFollowing('badkey');
+  }
+  session.hostKeyUsed = key;
+  return true;
+}
+
+/**
+ * The table can't be started and nothing of it was followed yet: say why.
+ * @param {CreateRefusal} reason
+ * @returns {false}
+ */
+function refuseBeforeFollowing(reason) {
+  session.closed = true;
+  session.gameState = null;
+  screen.netStatus('');
+  screen.showCreateRefused(reason);
+  return false;
+}
+
+/** The rules refused this creator's new table while it was following it (the switches changed meanwhile). */
+function explainRefusedTable() {
+  readAccess(session.db).then(access => {
+    if (access.paused) closeTable('', 'paused');
+    else if (access.keysRequired) {
+      const hadKey = !!savedHostKey();
+      if (hadKey) forgetHostKey();
+      closeTable('', hadKey ? 'badkey' : 'nokey');
+    } else screen.render();
+  });
 }
 
 /**
@@ -472,11 +563,10 @@ function followTable(refs) {
   session.tableRef = refs.table;
   session.hostRef = refs.host;
   session.actionsRef = refs.actions;
-  const created = () => storage.get('sl.host.' + session.tableCode) === '1';
   // once per page load: the rules keep the first visit's time and refuse the rest anyway
   let seenRecorded = false;
   setInterval(sampleConcurrency, CONC_CHECK_MS);
-  session.awaitingLease = created();
+  session.awaitingLease = createdHere();
   session.db.ref('.info/connected').on(
     'value',
     /** @param {*} snapshot */ snapshot => {
@@ -484,7 +574,12 @@ function followTable(refs) {
         screen.netStatus('Reconnecting…');
         return;
       }
-      announcePresence(session.tableRef, session.playerId, session.nick, serverTimestamp);
+      announcePresence(session.tableRef, session.playerId, session.nick, serverTimestamp).catch(() => {
+        // refused (A.24): this phone's new table was paused or needs a key since it checked; at a missing table
+        // someone else made, the state listener explains instead
+        if (createdHere() && !session.remoteState && !session.isHost && !session.closed)
+          explainRefusedTable();
+      });
       if (!seenRecorded) {
         seenRecorded = true;
         recordSeenAtTable(statsSink, session.tableCode, session.playerId);
@@ -557,11 +652,15 @@ function followTable(refs) {
       session.remoteState = remote;
       const first = !stateLoaded;
       stateLoaded = true;
-      if (first && !remote && !created()) {
-        closeTable('This table doesn’t exist yet, or it has closed.');
+      if (first && !remote && !createdHere()) {
+        // a link to a table that's gone: while new tables are paused, say so (it couldn't be started again) (A.24)
+        session.closed = true; // no lease checks while the switches are read
+        readAccess(session.db).then(access =>
+          closeTable('This table doesn’t exist yet, or it has closed.', access.paused ? 'paused' : undefined)
+        );
         return;
       }
-      if (first && remote && now() - (remote.updatedAt || 0) > TABLE_CLOSED_AFTER_MS && !created()) {
+      if (first && remote && now() - (remote.updatedAt || 0) > TABLE_CLOSED_AFTER_MS && !createdHere()) {
         closeTable('This table has closed.');
         return;
       }
@@ -581,14 +680,19 @@ function followTable(refs) {
 /**
  * The table is closed (untouched for 12 h, missing, or closed by the admin): stop following it and say why.
  * @param {string} message
+ * @param {CreateRefusal} [refusal]  It can't be started either (A.24): this explanation replaces the message.
  */
-function closeTable(message) {
+function closeTable(message, refusal) {
   const wasHost = session.isHost;
   session.isHost = false;
   session.closed = true; // no more lease checks: a closed table must not come back
   try {
     if (wasHost) session.hostRef.onDisconnect().cancel();
-    session.tableRef.child('online/' + session.playerId).remove();
+    // refused when the table doesn't exist (A.24: deleting needs it to); nothing to remove then
+    session.tableRef
+      .child('online/' + session.playerId)
+      .remove()
+      .catch(() => {});
   } catch (error) {
     // already gone
   }
@@ -597,7 +701,8 @@ function closeTable(message) {
   session.tableRef.off();
   session.gameState = null;
   screen.netStatus('');
-  screen.showClosed(message);
+  if (refusal) screen.showCreateRefused(refusal);
+  else screen.showClosed(message);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

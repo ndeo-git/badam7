@@ -54,6 +54,8 @@ export const session = {
   gameId: 'badam7',
   /** Newer version found by the host's update check ('' = none). */
   newVersion: '',
+  /** The host key this phone started the table with (A.24; '' = none), for the table's stats. */
+  hostKeyUsed: '',
 };
 
 /** @returns {number} Server time in ms. */

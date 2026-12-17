@@ -13,7 +13,12 @@
 
 import { FIREBASE_CONFIG } from '../sync/firebase.js?v=A.23';
 import { parseStoredState } from '../sync/table.js?v=A.23';
-import { PLAYER_ID_PATTERN, FEEDBACK_RATINGS, FEEDBACK_SOURCES } from '../sync/stats.js?v=A.23';
+import {
+  PLAYER_ID_PATTERN,
+  HOST_KEY_PATTERN,
+  FEEDBACK_RATINGS,
+  FEEDBACK_SOURCES,
+} from '../sync/stats.js?v=A.23';
 import { fromStored, toStored, LOG_ENTRY, FEEDBACK, ARCHIVE_SUMMARY } from '../model/schema.js?v=A.23';
 import { cleanTableName } from '../engine/actions.js?v=A.23';
 import { AI_LEVEL_NAMES } from '../model/settings.js?v=A.23';
@@ -213,7 +218,7 @@ async function load() {
   try {
     const removed = await runCleanup();
     const compacted = await compactSamples();
-    if (removed.length || compacted) await loadData();
+    if (removed.length || compacted || (lastCleanup && lastCleanup.keys)) await loadData();
     else draw();
   } catch (error) {
     // cleanup failing must never stop the page; the button is still there
@@ -232,14 +237,18 @@ async function loadData() {
         .ref(path)
         .once('value')
         .then((/** @type {*} */ snapshot) => snapshot.val());
-    const [stats, feedback, admin, tables, archive] = await Promise.all([
+    const [stats, feedback, admin, tables, archive, cfg, keys] = await Promise.all([
       get('stats'),
       get('feedback'),
       get('admin'),
       get('t'),
       get('archive'),
+      get('cfg'),
+      get('hk'),
     ]);
     data = {
+      cfg: cfg || {},
+      keys: keys || {},
       stats: stats || {},
       feedback: feedback || {},
       admin: admin || {},
@@ -1212,6 +1221,7 @@ async function archiveAndRemove(code, reason) {
       own: null,
       log: null,
       game: null,
+      hk: null,
       closed: { at: firebase.database.ServerValue.TIMESTAMP },
     });
   } else {
@@ -1220,7 +1230,7 @@ async function archiveAndRemove(code, reason) {
   return true;
 }
 
-/** What the last cleanup did, for the Upkeep panel. @type {{at: number, removed: string[]}|null} */
+/** What the last cleanup did, for the Upkeep panel. @type {{at: number, removed: string[], keys: number}|null} */
 let lastCleanup = null;
 let autoCleanupDone = false;
 
@@ -1240,12 +1250,20 @@ async function compactSamples() {
   return true;
 }
 
-/** Archives and removes every stale table, one at a time. @returns {Promise<string[]>} The codes removed. */
+/**
+ * Archives and removes every stale table, one at a time, then deletes any host key left on a table (A.24: its
+ * creator dropped before removing it; anyone at the table could read it).
+ * @returns {Promise<string[]>} The codes removed.
+ */
 async function runCleanup() {
   const removed = [];
   for (const info of allTables().filter(isStale))
     if (await archiveAndRemove(info.code, 'cleanup')) removed.push(info.code);
-  lastCleanup = { at: now(), removed };
+  const withKeys = Object.keys(data.tables).filter(
+    code => data.tables[code] && data.tables[code].hk && !removed.includes(code)
+  );
+  for (const code of withKeys) await db.ref('t/' + code + '/hk').remove();
+  lastCleanup = { at: now(), removed, keys: withKeys.length };
   return removed;
 }
 
@@ -1326,12 +1344,16 @@ function upkeep(m) {
   const report = lastCleanup
     ? ` Last run ${esc(formatTime(lastCleanup.at))}: ${lastCleanup.removed.length ? `archived and removed ${lastCleanup.removed.map(code => esc(code)).join(', ')}` : 'nothing to do'}.`
     : '';
+  const keysReport =
+    lastCleanup && lastCleanup.keys
+      ? ` Deleted ${lastCleanup.keys} host key${lastCleanup.keys === 1 ? '' : 's'} left on a table.`
+      : '';
   const me = myPlayerId && PLAYER_ID_PATTERN.test(myPlayerId) ? myPlayerId : null;
   const mine = me && m.ex[me];
   const excludedCount = Object.keys(m.ex).length;
   return `<section class="panel"><h2>Upkeep</h2>
  <p><b>Backfill</b> — stats for tables from before stats were recorded. ${backfilledAt ? `Last run ${esc(formatTime(backfilledAt))}. ` : ''}${todo ? `${todo} table${todo > 1 ? 's' : ''} to add.` : 'Nothing left to add.'} <button type="button" class="sm" data-a="bf" ${todo ? '' : 'disabled'}>Backfill</button></p>
- <p><b>Clean up</b> — tables with nobody online are archived (summary and event log) and removed after 24 h without activity (never dealt or finished) or 48 h (abandoned). This runs when you open this page.${report} ${due ? `${due} table${due > 1 ? 's' : ''} due.` : 'Nothing due.'} <button type="button" class="sm" data-a="clean" ${due ? '' : 'disabled'}>Clean up now</button></p>
+ <p><b>Clean up</b> — tables with nobody online are archived (summary and event log) and removed after 24 h without activity (never dealt or finished) or 48 h (abandoned). Any host key left on a table is deleted too. This runs when you open this page.${report}${keysReport} ${due ? `${due} table${due > 1 ? 's' : ''} due.` : 'Nothing due.'} <button type="button" class="sm" data-a="clean" ${due ? '' : 'disabled'}>Clean up now</button></p>
  <p><b>Connection samples</b> — kept ${SAMPLE_KEEP_DAYS} days, then folded into one peak per day. This runs when you open this page.${lastCompaction ? ` Last run ${esc(formatTime(lastCompaction.at))}: ${lastCompaction.slots ? `${lastCompaction.slots} slot${lastCompaction.slots === 1 ? '' : 's'} folded` : 'nothing to fold'}.` : ''}</p>
  <p id="devdev"><b>Developer device</b> — this browser ${me ? (mine ? 'is marked as a developer device: left out of player counts, and the tables it creates count as (a) in Reach.' : 'isn’t marked: it counts as a player when it opens the game.') : 'hasn’t opened the game yet; open it once, then come back.'} ${me ? `<button type="button" class="alt sm" data-a="me">${mine ? 'Unmark this browser' : 'Mark this browser as a developer device'}</button>` : ''}<br><span class="note">The mark is kept per browser, in its storage: mark each browser you use (Safari and Chrome on each phone, each computer). A private window, or clearing the browser's data, makes a new unmarked device. ${excludedCount} developer device${excludedCount === 1 ? '' : 's'} marked.</span></p></section>`;
 }
@@ -1352,11 +1374,89 @@ function draw() {
   const recorded = `${m.done.length} finished round${m.done.length === 1 ? '' : 's'} recorded since ${since ? formatDate(since) : ''}`;
   const tile = (/** @type {*} */ value, /** @type {string} */ label) =>
     `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
-  showMain(`<div class="tiles">${tile(m.tables.length, 'tables')}${tile(m.rounds.length + m.bfRounds, 'rounds dealt' + (m.bfRounds ? ` (${m.bfRounds} backfilled)` : ''))}${tile(m.done.length, 'rounds finished' + (m.abandoned ? ` · ${m.abandoned} abandoned` : ''))}
+  showMain(`${pausedLine()}<div class="tiles">${tile(m.tables.length, 'tables')}${tile(m.rounds.length + m.bfRounds, 'rounds dealt' + (m.bfRounds ? ` (${m.bfRounds} backfilled)` : ''))}${tile(m.done.length, 'rounds finished' + (m.abandoned ? ` · ${m.abandoned} abandoned` : ''))}
  ${tile(players, 'players')}${tile(returning, 'returning (seen on 2+ days)')}${tile(oneDecimal(average(m.perV)), `players per table (${oneDecimal(average(m.hum))} people, ${oneDecimal(average(m.ai))} AI)`)}
  ${tile(duration(m.ms.length ? average(m.ms) : NaN), m.ms.length ? `average round (median ${duration(m.ms[m.ms.length >> 1])}) · ${recorded}` : 'average round · none recorded yet')}${tile(m.done.length ? Math.round((aiWon / m.done.length) * 100) + '%' : '—', m.done.length ? `won by AI: ${aiWon} of ${recorded}` : 'won by AI · none recorded yet')}
  ${tile(active, 'tables active now')}${tile(unread, 'new feedback')}</div>
- ${activity(m)}${reachPanel()}${connectionsPanel()}${bandwidthPanel()}${matchesPanel()}${dayView()}${hours(m)}${tablesPanel()}${inbox()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
+ ${activity(m)}${reachPanel()}${connectionsPanel()}${bandwidthPanel()}${matchesPanel()}${dayView()}${hours(m)}${tablesPanel()}${inbox()}${hostAccessPanel()}${upkeep(m)}<p class="note">Loaded ${esc(formatTime(data.at))}.</p>`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Host access (A.24): the master pause and host keys
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The characters of a host key (the rules accept 10 of them). */
+const KEY_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+/** A key made in the last load, shown with its link until the page is reloaded. */
+let lastMadeKey = '';
+
+/** @returns {string} A new random host key (10 lowercase letters and digits, from the browser's crypto). */
+function newHostKey() {
+  const bytes = new Uint8Array(10);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => KEY_CHARS[byte % KEY_CHARS.length]).join('');
+}
+
+/**
+ * The link that gives a browser a key: the game page with ?key=… (the page keeps it and cleans the address).
+ * @param {string} key
+ */
+const keyLink = key => location.origin + location.pathname.replace(/admin\.html$/, '') + '?key=' + key;
+
+/**
+ * Tables started with each key, and when one was last started, from the tables' stats (k, A.24). Only tables
+ * started while keys were required carry a key.
+ * @returns {Object<string, {tables: number, last: number}>}
+ */
+function keyUsage() {
+  /** @type {Object<string, {tables: number, last: number}>} */
+  const usage = {};
+  for (const entry of Object.values(data.stats.tables || {})) {
+    if (!entry || typeof entry.k !== 'string' || !HOST_KEY_PATTERN.test(entry.k)) continue;
+    const use = (usage[entry.k] = usage[entry.k] || { tables: 0, last: 0 });
+    use.tables++;
+    use.last = Math.max(use.last, num(entry.at) || 0);
+  }
+  return usage;
+}
+
+/** The keys admin made, newest first. @returns {{key: string, name: string, at: number}[]} */
+function hostKeys() {
+  return Object.entries(data.keys)
+    .filter(([key, entry]) => HOST_KEY_PATTERN.test(key) && entry && typeof entry === 'object')
+    .map(([key, entry]) => ({ key, name: String(entry.name || ''), at: num(entry.at) || 0 }))
+    .sort((a, b) => b.at - a.at);
+}
+
+/** The red line at the top of admin while new tables are paused. */
+const pausedLine = () =>
+  data.cfg.pause === true
+    ? '<p class="msg cwarn" id="pausedline">New tables are paused: nobody can start a table. Tables in progress carry on.</p>'
+    : '';
+
+/** The Host access panel: pause new tables, require keys, make, list and revoke keys. */
+function hostAccessPanel() {
+  const paused = data.cfg.pause === true;
+  const required = data.cfg.keys === true;
+  const usage = keyUsage();
+  const keys = hostKeys();
+  const share = (/** @type {string} */ key) =>
+    `<button type="button" class="alt sm" data-a="kcopy" data-k="${esc(key)}">Copy link</button> <a class="sm" href="https://wa.me/?text=${encodeURIComponent('Your Badam 7 host key: open this link on the phone you host from. ' + keyLink(key))}" target="_blank" rel="noopener">WhatsApp</a>`;
+  const rows = keys
+    .map(({ key, name, at }) => {
+      const use = usage[key];
+      return `<tr><td>${esc(name)}</td><td>${at ? esc(formatDate(at)) : '—'}</td><td>${use ? use.tables : 0}</td><td>${use ? esc(ago(now() - use.last)) : 'never'}</td><td>${share(key)} <button type="button" class="sm" data-a="krevoke" data-k="${esc(key)}">Revoke</button></td></tr>`;
+    })
+    .join('');
+  const made = keys.find(entry => entry.key === lastMadeKey);
+  return `<section class="panel" id="access"><h2>Host access</h2>
+ <p><b>New tables</b> — ${paused ? '<span class="lvl-warn">paused</span>: nobody can start a table, on any version; tables in progress carry on, and their links still work.' : 'open: anyone can start a table.'} <button type="button" class="sm" data-a="pause">${paused ? 'Resume new tables' : 'Pause new tables'}</button></p>
+ <p><b>Host keys</b> — ${required ? '<span class="lvl-amber">required</span>: only a browser with a key can start a table (developer devices too); pages older than A.24 can’t start tables. Joining by link needs no key.' : 'not required: anyone can start a table.'} <button type="button" class="sm" data-a="keys">${required ? 'Stop requiring keys' : 'Require keys'}</button></p>
+ <p><input id="kname" type="text" maxlength="40" placeholder="Who it’s for, e.g. Pune cousins" aria-label="Key name" autocomplete="off"> <button type="button" class="sm" data-a="kmake">Make a key</button></p>
+ ${made ? `<p id="newkey">Key for <b>${esc(made.name)}</b>: <code>${esc(keyLink(made.key))}</code> ${share(made.key)}</p>` : ''}
+ ${keys.length ? `<table class="keys"><tr><th>Key for</th><th>Made</th><th>Tables started</th><th>Last used</th><th></th></tr>${rows}</table>` : '<p class="note">No keys yet.</p>'}
+ <p class="note">A key is kept per browser, like the developer-device mark: open the link on each browser that hosts. Tables started counts tables started while keys were required. Revoking stops new tables with that key; tables already started carry on.</p></section>`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1483,6 +1583,49 @@ async function handleAction(button) {
       )
         return;
       await archiveAndRemove(code, 'closed');
+      await load();
+    } else if (action === 'pause') {
+      const paused = data.cfg.pause === true;
+      const question = paused
+        ? 'Resume new tables? Anyone can start a table again.'
+        : 'Pause new tables? Nobody can start a table, on any version, until you resume. Tables in progress carry on.';
+      if (!confirm(question)) return;
+      await db.ref('cfg/pause').set(paused ? null : true);
+      await load();
+    } else if (action === 'keys') {
+      const required = data.cfg.keys === true;
+      const question = required
+        ? 'Stop requiring keys? Anyone can start a table again.'
+        : hostKeys().length
+          ? 'Require keys? Only browsers with a key can start tables, yours too; pages older than A.24 can’t start tables.'
+          : 'No key exists yet: nobody could start a table, you included. Require keys anyway?';
+      if (!confirm(question)) return;
+      await db.ref('cfg/keys').set(required ? null : true);
+      await load();
+    } else if (action === 'kmake') {
+      const name = /** @type {HTMLInputElement} */ ($('kname')).value.trim().slice(0, 40);
+      if (!name) {
+        alert('Type who the key is for first.');
+        return;
+      }
+      const key = newHostKey();
+      await db.ref('hk/' + key).set({ name, at: firebase.database.ServerValue.TIMESTAMP });
+      lastMadeKey = key;
+      await load();
+    } else if (action === 'kcopy') {
+      await navigator.clipboard.writeText(keyLink(/** @type {string} */ (button.dataset.k)));
+      button.textContent = 'Copied';
+    } else if (action === 'krevoke') {
+      const key = /** @type {string} */ (button.dataset.k);
+      const entry = hostKeys().find(listed => listed.key === key);
+      if (
+        !confirm(
+          `Revoke the key for “${entry ? entry.name : key}”? Browsers with it can’t start new tables any more; tables already started carry on.`
+        )
+      )
+        return;
+      await db.ref('hk/' + key).remove();
+      if (lastMadeKey === key) lastMadeKey = '';
       await load();
     } else if (action === 'me') {
       const exclude = !(data.admin.me || {})[/** @type {string} */ (myPlayerId)];

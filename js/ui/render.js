@@ -9,7 +9,8 @@
 
 import { session } from '../session.js?v=A.23';
 import { storage } from '../storage.js?v=A.23';
-import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.23';
+import { byId, escapeHtml, reducedMotion, toast } from './dom.js?v=A.23';
+import { savedHostKey } from '../sync/access.js?v=A.23';
 import {
   drawPiles,
   animateNewMove,
@@ -546,14 +547,65 @@ function drawMiddle(me) {
 // Pages without a table: landing, closed table; the invite box
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The landing page (no table in the link): start a table, or reopen my last one. */
-export function showLanding() {
+/** What the page says when new tables are paused (A.24). */
+const PAUSED_TEXT = 'New tables are paused for now; tables in progress carry on.';
+
+/** What the page says when keys are required and this browser has none (A.24). */
+const NEEDS_KEY_TEXT = 'Starting a table needs a host key.';
+
+/** The host key form: a key link does it in one tap; typing the key is the fallback (A.24). */
+const HOST_KEY_FORM =
+  '<p>Ask for a host key link and open it on this phone, or type the key here.</p>' +
+  '<div class="btns"><input id="hkey" class="hkin" type="text" maxlength="10" placeholder="Host key" aria-label="Host key" autocomplete="off" autocapitalize="none" spellcheck="false"><button data-a="savekey">Save key</button></div>';
+
+/**
+ * The landing page (no table in the link): start a table, or reopen my last one. While new tables are paused, or
+ * keys are required and this browser has none (A.24), it says so in place of "Start a new table".
+ * @param {{paused: boolean, keysRequired: boolean}} [access]  The switches, once read (before that: as usual).
+ */
+export function showLanding(access) {
   const last = storage.get('sl.lasthost');
-  byId('status').textContent = 'Start a table, then share the link on WhatsApp';
+  const reopen = last ? '<button class="alt" data-a="reopen">Reopen my last table</button>' : '';
+  const paused = !!access && access.paused;
+  const needsKey = !paused && !!access && access.keysRequired && !savedHostKey();
+  byId('status').textContent = paused
+    ? PAUSED_TEXT
+    : needsKey
+      ? NEEDS_KEY_TEXT
+      : 'Start a table, then share the link on WhatsApp';
+  const start = paused
+    ? `<p id="paused">${PAUSED_TEXT}</p>${reopen ? `<div class="btns">${reopen}</div>` : ''}`
+    : needsKey
+      ? `<p id="needkey">${NEEDS_KEY_TEXT}</p>${HOST_KEY_FORM}${reopen ? `<div class="btns">${reopen}</div>` : ''}`
+      : `<div class="btns"><button data-a="host">Start a new table</button>${reopen}</div>`;
   byId('mid').innerHTML =
     '<div class="panel"><h2>Host a game</h2><p>Start a table on this phone or computer, then send the invite link to the family. Nobody needs an account.</p>' +
-    `<div class="btns"><button data-a="host">Start a new table</button>${last ? '<button class="alt" data-a="reopen">Reopen my last table</button>' : ''}</div>` +
+    start +
     '<p class="note">Got a link from someone? Just open it — it brings you straight to their table.</p></div>';
+}
+
+/**
+ * This page can't start the table it opened (A.24): paused, no key, or a key that no longer works. Like a closed
+ * table, without the "Start a new table" button (it would be refused too).
+ * @param {'paused'|'nokey'|'badkey'} reason
+ */
+export function showCreateRefused(reason) {
+  const message =
+    reason === 'paused'
+      ? PAUSED_TEXT
+      : reason === 'badkey'
+        ? 'This host key no longer works; ask for a new link.'
+        : NEEDS_KEY_TEXT;
+  showClosed(message);
+  byId('mid').innerHTML =
+    reason === 'paused'
+      ? `<div class="panel"><p id="paused">${PAUSED_TEXT}</p><p class="note">Links to tables in progress still work.</p></div>`
+      : `<div class="panel"><p id="needkey">${message}</p>${HOST_KEY_FORM}</div>`;
+}
+
+/** A key link was opened: the key is now kept on this browser (A.24). */
+export function noteHostKeySaved() {
+  toast('Host key saved: you can start tables');
 }
 
 /** The table's link, never with ?v= (it must keep working after updates). */

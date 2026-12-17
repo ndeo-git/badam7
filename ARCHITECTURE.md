@@ -51,6 +51,7 @@ js/games/badam7/view.js   the four suit piles in the middle of the table
 js/sync/firebase.js     the Firebase connection and the server clock
 js/sync/table.js        t/<code>: the state string, presence, the actions queue
 js/sync/host.js         the host lease rules and their timings, as plain functions
+js/sync/access.js       who may start a table (A.24): the master pause and host keys (cfg/, this browser's key)
 js/sync/stats.js        stats, the per-table event log, feedback (paths and payloads, shared with admin)
 js/sync/updates.js      "New version available"
 js/sync/usage.js        the host's measurements (A.23): each round's state writes and downloads, the 5-minute slot

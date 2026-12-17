@@ -17,6 +17,9 @@ import { VERSION } from '../version.js?v=A.23';
 /** A player id as the rules accept it ('p' + up to 12 lowercase letters or digits). */
 export const PLAYER_ID_PATTERN = /^p[a-z0-9]{1,12}$/;
 
+/** A host key as the rules accept it (A.24): 10 lowercase letters or digits. */
+export const HOST_KEY_PATTERN = /^[a-z0-9]{10}$/;
+
 /**
  * @typedef {object} StatsSink
  * @property {*} db                          Firebase database, or null when not connected.
@@ -112,15 +115,18 @@ export function recordConcurrency(sink, slot, tableCode, phones) {
 
 /**
  * A table was created (written by its first host): stats/tables/<code>. Since A.23 it names the creator (h), so admin
- * can split tables by who started them even after a hand-off or a cleanup.
+ * can split tables by who started them even after a hand-off or a cleanup; since A.24 the host key it was started
+ * with (k), so admin can count tables per key (stats are admin-only to read, so the key stays private).
  * @param {StatsSink} sink
  * @param {string} tableCode
  * @param {string} creatorId  The creating phone's player id; left out if the rules wouldn't accept it.
+ * @param {string} [hostKey]  The key the table was started with ('' or missing: none, keys weren't required).
  */
-export function recordTableCreated(sink, tableCode, creatorId) {
+export function recordTableCreated(sink, tableCode, creatorId, hostKey) {
   /** @type {Object<string, *>} */
   const entry = { at: sink.serverTimestamp(), v: VERSION };
   if (PLAYER_ID_PATTERN.test(creatorId)) entry.h = creatorId;
+  if (hostKey && HOST_KEY_PATTERN.test(hostKey)) entry.k = hostKey;
   writeStat(sink, 'tables/' + tableCode, entry);
 }
 

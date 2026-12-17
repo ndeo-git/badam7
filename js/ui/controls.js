@@ -16,6 +16,7 @@ import { storage } from '../storage.js?v=A.23';
 import { VERSION } from '../version.js?v=A.23';
 import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.23';
 import { newTableCode } from '../sync/table.js?v=A.23';
+import { saveHostKey } from '../sync/access.js?v=A.23';
 import { cleanName, cleanTableName, REACTION_EMOJI } from '../engine/actions.js?v=A.23';
 import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.23';
 import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.23';
@@ -292,6 +293,16 @@ export function handleAction(button, event) {
     case 'host':
       goToTable(newTableCode(Math.random), true, true);
       break;
+    case 'savekey': {
+      // a typed host key (A.24): kept on this browser, then the page starts over with it
+      const input = /** @type {HTMLInputElement} */ (byId('hkey'));
+      if (!saveHostKey(input.value)) {
+        toast('That isn’t a host key: it has 10 letters and digits');
+        return;
+      }
+      location.reload();
+      break;
+    }
     case 'reopen': {
       const last = storage.get('sl.lasthost');
       if (last) goToTable(last, false, false);
