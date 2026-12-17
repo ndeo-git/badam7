@@ -672,14 +672,87 @@ Done phases and their detailed plans: CHANGELOG.md.
     Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
     console on a family game day.
 
-- **A.24 — Host keys and the master pause** (decided by Nikhil 2026-12-17; one rules change)
-  - **Master pause:** a public `cfg/pause` flag (readable by all, writable by admin). While set, no new tables can
-    be created; tables in progress carry on. The landing page says "New tables are paused for now; tables in progress
-    carry on". The rules refuse creating `t/<code>` while it's set, so older pages are stopped too.
-  - **Host keys, optional:** a "keys required" switch in admin, **off by default**, so nothing changes for the family
-    until it's needed. With it on, starting a table needs a key from admin (a short code in a link, remembered on the
-    phone). Admin makes keys with a name, lists and revokes them; the rules check the key when `t/<code>` is created.
-    Older pages can't send a key: with keys required they can't start tables, but they still join existing ones.
+- **A.24 — Host keys and the master pause** (decided by Nikhil 2026-12-17; plan drafted 2026-12-17, open points
+  below; one rules change; branch `a24`)
+  - **Goal:** two emergency levers for admin, both off by default, so nothing changes for the family until one is
+    needed: stop new tables (the pause), or let only people with a key start them (host keys). Tables in progress
+    always carry on, and anyone can still join an existing table by its link.
+  - **What exists today** (the plan builds on it):
+    - `t/<code>` is open to read and write. A table comes into being with its first write (the opening phone's
+      presence, `online/<pid>`, then the host lease and the state); nothing else marks "created".
+    - "Start a new table" (`host`) and "Start my own table" (`newtable`) make a random code and open it; "Reopen my
+      last table" opens a code that may have been cleaned up, which creates it again. A link to a cleaned-up table
+      does the same.
+    - Admin already reads `admin/…` once on open and writes there (the developer-device mark).
+  - **How the rules tell "creating" from "using":** at `t/$code`, `.write` becomes "the table already exists, or
+    creating is allowed". Firebase evaluates a parent's `.write` with the data at the parent, so a write anywhere
+    under an existing table (presence, moves, chat, the lease) passes as today, and the first write of a new table
+    is the one checked. Deleting needs the table to exist, so cleanup and leaving are unaffected.
+    - Creating is allowed when `cfg/pause` isn't true and, if `cfg/keys` is true, the creating write carries a valid
+      key (below).
+    - **Edge:** a table that never got a state (the host left on the setup screen) vanishes when its last phone
+      leaves; reopening it then counts as creating. Fine: it was never played.
+  - **Master pause:**
+    - `cfg/pause` (true or absent): readable by everyone, written by admin only.
+    - **New pages** read it before "Start a new table" / "Start my own table" and when a link or "Reopen" finds no
+      table. While it's set, the landing screen shows "New tables are paused for now; tables in progress carry on"
+      in place of "Start a new table"; links to existing tables work as usual. A page that loses the race (the pause
+      is set while it creates) shows the same message.
+    - **Older pages** (A.23 and before) are stopped by the rules: their writes to a new code are refused. What they
+      show then is measured in e2e (probably "connecting…"); acceptable for an emergency switch, and their update
+      banner brings them to A.24.
+    - **Admin:** a "Pause new tables" switch at the top of a new "Host access" panel, with a confirmation, and a red
+      "New tables are paused" line at the top of admin while it's on.
+  - **Host keys** (`cfg/keys`, the "keys required" switch, off by default):
+    - **A key:** 10 random characters (`[a-z0-9]`), made by admin with a name ("Pune cousins"). Stored at
+      `hk/<key>` = {name, at} (admin only: nobody can list or read keys; the rules still read them).
+    - **Sharing:** admin shows a link, `…/badam7/?key=<key>`, with Copy and WhatsApp buttons. Opening it stores the
+      key on that browser (`sl.hkey`), removes it from the address bar and says "Host key saved: you can start
+      tables". A key can also be pasted on the landing screen. Like the developer-device mark, it's per browser.
+    - **Creating with a key:** the new page's first write to a new table is the key itself, `t/<code>/hk`, before
+      presence or anything else. The rules accept it when `hk/<that key>` exists.
+    - **Revoking:** admin deletes `hk/<key>`. Tables already made with it carry on; the next table it tries is
+      refused, and the page says "This host key no longer works; ask for a new link" and forgets it.
+    - **Without a key, while keys are required:** the landing screen shows "Starting a table needs a host key"
+      (with the paste field) in place of "Start a new table". Joining by link works as usual.
+    - **Older pages** send no key, so with keys required they can't start tables (refused by the rules, as with the
+      pause) but still join existing ones.
+    - **Admin:** in "Host access": the "Keys required" switch (it warns if no key exists yet), "Make a key" (name),
+      and the list: name, made, tables started with it, last used, Revoke (with a confirmation).
+    - **Tables per key:** `stats/tables/<code>` gains an optional `k`, the key (validated against `hk/`;
+      stats are admin-only to read). Open point 2.
+  - **Open points** (for Nikhil):
+    1. **The key stays readable in the table.** Anyone who opens the table link can read `t/<code>/hk`, and so could
+       reuse the key. Options: (a) accept it (keys are for friends; revoke if one spreads); (b) the host deletes
+       `hk` from the table right after its presence is written (a moment's exposure; the rules allow the delete
+       because the table exists by then). Proposed: (b).
+    2. **Counting tables per key** for admin: the creator writes the key into `stats/tables/<code>` (`k`, validated
+       against `hk/`; stats are admin-only to read). Proposed: yes; it's how admin shows "tables started" per key.
+    3. **Keys and developer devices:** with keys required, developer devices need a key too (one named "Nikhil").
+       Proposed: yes, no exception, so the rules stay simple.
+    4. **The pause for links to cleaned-up tables:** they count as new tables and are refused. Proposed: yes (the
+       pause means no new tables at all).
+  - **Rules change** (published before the push; accepts A.23 and A.24 pages while both switches are off):
+    - `cfg`: `.read: true`; `pause` and `keys` booleans, written by admin only.
+    - `hk/<key>`: admin only to read and write; {name (1–40 characters), at}.
+    - `t/$code/.write`: `data.exists() || (root.child('cfg/pause').val() != true && (root.child('cfg/keys').val() !=
+      true || root.child('hk').child(newData.child('hk').val() + '').exists()))`, written so a missing `hk` can't
+      match a key.
+    - `stats/tables/<code>`: optional `k` (point 2).
+    - `tests/rules.test.js`: each switch on and off; existing tables keep working (presence, state, moves, leaving,
+      cleanup); valid, missing, wrong and revoked keys; a key on an existing table changes nothing; A.23's writes
+      pass with both switches off.
+  - **Mixed versions:** with both switches off, nothing changes for any page. With either on, A.23 pages can't
+    start tables (refused) but play existing ones; A.24 pages explain why. `e2e mixed` against A.23 (5783141).
+  - **Tests:**
+    - **e2e:** a new `access` scenario: the pause (the landing message, an existing table still plays and accepts a
+      join, a new code and a cleaned-up link refused, an A.23 page refused), the key link (saved, address bar
+      cleaned), starting with a key, no key, a revoked key (message, key forgotten), the key gone from the table
+      (point 1), and admin's panel (both switches, making, listing and revoking a key, tables per key).
+    - **Screens:** the landing and game screens stay identical with both switches off; admin's shots (09, 13) shift
+      for the new panel; the replay stays identical.
+  - **Version:** A.24. **Order** (a commit each): rules and their tests; the pause (pages, then admin); host keys
+    (pages, then admin); the checks and the version.
 
 - **A.25 — Per-move deltas** (needs A.23's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move
