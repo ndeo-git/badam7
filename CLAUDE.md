@@ -580,9 +580,9 @@ Done phases and their detailed plans: CHANGELOG.md.
   - New tables default to a points limit of 50 (about 3 rounds with 4 players). A table stored without a length
     (older than A.10) still counts as open-ended; a host's phone still remembers its last settings.
 
-- **A.23 — Admin: reach, concurrency and bandwidth** (plan drafted 2026-12-17, branch `a23`; open decisions marked
-  **Decide**)
-  - **Goal:** measure before A.24 changes the protocol: who plays beyond the family, how close we get to Firebase's
+- **A.23 — Admin: reach, concurrency and bandwidth** (plan drafted 2026-12-17 and decided with Nikhil the same
+  day; branch `a23`)
+  - **Goal:** measure before A.25 changes the protocol: who plays beyond the family, how close we get to Firebase's
     100-connection limit, and what a round really costs in downloads. Plus match stats. **One rules change** for all
     of it; game play and the table state (`t/<code>`) don't change.
   - **What exists today** (the plan builds on it):
@@ -595,16 +595,25 @@ Done phases and their detailed plans: CHANGELOG.md.
     - Every page opens a Firebase connection, the landing screen too. The state is one JSON string at
       `t/<code>/state`, rewritten whole by the host for every move, chat message and reaction; every phone at the
       table (players and watchers) downloads each write.
-  - **Reach: the known circle versus outside tables.**
-    - **New stats:** `stats/seen/<code>/<pid>` = server time, written once by each phone the first time it opens a
-      table (seated or watching). Write-once, like the visits. Admin needs this, because nothing stored today links
-      phones to tables once a table is cleaned up.
-    - **The circle** (**Decide**; recommended): Nikhil's excluded devices, plus every phone that has been at a table
-      with one of them. A table is **known** if any phone there is in the circle, **outside** otherwise (its link was
-      passed beyond the family). Alternative: grow the circle hop by hop (friends of friends), which tends to swallow
-      everyone.
-    - **Admin:** a Reach panel: known versus outside tables and phones, per week; outside tables listed with their
-      name, players, rounds and first seen. Tables from before A.23 have no `seen` entries and count as "unknown".
+  - **Reach: tables by host** (decided by Nikhil 2026-12-17). Every view here is an estimate, and admin says so in
+    one line: "Estimates: phones get reset, devices are shared, and a phone first seen after its table was cleaned up
+    is missed."
+    - **Developer devices:** the devices admin's "Exclude this device" already marks (`admin/me`), relabelled
+      "Developer device (left out of player counts)". Nikhil marks each phone and computer he plays or tests on.
+    - **New stats:** the table's creator in `stats/tables/<code>` (an optional `h` = player id, written once with the
+      table), and `stats/seen/<code>/<pid>` = server time, written once by each phone the first time it opens a
+      table (seated or watching), like the visits. Nothing stored today links phones to tables once a table is
+      cleaned up.
+    - **Primary split, by host** (the host = the phone that created the table):
+      - **(a)** hosted by a developer device;
+      - **(b)** hosted by another phone, with a developer device present at some point;
+      - **(c)** hosted by another phone, with no developer device ever present.
+      - Tables without a creator (created by an older page) show as "unknown host".
+    - **Admin:** weekly counts of (a), (b) and (c), and two shares: (b)+(c) of all tables, and (c) alone. **These
+      shares are the growth metric.** The tables in (c) are listed with their name, players, rounds and first seen.
+    - **Secondary view, known versus outside:** the circle is the developer devices plus every phone that has been at
+      a table with one of them; a table is known if any phone there is in the circle, outside otherwise. Weekly
+      counts of tables and phones, with the same disclaimer.
   - **Concurrency: peak simultaneous connections.**
     - **New stats:** while a phone hosts, it writes `stats/conc/<UTC 5-minute slot>/<code>` = the number of phones
       online at the table (players and watchers), once per slot. About 12 tiny writes an hour per table.
@@ -614,9 +623,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Known undercount:** phones on the landing screen, and pages left open in a background tab, hold a connection
       but sit at no table. Admin says so next to the number; the Firebase console's Usage tab is the true count, and
       the plan includes one cross-check against it on a family game day.
-    - **Decide:** is the admin page the only warning (it can't send email or push without a server), or should the
-      landing page also refuse to start a new table above, say, 90? Recommended: admin only for now; the master pause
-      below covers emergencies.
+    - **The warning is in admin only** (decided): it can't send email or push without a server, and the master pause
+      (A.24) covers emergencies.
   - **Bandwidth per round per table, from real games.**
     - The host counts, for each round: its state writes, their total size, and size × phones online at that moment
       (each listener downloads the whole string), split into moves, chat and reactions, and everything else.
@@ -626,7 +634,7 @@ Done phases and their detailed plans: CHANGELOG.md.
       10–30%). Admin labels it an estimate, and the cross-check against the console's Downloads for one day gives the
       factor.
     - **Admin:** median and p90 KB downloaded per round, by table size; per round per phone; the share that's chat;
-      and the month's projection at the current pace. This is A.24's before-number (target under 300 KB per round
+      and the month's projection at the current pace. This is A.25's before-number (target under 300 KB per round
       per table).
   - **Match stats.**
     - **New stats:** `stats/matches/<id>/start` {at, code, length type and value, players, humans, AI, version} when a
@@ -636,21 +644,13 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Admin:** matches started and finished, ended early, open-ended versus rounds versus points limit (and how
       many keep the 50 default), rounds per match, champion human or AI.
   - **Rules change** (published before the push; accepts A.22 and A.23 pages): the new `stats/seen`, `stats/conc`
-    and `stats/matches` paths, write-once with known fields, sane sizes and the server time; optional `w`, `kb`, `dl`,
-    `chat` on `rounds/<id>/done`. Only admin reads them. `tests/rules.test.js` covers each.
+    and `stats/matches` paths, write-once with known fields, sane sizes and the server time; optional `h` on
+    `stats/tables/<code>`; optional `w`, `kb`, `dl`, `chat` on `rounds/<id>/done`; `stats/peaks/<day>` for admin
+    only. A match's id is a push id (like a round's), since the 6-character match ids repeat across tables. Only admin reads them. `tests/rules.test.js` covers each.
   - **Storage:** `seen` is a few bytes per phone per table; `conc` about 30 bytes per table per 5 minutes while
-    hosted. **Decide:** admin's cleanup compacts `conc` older than 90 days into one peak per day (recommended), or
-    keeps it all.
-  - **Host keys and the master pause** (**Decide**: recommended as their own release right after: A.24, so per-move
-    deltas becomes A.25 and the later phases move up by one; or keep them inside A.23):
-    - **Master pause:** a public `cfg/pause` flag (readable by all, writable by admin). While set, new tables can't
-      be created (the landing page says "New tables are paused for now; tables in progress carry on"); running
-      tables carry on. The rules refuse creating `t/<code>` while it's set, so old pages are stopped too.
-    - **Host keys:** starting a table needs a key from admin (a short code in a link, remembered on the phone).
-      Admin lists keys with a name, makes and revokes them. The rules check the key when `t/<code>` is created.
-      **Decide:** keys needed by everyone, or only once the pause or a "keys required" switch is on (recommended:
-      switch, off by default, so nothing changes for the family until it's needed).
-    - Old pages can't send a key, so with keys required they can't start tables; they still join existing ones.
+    hosted. Admin's cleanup compacts `conc` older than 90 days into one peak per day (`stats/peaks/<day>`) and deletes
+    the 5-minute samples (decided).
+  - **Host keys and the master pause:** their own release, A.24 (decided), below.
   - **Mixed versions:** A.22 pages write none of the new stats; their tables count as unknown reach and miss from
     concurrency and bandwidth until the host updates. Nothing they read changes. `e2e mixed` against A.22 (eb5755a).
   - **Tests:**
@@ -663,13 +663,22 @@ Done phases and their detailed plans: CHANGELOG.md.
     Concurrency; bandwidth; admin panels; the checks and the version. Then the cross-check against the Firebase
     console on a family game day.
 
-- **A.24 — Per-move deltas** (needs A.23's measurements)
+- **A.24 — Host keys and the master pause** (decided by Nikhil 2026-12-17; one rules change)
+  - **Master pause:** a public `cfg/pause` flag (readable by all, writable by admin). While set, no new tables can
+    be created; tables in progress carry on. The landing page says "New tables are paused for now; tables in progress
+    carry on". The rules refuse creating `t/<code>` while it's set, so older pages are stopped too.
+  - **Host keys, optional:** a "keys required" switch in admin, **off by default**, so nothing changes for the family
+    until it's needed. With it on, starting a table needs a key from admin (a short code in a link, remembered on the
+    phone). Admin makes keys with a name, lists and revokes them; the rules check the key when `t/<code>` is created.
+    Older pages can't send a key: with keys required they can't start tables, but they still join existing ones.
+
+- **A.25 — Per-move deltas** (needs A.23's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move
     chat, history and logs out of the per-move payload. Target: under 300 KB per round per table.
   - **Compatibility:** needs a protocol bump and mixed-version handling. Use A.23's measurements for before and
     after.
 
-- **A.25 — Voice chat** (after A.24)
+- **A.26 — Voice chat** (after A.25)
   - **Opt-in voice per table**, off by default. Each player turns it on for themselves.
   - **How:** a WebRTC mesh between the players (3–6), with Firebase for signalling (offers, answers, ICE candidates
     under the table) and a TURN relay as the fallback when phones can't connect directly.

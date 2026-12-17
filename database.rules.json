@@ -17,6 +17,7 @@
           ".validate": "$code.matches(/^[a-z0-9]{1,12}$/) && newData.hasChildren(['at', 'v'])",
           "at": { ".validate": "newData.val() == now" },
           "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+          "h": { ".validate": "newData.isString() && newData.val().matches(/^p[a-z0-9]{1,12}$/)" },
           "$other": { ".validate": false }
         }
       },
@@ -45,6 +46,10 @@
             "ai": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
             "aiWon": { ".validate": "newData.isBoolean()" },
             "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "w": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 == 0" },
+            "kb": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" },
+            "dl": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
+            "chat": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000" },
             "$other": { ".validate": false }
           },
           "$other": { ".validate": false }
@@ -66,6 +71,62 @@
             ".write": "!data.exists()",
             ".validate": "$pid.matches(/^p[a-z0-9]{1,12}$/) && newData.val() == now"
           }
+        }
+      },
+      "seen": {
+        "$code": {
+          ".validate": "$code.matches(/^[a-z0-9]{1,12}$/)",
+          "$pid": {
+            ".write": "!data.exists()",
+            ".validate": "$pid.matches(/^p[a-z0-9]{1,12}$/) && newData.val() == now"
+          }
+        }
+      },
+      "conc": {
+        "$slot": {
+          ".validate": "$slot.matches(/^[0-9]{6,9}$/)",
+          "$code": {
+            ".write": "!data.exists()",
+            ".validate": "$code.matches(/^[a-z0-9]{1,12}$/) && newData.hasChildren(['n', 'at'])",
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 200 && newData.val() % 1 == 0" },
+            "at": { ".validate": "newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "peaks": {
+        "$day": {
+          ".validate": "$day.matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/) && newData.isNumber()"
+        }
+      },
+      "matches": {
+        "$mid": {
+          ".validate": "$mid.matches(/^[-_A-Za-z0-9]{20}$/)",
+          "start": {
+            ".write": "!data.exists()",
+            ".validate": "newData.hasChildren(['at', 'code', 'len', 'lv', 'n', 'humans', 'ai', 'v'])",
+            "at": { ".validate": "newData.val() == now" },
+            "code": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{1,12}$/)" },
+            "len": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,10}$/)" },
+            "lv": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 == 0" },
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 3 && newData.val() <= 8 && newData.val() == newData.parent().child('humans').val() + newData.parent().child('ai').val()" },
+            "humans": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
+            "ai": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 == 0" },
+            "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "$other": { ".validate": false }
+          },
+          "end": {
+            ".write": "!data.exists()",
+            ".validate": "newData.hasChildren(['at', 'how', 'rd', 'bot', 'v'])",
+            "at": { ".validate": "newData.val() == now" },
+            "how": { ".validate": "newData.isString() && (newData.val() == 'won' || newData.val() == 'early')" },
+            "rd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 == 0" },
+            "bot": { ".validate": "newData.isBoolean()" },
+            "tb": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{0,10}$/)" },
+            "v": { ".validate": "newData.isString() && newData.val().length <= 10" },
+            "$other": { ".validate": false }
+          },
+          "$other": { ".validate": false }
         }
       },
       "bf": {
