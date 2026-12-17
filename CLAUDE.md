@@ -492,9 +492,9 @@ Done phases and their detailed plans: CHANGELOG.md.
       join…"), as the page title ("Deo family table · Badam 7"), and in admin.
     - Stored as a new state key (`tn` → `tableName`), empty by default.
   - **Players per table:** no choice (Nikhil, 2026-12-16: the host often doesn't know how many will come; the lobby
-    fills as people join). Every table seats up to 8, as before. `seatLimit()` in `match.js` is always 8 and ignores a stored
-    `max` → `maxPlayers` (the earlier a21 build wrote 3–7); it stays as the one place for a limit for open tables later or a game
-    with fixed counts (5-3-2: 3, 7-8: 2).
+    fills as people join). Every table seats up to 8, as before. `seatLimit()` in `match.js` is always 8 and
+    ignores a stored `max` → `maxPlayers` (the earlier a21 build wrote 3–7); it stays as the one place for a limit,
+    for open tables later or a game with fixed counts (5-3-2: 3, 7-8: 2).
     - A full table (8) shows no open seat or "Take a seat"; a watcher can still ask to join, and the host makes room
       by handing over an AI seat.
   - **Watchers setting** (`wch` → `watchers`, on the setup screen and in ⚙): **Yes (only with link)** (the default and
