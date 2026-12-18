@@ -35,7 +35,7 @@ import {
 } from './show.js?v=A.25';
 import { checkReactions, checkAnnouncements, drawHostPrompt, drawUpdateBanner } from './social.js?v=A.25';
 import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.25';
-import { checkChat, drawChat, drawTyping, closeChat } from './chat.js?v=A.25';
+import { checkChat, drawChat, drawTyping, closeChat, clearBubbles } from './chat.js?v=A.25';
 import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.25';
 import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.25';
 import {
@@ -641,6 +641,7 @@ export function showClosed(message) {
   byId('chT').innerHTML = byId('chB').innerHTML = '';
   closeChat();
   byId('chatsec').hidden = true;
+  clearBubbles();
   stopShow();
   byId('invite').hidden = true;
   byId('status').textContent = message;

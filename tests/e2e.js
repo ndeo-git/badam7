@@ -412,6 +412,9 @@ S.xss = async () => {
   put(named({ ...playState({ mv: 25, turn: 1, hist: [{ i: 1, c: '10H' }], last: { i: 1, c: '10H' }, chat: [{ w: X, t: X, at: T0 }, { w: X, t: 'again ' + X, at: T0 + 1 }, { w: X, t: 'watching ' + X, k: 'pnobody', at: T0 + 2 }], rxs: [{ id: 'rx1', k: PIDS.K, w: X, e: '😂' }],
     anns: [{ id: 'an1', i: 1, s: 'sure', n: 1, now: false, at: T0 }], decl: { 1: { s: 'sure', n: 1 } } }) }));
   await advance(a, 1000); ok(/watching/.test(await txt(a, '#chatline')) && /again/.test(await txt(a, '#chatlog')), 'xss: the line at the top and the chat section show'); await probe(a, 'play: the message line, the chat section');
+  put(named({ ...playState({ mv: 26, turn: 1, hist: [{ i: 1, c: '10H' }], last: { i: 1, c: '10H' }, chat: [{ w: X, t: X, at: T0 }, { w: X, t: 'again ' + X, at: T0 + 1 }, { w: X, t: 'watching ' + X, k: 'pnobody', at: T0 + 2 }, { w: X, t: 'bubble ' + X, at: T0 + 3 }], rxs: [{ id: 'rx1', k: PIDS.K, w: X, e: '😂' }],
+    anns: [{ id: 'an1', i: 1, s: 'sure', n: 1, now: false, at: T0 }], decl: { 1: { s: 'sure', n: 1 } } }) }));
+  await advance(a, 500); ok(/bubble/.test(await txt(a, '#cbubs')), 'xss: a seated player’s message in a bubble'); await probe(a, 'play: the speech bubble');
   await advance(a, 2000); await probe(a, 'play: chips, last card, calls, chat bubble, reaction');
   await click(a, '#chatb'); await advance(a, 300); await probe(a, 'chat section');
   put(named({ ...playState({ phase: 'over', mv: 26, winner: 1, hands: [['3S'], [], ['4S']], lastPts: [3, 0, 4], scores: [103, 30, 50], fr: 3, set: { ...screenState({}).set, len: { t: 'pts', v: 100 } }, bust: { r: 2, v: 100, l: [{ sid: 's2', k: PIDS.K, name: X, t: 103 }] }, hist: [{ i: 1, c: '13S' }] }) }));
@@ -1249,22 +1252,35 @@ S.chat = async () => {
   for (const n of [3, 5, 8]) for (const [phone, viewport] of Object.entries(PHONES)) {
     const code = `chat${n}${phone}`, where = `${n} players, ${phone}`; fb.put(`t/${code}/host`, phantom); put(code, chatTable(n));
     const a = await opened(code, viewport);
-    const sent = chatMessages(n, T0 + 5000); put(code, chatTable(n, { chat: sent, mv: 41 })); await advance(a, 1000);
-    ok(/👀 Nikhil: go Aaji, go!/.test(await txt(a, '#chatline')) && await a.isVisible('#chatline'), `chat ${where}: the newest message in the line at the top`, await txt(a, '#chatline'));
+    let sent = chatMessages(n, T0 + 5000); put(code, chatTable(n, { chat: sent, mv: 41 })); await advance(a, 1000);
+    ok(/👀 Nikhil: go Aaji, go!/.test(await txt(a, '#chatline')) && await a.isVisible('#chatline'), `chat ${where}: a watcher’s message in the line at the top`, await txt(a, '#chatline'));
+    { // a message from every seat: a bubble at each, overlapping only its seat's ring, never a cards-left box
+      await a.evaluate(() => document.querySelector('.felt').scrollIntoView({ block: 'start' }));
+      let more = sent; for (let i = 0; i < n; i++) { more = more.concat([{ w: CHAT_NAMES[i], t: i % 2 ? LONG_TEXT : "hi " + i, k: CHAT_PIDS[i], at: T0 + 6000 + i }]); put(code, chatTable(n, { chat: more, mv: 50 + i })); await advance(a, 150); }
+      const bubs = await boxes(a, '#cbubs .cb'), chips = await boxes(a, '.chip'), counts = await boxes(a, '.chip .cnt'), felt = (await boxes(a, '.felt'))[0];
+      const near = bubs.every(b => { const c = chips.find(x => x.p === b.p); const mid = (c.l + c.r) / 2; return c && b.l <= mid + 1 && b.r >= mid - 1 && (Math.abs(b.t - c.b) <= 6 || Math.abs(b.b - c.t) <= 6); });
+      ok(bubs.length === n && near && bubs.every(b => b.l >= felt.l && b.r <= felt.r && b.h < 50), `chat ${where}: a bubble at each seat, touching it, inside the table, at most 2 lines`, { n: bubs.length, near, felt: [felt.l, felt.r], bubs: bubs.map(b => [b.p, b.l, b.t, b.r, b.b].map(Math.round)), chips: chips.map(c => [c.p, c.l, c.t, c.r, c.b].map(Math.round)) });
+      ok(!bubs.some(b => counts.some(c => overlaps(b, c))) && !/hi 0|Thank you/.test(await txt(a, '#chatline')), `chat ${where}: no bubble covers a cards-left box; seated players not in the line`, bubs.flatMap(b => counts.filter(c => overlaps(b, c)).map(c => ({ bub: b.p, b: [b.l, b.t, b.r, b.b].map(Math.round), cnt: [c.l, c.t, c.r, c.b].map(Math.round) }))).concat([{ line: await a.isVisible('#chatline') }]));
+      await a.screenshot({ path: path.join(OUT, `chat-bubbles-${n}p-${phone}.png`) });
+      await advance(a, 9500); ok((await a.locator('#cbubs .cb').count()) === 0, `chat ${where}: the bubbles go`);
+      sent = more;
+    }
     const sec = (await boxes(a, '#chatsec'))[0], me = (await boxes(a, '#me'))[0], pts = (await boxes(a, '#pts'))[0];
     ok(sec.t >= me.b - 1 && sec.t - me.b < 20 && pts.t >= sec.b - 1, `chat ${where}: the chat section right under the hand, the points after it`, { me, sec, pts });
     const log = await a.$eval('#chatlog', e => ({ lines: e.children.length, client: e.clientHeight, scrolled: e.scrollHeight - e.scrollTop - e.clientHeight, last: e.lastElementChild.getBoundingClientRect().bottom - e.getBoundingClientRect().bottom }));
     ok(log.lines === sent.length && log.client > 55 && log.client < 100 && log.scrolled < 2 && log.last <= 1, `chat ${where}: about three messages in view, the newest at the bottom`, log);
-    ok(await pcOf(a, '#chatlog p[data-i="1"]') === await pcOf(a, '.chip[data-p="1"]') && /^You:/.test(await txt(a, '#chatlog p[data-i="0"]')) && await a.$eval('#chatlog p:last-child', e => e.classList.contains('w')), `chat ${where}: the sender’s seat colour (by name from an older host), mine as You, the watcher marked`);
+    ok(await pcOf(a, '#chatlog p[data-i="1"]') === await pcOf(a, '.chip[data-p="1"]') && /^You:/.test(await txt(a, '#chatlog p[data-i="0"]')) && /go Aaji/.test(await txt(a, '#chatlog p.w')), `chat ${where}: the sender’s seat colour (by name from an older host), mine as You, the watcher marked`);
     await a.$eval('#chatsec', e => e.scrollIntoView({ block: 'end' })); await advance(a, 200);
     await a.screenshot({ path: path.join(OUT, `chat-${n}p-${phone}.png`) });
     // typing mode: the table fits above the input, the newest message just above it
     await click(a, '#chatsec .ctype');
     const keyboard = phone === 'se' ? 260 : 336; await a.evaluate(px => window.__kb(px), keyboard); await advance(a, 300);
-    put(code, chatTable(n, { chat: sent.concat([{ w: 'Kaka', t: 'while you type', k: PIDS.K, at: T0 + 9000 }]), mv: 42 })); await advance(a, 500);
+    put(code, chatTable(n, { chat: sent = sent.concat([{ w: 'Kaka', t: 'bubble while typing', k: PIDS.K, at: T0 + 30000 }]), mv: 70 })); await advance(a, 300);
+    put(code, chatTable(n, { chat: sent.concat([{ w: 'Nikhil', t: 'while you type', k: 'pwat9', at: T0 + 30001 }]), mv: 71 })); await advance(a, 500);
     const bar = (await boxes(a, '#chatbar'))[0], felt = (await boxes(a, '.felt'))[0], chips = await boxes(a, '.chip'), line = (await boxes(a, '#chatline'))[0];
     ok(await a.evaluate(() => document.body.classList.contains('typing') && document.activeElement.id === 'msg'), `chat typing ${where}: typing mode, the input focused`);
     ok(Math.abs(bar.b - (viewport.height - keyboard)) < 1 && felt.b <= bar.t && felt.t >= 0 && chips.length === n && chips.every(c => c.t >= 0 && c.b <= bar.t), `chat typing ${where}: the input on the keyboard, the table and every seat above it`, { bar, felt });
+    { const bub = (await boxes(a, '#cbubs .cb[data-p="1"]'))[0]; ok(bub && bub.t >= felt.t && bub.b <= felt.b && /bubble while typing/.test(bub.text), `chat typing ${where}: a seat's bubble shows on the fitted table`, { bub, felt }); }
     ok(!(await a.isVisible('#hand')) && !(await a.isVisible('#chatsec')) && line.t >= felt.b - 0.5 && line.b <= bar.t + 0.5 && /while you type/.test(line.text), `chat typing ${where}: the hand hidden, the newest message between the table and the input`, { line, felt, bar });
     await a.screenshot({ path: path.join(OUT, `chat-typing-${n}p-${phone}.png`) });
     ok(!a.errors.length, `chat ${where}: no page errors`, a.errors); await a.ctxClose();
@@ -1293,9 +1309,10 @@ S.chat = async () => {
   await a.evaluate(() => document.querySelector('.felt').scrollIntoView({ block: 'start' })); await advance(a, 300);
   put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: 'short', k: PIDS.K, at: T0 + 20000 }]), mv: 42 })); await advance(a, 300);
   ok(await txt(a, '#unread') === '1', 'chat: a new message counts again', await txt(a, '#unread'));
-  await advance(a, 3500); ok(await a.isVisible('#chatline'), 'chat: a short message stays in the line for 4 s'); await advance(a, 1000); ok(await a.isHidden('#chatline'), '… and then goes');
-  put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: LONG_TEXT, k: PIDS.K, at: T0 + 30000 }]), mv: 43 })); await advance(a, 6500);
-  ok(await a.isVisible('#chatline'), 'chat: a long message stays longer'); await advance(a, 1000); ok(await a.isHidden('#chatline'), '… up to 7 s');
+  const kakaBub = '#cbubs .cb[data-p="1"]';
+  await advance(a, 4500); ok(await a.isVisible(kakaBub), 'chat: a short message stays in its bubble for 5 s'); await advance(a, 1000); ok((await a.locator(kakaBub).count()) === 0, '… and then goes');
+  put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: LONG_TEXT, k: PIDS.K, at: T0 + 30000 }]), mv: 43 })); await advance(a, 8500);
+  ok(await a.isVisible(kakaBub), 'chat: a long message stays longer'); await advance(a, 1000); ok((await a.locator(kakaBub).count()) === 0, '… up to 9 s');
   await click(a, '#chatb'); await advance(a, 800);
   ok(await txt(a, '#unread') === '' && (await boxes(a, '#chatsec'))[0].b <= 668, 'chat: 💬 goes to the chat section and clears the count');
   const phrases = await a.$$eval('#phrases [data-a=phrase]', els => els.map(e => [e.dataset.q, e.textContent, Math.round(e.getBoundingClientRect().height), e.offsetTop]));
@@ -1326,7 +1343,7 @@ S.chat = async () => {
   // the line off in ⚙: messages still reach the section and the count
   await click(a, '#gear'); await click(a, '#setpanel [data-a=myb]'); await click(a, '[data-a=gearx]'); await a.evaluate(() => document.querySelector('.felt').scrollIntoView({ block: 'start' })); await advance(a, 300);
   put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: 'line off', k: PIDS.K, at: T0 + 40000 }]), turn: 2, mv: 46 })); await advance(a, 300);
-  ok(await a.isHidden('#chatline') && /line off/.test(await txt(a, '#chatlog')) && await txt(a, '#unread') === '1', 'chat: the line off: no line, the message in the section and counted');
+  ok(await a.isVisible('#chatline') && /line off/.test(await txt(a, '#chatline')) && (await a.locator('#cbubs .cb').count()) === 0 && /line off/.test(await txt(a, '#chatlog')) && await txt(a, '#unread') === '1', 'chat: bubbles off: the message in the line at the top, in the section and counted');
   // the round's show closes typing mode, keeping the draft
   await click(a, '#chatb'); await advance(a, 200); ok(await a.evaluate(() => document.body.classList.contains('typing')), 'chat: typing again (the draft waits)');
   { const end = chatTable(5, { chat, turn: 2, mv: 47 }); end.hands[1] = []; put(code, { ...end, phase: 'over', winner: 1, lastPts: end.hands.map(h => h.length), fr: 2 }); }

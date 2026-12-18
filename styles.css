@@ -370,7 +370,7 @@ input {
   position: absolute;
   left: -7px;
   top: -8px;
-  z-index: 3;
+  z-index: 22; /* above chat bubbles (20) */
   font-size: 24px;
   line-height: 1;
   filter: drop-shadow(0 1px 2px #0009);
@@ -936,7 +936,7 @@ a.btn {
 }
 .played {
   position: absolute;
-  z-index: 2;
+  z-index: 21; /* above chat bubbles (20) */
   right: 3px;
   top: -5px;
   bottom: -5px;
@@ -2693,6 +2693,73 @@ body.typing #chatline {
   left: 50%;
   transform: translateX(-50%);
   top: calc(var(--vvt, 0px) + var(--vvh, 100vh) - 56px - 28px);
+}
+/* the newest message as a speech bubble at the sender's seat (over the felt, taking no space): below a top-row seat,
+   above a bottom-row one, overlapping only the seat's ring; the card just played and reactions stay on top; taps
+   pass through */
+#cbubs {
+  position: absolute;
+  inset: 0;
+  z-index: 20; /* above the pile's cards (z-index up to 14), below the final card's flourish (50) */
+  pointer-events: none;
+}
+#cbubs .cb {
+  position: absolute;
+  width: max-content;
+  max-width: min(60%, 240px);
+  padding: 4px 10px;
+  background: var(--card);
+  color: #1c1418;
+  border: 2px solid var(--pc, #888);
+  border-radius: 12px;
+  box-shadow: 0 3px 10px #0006;
+  font:
+    600 14px/1.3 Mukta,
+    sans-serif;
+  animation: cbin 0.2s ease-out both;
+}
+#cbubs .cb > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* the tail points at the seat */
+#cbubs .cb::before {
+  content: '';
+  position: absolute;
+  left: var(--tx, 50%);
+  top: -6px;
+  width: 9px;
+  height: 9px;
+  margin-left: -5px;
+  background: var(--card);
+  border: 2px solid var(--pc, #888);
+  border-right: 0;
+  border-bottom: 0;
+  transform: rotate(45deg);
+}
+#cbubs .cb.up::before {
+  top: auto;
+  bottom: -6px;
+  transform: rotate(225deg);
+}
+/* an older bubble under the newest: greyed, but solid, so overlapping bubbles never show through each other */
+#cbubs .cb.old {
+  color: #1c141899;
+  box-shadow: 0 2px 6px #0004;
+}
+@keyframes cbin {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cbubs .cb {
+    animation: none;
+  }
 }
 /* the chat section under the hand: about three messages in view (the rest a scroll back), the phrases in one row
    that scrolls sideways, and the field that opens typing mode */

@@ -135,8 +135,9 @@ family and relatives over WhatsApp links. No accounts for players.
       host keys (a key link, a mistyped key, the key as a table's first write and gone right after, a watcher can't
       read it, a revoked key, a typed key), keys left behind (removed by the next host and by admin's cleanup), and
       admin's Host access panel (A.24).
-    - `chat`: the newest message in the line at the top (the sender's colour, by player id or by name from an older
-      host; how long it stays); the chat section right under the hand at 3, 5 and 8 players on 375×667 and 430×932
+    - `chat`: a speech bubble at each seat at 3, 5 and 8 players (touching its seat, inside the table, at most 2
+      lines, never over a cards-left box; how long it stays); a watcher's message in the line at the top; the sender's
+      colour (by player id or by name from an older host); bubbles off in ⚙ (the line instead); the chat section right under the hand at 3, 5 and 8 players on 375×667 and 430×932
       (about three messages in view, the points after it; under the Players card in the lobby; none on the setup
       screen); the table, two rows of cards and the emoji line fit on six phone sizes with the pile at full width;
       the unread count; the phrases (sent with their id); typing mode with a stubbed `visualViewport` (the table fits
@@ -774,9 +775,15 @@ Done phases and their detailed plans: CHANGELOG.md.
     them once it gets to its A or K), and on small phones the hand then needed scrolling; narrowing the pile to fit
     made the pile and cards too small (Nikhil). The history sheet was hard to reach.
   - **As built:**
-    - **The newest message at the top:** one line, "Kaka: who's sitting on the 7s?", with the sender's seat colour
-      on its left edge (👀 for a watcher), for 4 s plus a second per 30 characters, up to 7 s; a newer one replaces
-      it. Tapping it goes to the chat section. While typing it sits just above the input.
+    - **The newest message in a speech bubble at the sender's seat** (Nikhil, after trying the line at the top: easy
+      to miss): below a top-row seat, above a bottom-row one, overlapping only the seat's ring so the cards left stay
+      in view; over the felt, so it takes no space and the table keeps its size. One bubble per seat (a newer message
+      replaces it); a neighbour's older bubble greys under the newest; at most 2 lines and 60% of the table's width;
+      the card just played and reactions stay on top; taps pass through. 5 s plus a second per 25 characters, up to
+      9 s. Bubbles show while typing too.
+    - **The line at the top** (one line, the sender's colour on its left edge, a tap goes to the chat section; just
+      above the input while typing) is for watchers' messages (👀, no seat), with bubbles off, and when the seats
+      aren't on screen (the lobby).
     - **The chat section, under my hand:** about three messages in view (the rest of the 40 a scroll back), names in
       the seats' colours, mine as "You", watchers marked 👀 in italics; a message is cut at 2 lines, a tap shows it
       whole. Below them, the quick phrases in one row that scrolls sideways, and a "Type a message…" field. The
@@ -796,7 +803,9 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **My turn while typing** (Nikhil): the keyboard stays, the turn chime plays, and a red "🔔 It’s your turn ·
       Play now" warning sits above the input, so a message about the game can still go out first; Play now goes back
       to the hand and keeps the draft.
-    - **⚙ My settings:** "Messages at the top" on/off (per phone); off, messages still show in the section.
+    - **⚙ My settings:** "Chat bubbles" on/off (per phone); off, new messages show in the line at the top instead.
+    - **The 💬 count stays simple** (Nikhil, option 1): messages since the chat section was last on screen, even ones
+      seen in a bubble.
     - **Settings in one order** (Nikhil): the one-line settings summary (the lobby's ⚙ Settings, the round-end line
       with Edit, other players' "Table: …" in ⚙) follows the setup screen: game length, hints, AI, timer, then the
       table's name and watchers. The ⚙ panel already did.

@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * chat.js — table chat (A.25): the newest message in one line at the top of the screen, the chat section under the
+ * chat.js — table chat (A.25): the newest message in a speech bubble at the sender's seat (or one line at the top
+ * of the screen), the chat section under the
  * hand (the last few messages, the quick phrases, "Type a message…"), the unread count on 💬, and typing mode (the
  * input above the keyboard, the hand hidden, the table fitted into the space that's left).
  *
@@ -80,26 +81,31 @@ const authorOf = (message, seat) =>
   seat >= 0 && seat === mySeat() ? 'You' : String(message.author || 'Guest');
 
 // ---------------------------------------------------------------------------------------------------------------
-// The newest message at the top of the screen
+// The newest message: a speech bubble at the sender's seat, or one line at the top of the screen
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The line stays 4 s, a second longer per 30 characters, up to 7 s (decided by Nikhil). */
-const LINE_MIN_MS = 4000;
-const LINE_MAX_MS = 7000;
-const LINE_MS_PER_CHAR = 1000 / 30;
-/** The line off in ⚙ My settings (per phone; the key kept from the first A.25 build's bubbles switch). */
-const LINE_STORAGE = 'sl.bub';
+/** A message shows 5 s, a second longer per 25 characters, up to 9 s (Nikhil, 2026-12-18: easy to miss at 4–7 s). */
+const MESSAGE_MIN_MS = 5000;
+const MESSAGE_MAX_MS = 9000;
+const MESSAGE_MS_PER_CHAR = 1000 / 25;
+/** Bubbles off in ⚙ My settings (per phone): messages then show in the line at the top. */
+const BUBBLES_STORAGE = 'sl.bub';
+/** How far a bubble overlaps its seat: only the seat's coloured ring, never the cards-left line. */
+const BUBBLE_OVERLAP_PX = 3;
+/** A bubble keeps this far inside the felt's edges. */
+const BUBBLE_EDGE_PX = 4;
 
-/** @param {string} text @returns {number} How long the line shows it. */
-export const lineMs = text => Math.min(LINE_MAX_MS, LINE_MIN_MS + Math.round(text.length * LINE_MS_PER_CHAR));
+/** @param {string} text @returns {number} How long a bubble or the line shows it. */
+export const messageMs = text =>
+  Math.min(MESSAGE_MAX_MS, MESSAGE_MIN_MS + Math.round(text.length * MESSAGE_MS_PER_CHAR));
 
-/** The line at the top is on for this phone (the default). */
-export const lineOn = () => storage.get(LINE_STORAGE) !== '0';
+/** Speech bubbles at the seats are on for this phone (the default). */
+export const bubblesOn = () => storage.get(BUBBLES_STORAGE) !== '0';
 
 /** @param {boolean} on */
-export function setLineOn(on) {
-  storage.set(LINE_STORAGE, on ? '1' : '0');
-  if (!on) byId('chatline').classList.remove('show');
+export function setBubblesOn(on) {
+  storage.set(BUBBLES_STORAGE, on ? '1' : '0');
+  if (!on) clearBubbles();
 }
 
 /** @type {number|undefined} */
@@ -107,21 +113,128 @@ let lineTimer;
 
 /**
  * The newest message in one line at the top (just above the input while typing); a newer one replaces it. Tapping
- * it goes to the chat section.
+ * it goes to the chat section. Used for watchers (they have no seat), with bubbles off, and when the seats aren't
+ * on screen (the lobby, between rounds).
  * @param {ChatMessage} message
+ * @param {number} seat
  */
-function showLine(message) {
-  const seat = seatOfMessage(message);
+function showLine(message, seat) {
   const text = messageText(message);
-  const who = authorOf(message, seat);
-  byId('chatsr').textContent = who + ': ' + text;
-  if (!lineOn()) return;
   const line = byId('chatline');
   line.style.setProperty('--pc', seat >= 0 ? seatColor(seat) : '#888');
-  line.innerHTML = `<b>${seat >= 0 ? '' : '👀 '}${escapeHtml(who)}</b>: ${escapeHtml(text)}`;
+  line.innerHTML = `<b>${seat >= 0 ? '' : '👀 '}${escapeHtml(authorOf(message, seat))}</b>: ${escapeHtml(text)}`;
   line.classList.add('show');
   clearTimeout(lineTimer);
-  lineTimer = setTimeout(() => line.classList.remove('show'), lineMs(text));
+  lineTimer = setTimeout(() => line.classList.remove('show'), messageMs(text));
+}
+
+/** Each seat's bubble timer. @type {Object<number, number>} */
+const bubbleTimers = {};
+
+/** @param {number} seat @returns {HTMLElement|null} The seat's chip, if it's on screen. */
+function chipOf(seat) {
+  const chip = /** @type {HTMLElement|null} */ (document.querySelector(`.chip[data-p="${seat}"]`));
+  return chip && chip.offsetParent ? chip : null;
+}
+
+/** The layer the bubbles sit in, over the felt (made on first use). */
+function bubbleLayer() {
+  let layer = document.getElementById('cbubs');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'cbubs';
+    layer.setAttribute('aria-hidden', 'true');
+    /** @type {HTMLElement} */ (document.querySelector('.felt')).appendChild(layer);
+  }
+  return layer;
+}
+
+/**
+ * A speech bubble at the sender's seat: below a top-row seat, above a bottom-row one, overlapping only the seat's
+ * ring so its cards left stay in view. Each seat has one bubble (a newer message replaces it); a neighbour's older
+ * bubble greys under the newest. Taps pass through to the table.
+ * @param {ChatMessage} message
+ * @param {number} seat
+ */
+function showBubble(message, seat) {
+  const layer = bubbleLayer();
+  layer.querySelectorAll('.cb').forEach(other => other.classList.add('old'));
+  let bubble = /** @type {HTMLElement|null} */ (layer.querySelector(`.cb[data-p="${seat}"]`));
+  if (bubble) bubble.remove();
+  bubble = document.createElement('div');
+  bubble.className = 'cb';
+  bubble.dataset.p = String(seat);
+  bubble.style.setProperty('--pc', seatColor(seat));
+  bubble.innerHTML = `<span>${escapeHtml(messageText(message))}</span>`;
+  layer.appendChild(bubble);
+  placeBubbles();
+  clearTimeout(bubbleTimers[seat]);
+  const shown = bubble;
+  bubbleTimers[seat] = setTimeout(() => shown.remove(), messageMs(messageText(message)));
+}
+
+/**
+ * The offset of an element from an ancestor, from layout positions (a chip's pop or shake animation doesn't move
+ * them).
+ * @param {HTMLElement} element
+ * @param {HTMLElement} ancestor
+ */
+function offsetWithin(element, ancestor) {
+  let left = 0;
+  let top = 0;
+  /** @type {HTMLElement|null} */
+  let node = element;
+  while (node && node !== ancestor) {
+    left += node.offsetLeft;
+    top += node.offsetTop;
+    node = /** @type {HTMLElement|null} */ (node.offsetParent);
+  }
+  return { left, top };
+}
+
+/** Places every bubble at its seat again (after a redraw, typing mode fitting the table, a resize). */
+export function placeBubbles() {
+  const layer = document.getElementById('cbubs');
+  if (!layer) return;
+  const felt = /** @type {HTMLElement} */ (layer.parentElement);
+  layer.querySelectorAll('.cb').forEach(element => {
+    const bubble = /** @type {HTMLElement} */ (element);
+    const chip = chipOf(Number(bubble.dataset.p));
+    if (!chip) return bubble.remove();
+    const at = offsetWithin(chip, felt);
+    const below = !!chip.closest('#chT');
+    const width = bubble.offsetWidth;
+    const centre = at.left + chip.offsetWidth / 2;
+    const left = Math.max(
+      BUBBLE_EDGE_PX,
+      Math.min(felt.clientWidth - BUBBLE_EDGE_PX - width, centre - width / 2)
+    );
+    const top = below
+      ? at.top + chip.offsetHeight - BUBBLE_OVERLAP_PX
+      : at.top + BUBBLE_OVERLAP_PX - bubble.offsetHeight;
+    bubble.classList.toggle('up', !below);
+    bubble.style.left = Math.round(left) + 'px';
+    bubble.style.top = Math.round(top) + 'px';
+    bubble.style.setProperty('--tx', Math.round(centre - left) + 'px');
+  });
+}
+
+/** Removes every bubble (bubbles turned off, the table closed). */
+export function clearBubbles() {
+  const layer = document.getElementById('cbubs');
+  if (layer) layer.innerHTML = '';
+}
+
+/**
+ * The newest message: a bubble at its seat when there is one on screen and bubbles are on, otherwise the line at
+ * the top. Screen readers hear it either way.
+ * @param {ChatMessage} message
+ */
+function showMessage(message) {
+  const seat = seatOfMessage(message);
+  byId('chatsr').textContent = authorOf(message, seat) + ': ' + messageText(message);
+  if (seat >= 0 && bubblesOn() && chipOf(seat)) return showBubble(message, seat);
+  showLine(message, seat);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -149,7 +262,7 @@ export function checkChat() {
   if (newest <= lastChatAt) return;
   const since = lastChatAt;
   const fresh = chat.filter(message => message.at > since);
-  showLine(fresh[fresh.length - 1]);
+  showMessage(fresh[fresh.length - 1]);
   if (!logInView || isTyping()) unreadCount += fresh.length;
   lastChatAt = newest;
   drawUnread();
@@ -175,6 +288,7 @@ let sectionPlace = '';
 
 /** Draws the section: its messages (a few in view, the rest a scroll away) and the phrases, in the right place. */
 export function drawChat() {
+  placeBubbles();
   const section = byId('chatsec');
   const state = session.gameState;
   // not on the host's setup screen (nobody else is here yet)
@@ -313,6 +427,7 @@ export function exitTyping() {
   if (document.activeElement === input) input.blur();
   drawTurnWarning(false);
   byId('board').style.maxWidth = '';
+  placeBubbles();
 }
 
 /**
@@ -386,7 +501,17 @@ function fitTable() {
   const felt = /** @type {HTMLElement} */ (document.querySelector('.felt'));
   const board = byId('board');
   board.style.maxWidth = PILE_MAX_PX + 'px';
-  if (felt.offsetHeight <= room) return;
+  if (felt.offsetHeight > room) narrowPile(felt, board, room);
+  placeBubbles();
+}
+
+/**
+ * The widest pile, by halving, that keeps the felt within the room.
+ * @param {HTMLElement} felt
+ * @param {HTMLElement} board
+ * @param {number} room
+ */
+function narrowPile(felt, board, room) {
   let low = PILE_MIN_PX;
   let high = PILE_MAX_PX;
   for (let step = 0; step < FIT_STEPS; step++) {
@@ -416,6 +541,7 @@ export function followViewport() {
   const viewport = window.visualViewport;
   const update = () => {
     if (isTyping()) fitTable();
+    else placeBubbles();
   };
   if (viewport) {
     viewport.addEventListener('resize', update);

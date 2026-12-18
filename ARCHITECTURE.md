@@ -64,7 +64,7 @@ js/ui/board.js          piles, player chips, hand, turn bar, countdown, fly-in, 
 js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the lobby's folding Settings, the game-length choices
 js/ui/social.js         reactions, Sure / Not-sure notices, the host's seat prompts, update banner
-js/ui/chat.js           table chat (A.25): the newest message in a line at the top, the chat section under the hand
+js/ui/chat.js           table chat (A.25): the newest message in a bubble at its seat (or a line at the top), the chat section under the hand
                         (messages, phrases, "Type a message…"), typing mode (the input above the keyboard)
 js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)
 js/ui/watchers.js       who's watching and joining (A.21): the 👀 chip and popup, the host's ✋ join badge and list, join notices and alerts
@@ -251,7 +251,9 @@ A.25 also `k` → `playerId`, the sender, and `q` → `phrase`, a quick phrase's
 `winner`. Requests (`ACTION`) and log entries (`LOG_ENTRY`) have their own small mappings in the same file.
 
 **Chat (A.25):** a message is still one state write. The host stamps the sender (`playerId`) and keeps a phrase id
-if one came with the text. `js/ui/chat.js` shows each new message in `#chatline` at the top, and draws the section
+if one came with the text. `js/ui/chat.js` shows each new message in a speech bubble at the sender's chip (`#cbubs`, a layer over the felt
+placed from the chips' layout offsets, above the pile's cards; the card just played and reactions stay above it),
+or in `#chatline` at the top for watchers, with bubbles off, or when no chips are on screen. It draws the section
 `#chatsec`, which it moves under `#me` during a round and under `#mid` otherwise. A message's colour is its sender's
 seat (by `playerId`, or the author's name from an older host). Typing mode (`body.typing`) hides everything but the
 felt and the input bar, places the bar from `visualViewport` (`--vvh`, `--vvt`), and narrows `#board` until the

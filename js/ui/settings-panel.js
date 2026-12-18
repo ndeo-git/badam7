@@ -29,7 +29,7 @@ import { byId, escapeHtml } from './dom.js?v=A.25';
 import { isMatchOn } from '../engine/match.js?v=A.25';
 import { isSoundOn } from './sound.js?v=A.25';
 import { openFeedback } from './feedback.js?v=A.25';
-import { closeChat, lineOn } from './chat.js?v=A.25';
+import { closeChat, bubblesOn } from './chat.js?v=A.25';
 import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.25';
 import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.25';
 
@@ -252,11 +252,11 @@ function myRows() {
     ? switchRow('Vibration', 'myv', '', vibrationOn, 'A buzz on your turn and when you pass.')
     : '';
   const messageLine = switchRow(
-    'Messages at the top',
+    'Chat bubbles',
     'myb',
     '',
-    lineOn(),
-    'Each new message shows briefly at the top of the screen. Off: they still show under your hand.'
+    bubblesOn(),
+    'New messages show briefly in a bubble at the sender’s seat. Off: in a line at the top of the screen instead.'
   );
   return hints + sound + vibration + messageLine;
 }

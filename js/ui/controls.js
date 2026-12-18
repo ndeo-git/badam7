@@ -46,7 +46,7 @@ import {
   sendTyped,
   inputLeft,
   followViewport,
-  setLineOn,
+  setBubblesOn,
 } from './chat.js?v=A.25';
 import { setWatchPanel, isWatchPanelOpen, setJoinList, isJoinListOpen } from './watchers.js?v=A.25';
 import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.25';
@@ -254,7 +254,7 @@ export function handleAction(button, event) {
       render();
       break;
     case 'myb':
-      setLineOn(button.dataset.v === '1');
+      setBubblesOn(button.dataset.v === '1');
       render();
       break;
     case 'myv':
