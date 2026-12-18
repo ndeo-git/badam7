@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * social.js — everything between people at the table: flying reactions (A.4), chat, the Sure / Not-sure notices
- * (A.5), the host's seat prompts (A.9, A.12) and the "new version" banner (A.10). Feedback: ui/feedback.js.
+ * social.js — everything between people at the table: flying reactions (A.4), the Sure / Not-sure notices (A.5), the
+ * host's seat prompts (A.9, A.12) and the "new version" banner (A.10). Chat: ui/chat.js. Feedback: ui/feedback.js.
  *
  * New reactions and notices are told apart by their ids, never by comparing the host's clock with this phone's
  * (phones' clocks can be minutes off).
@@ -10,15 +10,15 @@
  * Never put here: game rules; host decisions go through controls.js.
  */
 
-import { session } from '../session.js?v=A.24';
-import { VERSION } from '../version.js?v=A.24';
-import { isNewerVersion } from '../sync/updates.js?v=A.24';
-import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.24';
-import { standings, seatIndexById } from '../engine/match.js?v=A.24';
-import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.24';
-import { ding, sureDing } from './sound.js?v=A.24';
-import { drawChips, flashEndsAt } from './board.js?v=A.24';
-import { isFinale, showOpen } from './show.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { VERSION } from '../version.js?v=A.25';
+import { isNewerVersion } from '../sync/updates.js?v=A.25';
+import { ACCEPTED_EMOJI } from '../engine/actions.js?v=A.25';
+import { standings, seatIndexById } from '../engine/match.js?v=A.25';
+import { byId, escapeHtml, bubble, toast, reducedMotion, andList } from './dom.js?v=A.25';
+import { ding, sureDing } from './sound.js?v=A.25';
+import { drawChips, flashEndsAt } from './board.js?v=A.25';
+import { isFinale, showOpen } from './show.js?v=A.25';
 import {
   game,
   mySeat,
@@ -30,7 +30,7 @@ import {
   PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
   tableSeatLimit,
-} from './view.js?v=A.24';
+} from './view.js?v=A.25';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Reactions (A.4): fly from the sender's chip to the middle of the board, with a trail and the sender's name
@@ -257,55 +257,6 @@ export function checkAnnouncements() {
     );
   }
   announcementsReady = true;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Chat
-// ---------------------------------------------------------------------------------------------------------------
-
-/** The newest message time already shown (null until the first state). @type {number|null} */
-let lastChatAt = null;
-let unreadCount = 0;
-
-/** New messages pop up as bubbles (at most 3 at once) and count as unread while the chat is closed. */
-export function checkChat() {
-  const chat = game().chat || [];
-  const newest = chat.reduce((latest, message) => Math.max(latest, message.at || 0), 0);
-  if (lastChatAt === null) {
-    if (session.hasState) lastChatAt = newest;
-    return;
-  }
-  if (newest <= lastChatAt) return;
-  const since = lastChatAt;
-  for (const message of chat.filter(message => message.at > since).slice(-3)) {
-    bubble(`<b>${escapeHtml(message.author)}</b>: ${escapeHtml(message.text)}`);
-    if (byId('chatpanel').hidden) unreadCount++;
-  }
-  lastChatAt = newest;
-  byId('unread').textContent = unreadCount ? String(unreadCount) : '';
-}
-
-/** The chat history in the 💬 panel; it stays scrolled to the bottom if it was. */
-export function drawChatLog() {
-  const log = byId('chatlog');
-  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
-  log.innerHTML =
-    (game().chat || [])
-      .map(message => `<p><b>${escapeHtml(message.author)}:</b> ${escapeHtml(message.text)}</p>`)
-      .join('') || '<p class="note">Chat with the table here.</p>';
-  if (atEnd) log.scrollTop = log.scrollHeight;
-}
-
-/** 💬 opens the text box (ready to type) and the history; closing it again with the same button. */
-export function toggleChat() {
-  const panel = byId('chatpanel');
-  panel.hidden = !panel.hidden;
-  if (panel.hidden) return;
-  byId('msg').focus({ preventScroll: true });
-  unreadCount = 0;
-  byId('unread').textContent = '';
-  const log = byId('chatlog');
-  log.scrollTop = log.scrollHeight;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -7,10 +7,10 @@
  * Depends on: session.js, storage.js, ui/* modules. Never put here: Firebase code or game rules.
  */
 
-import { session } from '../session.js?v=A.24';
-import { storage } from '../storage.js?v=A.24';
-import { byId, escapeHtml, reducedMotion, toast } from './dom.js?v=A.24';
-import { savedHostKey } from '../sync/access.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { storage } from '../storage.js?v=A.25';
+import { byId, escapeHtml, reducedMotion, toast } from './dom.js?v=A.25';
+import { savedHostKey } from '../sync/access.js?v=A.25';
 import {
   drawPiles,
   animateNewMove,
@@ -21,7 +21,7 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
-} from './board.js?v=A.24';
+} from './board.js?v=A.25';
 import {
   syncShowWithState,
   showRunning,
@@ -32,18 +32,12 @@ import {
   endedEarlyText,
   TIE_BREAK_TEXT,
   stopShow,
-} from './show.js?v=A.24';
-import {
-  checkReactions,
-  checkAnnouncements,
-  checkChat,
-  drawChatLog,
-  drawHostPrompt,
-  drawUpdateBanner,
-} from './social.js?v=A.24';
-import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.24';
-import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.24';
-import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.24';
+} from './show.js?v=A.25';
+import { checkReactions, checkAnnouncements, drawHostPrompt, drawUpdateBanner } from './social.js?v=A.25';
+import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.25';
+import { checkChat, drawChatLog, drawTyping, placeBubbles, closeChat } from './chat.js?v=A.25';
+import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.25';
+import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.25';
 import {
   game,
   mySeat,
@@ -80,7 +74,7 @@ import {
   cardText,
   isRedSuit,
   parseCard,
-} from './view.js?v=A.24';
+} from './view.js?v=A.25';
 
 /**
  * Is there a table to show yet? Not before the first real state, and not while this phone, the table's creator,
@@ -122,6 +116,7 @@ export function render() {
   document.body.classList.toggle('noview', !seesGame()); // A.21: no watchers here, and I have no seat
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.toggle('final', isFinale());
   scrollToBoardOnDeal();
+  drawTyping(); // my turn closes the keyboard before the turn alert
   announceYourTurn();
   drawHand();
   byId('board').style.setProperty(
@@ -132,6 +127,7 @@ export function render() {
   drawGoBar(me);
   byId('invite').hidden = !session.tableCode || inLobby(); // the lobby's Players card has the invite (A.18)
   drawChatLog();
+  placeBubbles();
   checkReactions();
   checkChampion();
   checkEmptyMatchEnd();
@@ -644,6 +640,7 @@ export function showClosed(message) {
   document.body.classList.remove('go');
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.remove('mine');
   byId('chT').innerHTML = byId('chB').innerHTML = '';
+  closeChat();
   stopShow();
   byId('invite').hidden = true;
   byId('status').textContent = message;

@@ -8,10 +8,10 @@
  * Never put here: anything but wiring.
  */
 
-import { session } from './session.js?v=A.24';
-import { connectFirebase } from './sync/firebase.js?v=A.24';
-import { recordVisit } from './sync/stats.js?v=A.24';
-import { tableCodeFrom } from './sync/table.js?v=A.24';
+import { session } from './session.js?v=A.25';
+import { connectFirebase } from './sync/firebase.js?v=A.25';
+import { recordVisit } from './sync/stats.js?v=A.25';
+import { tableCodeFrom } from './sync/table.js?v=A.25';
 import {
   screen,
   useServerTimestamp,
@@ -19,10 +19,10 @@ import {
   startHostLoop,
   startVersionChecks,
   checkForNewVersion,
-} from './sync/connection.js?v=A.24';
-import { byId, toast } from './ui/dom.js?v=A.24';
-import { unlockAudioOnTap } from './ui/sound.js?v=A.24';
-import { tickUI } from './ui/board.js?v=A.24';
+} from './sync/connection.js?v=A.25';
+import { byId, toast } from './ui/dom.js?v=A.25';
+import { unlockAudioOnTap } from './ui/sound.js?v=A.25';
+import { tickUI } from './ui/board.js?v=A.25';
 import {
   render,
   renderHooks,
@@ -32,13 +32,13 @@ import {
   showNewerGame,
   showCreateRefused,
   noteHostKeySaved,
-} from './ui/render.js?v=A.24';
-import { wireControls } from './ui/controls.js?v=A.24';
-import { drawWatcherChip, drawJoinBadge } from './ui/watchers.js?v=A.24';
-import { submitFeedback } from './ui/feedback.js?v=A.24';
-import { setFeedbackTimestamp } from './ui/controls.js?v=A.24';
-import { storage } from './storage.js?v=A.24';
-import { readAccess, hostKeyFromLink, saveHostKey, linkWithoutKey } from './sync/access.js?v=A.24';
+} from './ui/render.js?v=A.25';
+import { wireControls } from './ui/controls.js?v=A.25';
+import { drawWatcherChip, drawJoinBadge } from './ui/watchers.js?v=A.25';
+import { submitFeedback } from './ui/feedback.js?v=A.25';
+import { setFeedbackTimestamp } from './ui/controls.js?v=A.25';
+import { storage } from './storage.js?v=A.25';
+import { readAccess, hostKeyFromLink, saveHostKey, linkWithoutKey } from './sync/access.js?v=A.25';
 
 /** How often chips, the countdown and the turn label refresh. */
 const UI_TICK_MS = 100;

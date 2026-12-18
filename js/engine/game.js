@@ -48,6 +48,10 @@
  *
  * Settings
  * @property {Object<string, *>} settings  The game's own settings and their defaults (none for Badam 7 yet).
+ *
+ * Chat
+ * @property {string[]} [phrases]  Ids of the game's own quick phrases for the 💬 tray (A.25), after the common ones.
+ *   Ids only: the wording lives in the UI (ui/chat.js), so the personality layer can change it.
  */
 
 export {};

@@ -2,7 +2,8 @@
    Depends on: nothing; loaded by index.html as styles.css?v=<version>, so a page always gets its own version's styles.
    Never put here: anything the game logic depends on. Order matters: rules are kept in their original order, because a
    later rule wins over an earlier one of the same strength, so add new rules at the end of their section, not elsewhere.
-   Layers (z-index): show 38, confetti and #fx 39, header and emoji line 40, chat panel 41, messages #tops 42. */
+   Layers (z-index): show 38, confetti and #fx 39, header and emoji line 40, chat tray and history 41, messages #tops
+   42, the typing bar 43. */
 
 /* VOICE: warm family card night after dinner, playful but tidy
    IDEA: the velvet satti board laid on the floor mat, rows growing out from the sevens
@@ -164,9 +165,9 @@ input {
 .col {
   container-type: inline-size;
 }
-/* strips grow with the free screen height: 396px = header, chips, a two-row hand and the emoji line; --x = height gained when the hand needs one row */
+/* strips grow with the free screen height: 396px = header, chips, a two-row hand and the emoji line; --x = height gained when the hand needs one row; --bands = the chat bubbles' bands (A.25) */
 .stack {
-  --st: clamp(18cqw, calc((100svh - 396px + var(--x, 0px) - 102cqw) / 12), 27cqw);
+  --st: clamp(18cqw, calc((100svh - 396px + var(--x, 0px) - var(--bands, 0px) - 102cqw) / 12), 27cqw);
   position: relative;
   height: calc(12 * var(--st, 20cqw) + 102cqw);
 }
@@ -1576,7 +1577,6 @@ body {
 #unread:empty {
   display: none;
 }
-#chatpanel,
 #fbpanel,
 #ask,
 #watchpanel,
@@ -1833,7 +1833,6 @@ body {
   transform: scale(1.25);
 }
 #chatlog {
-  max-height: min(170px, 24svh);
   margin-bottom: 6px;
   overflow-y: auto;
   display: grid;
@@ -2441,7 +2440,9 @@ button.next {
 }
 /* a watcher who may not speak (A.21): no chat box, no emoji bar */
 body.nospeak #emo,
-body.nospeak #chatpanel {
+body.nospeak #chattray,
+body.nospeak #chatsheet,
+body.nospeak #chatbar {
   display: none;
 }
 /* no watchers at this table and no seat (A.21): the game stays hidden, only the players-only card shows */
@@ -2452,7 +2453,9 @@ body.noview #log,
 body.noview #status,
 body.noview #show,
 body.noview #emo,
-body.noview #chatpanel,
+body.noview #chattray,
+body.noview #chatsheet,
+body.noview #chatbar,
 body.noview #invite {
   display: none;
 }
@@ -2660,4 +2663,248 @@ body.go {
 }
 body.go #updb {
   bottom: calc(54px + 61px + env(safe-area-inset-bottom));
+}
+
+/* ---- Chat (A.25): bubbles at the seat, the watchers' line, the 💬 tray, the history, typing mode ---- */
+/* the bands between the seat rows and the pile, where bubbles show: never over the pile or the hand */
+.felt {
+  --bands: 80px;
+}
+.bubrow {
+  position: relative;
+  height: 40px;
+}
+#chT:empty ~ .bubrow,
+body.nobub .bubrow {
+  display: none;
+}
+#chT:empty ~ #board,
+body.nobub #board {
+  --bands: 0px;
+}
+.sbub {
+  position: absolute;
+  min-height: 0;
+  max-height: 40px;
+  padding: 3px 7px;
+  background: #fffdf8;
+  color: #2b1320;
+  border-radius: 10px;
+  border-left: 4px solid var(--pc, #999);
+  font:
+    600 13px/1.2 Mukta,
+    sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 8px #0006;
+  z-index: 3;
+  animation: sbub 4s ease forwards;
+}
+.sbub.dn {
+  top: 0;
+}
+.sbub.up {
+  bottom: 0;
+}
+.sbub span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sbub::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  background: #fffdf8;
+  transform: rotate(45deg);
+}
+.sbub.dn::after {
+  top: -5px;
+}
+.sbub.up::after {
+  bottom: -5px;
+}
+@keyframes sbub {
+  0% {
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sbub {
+    animation: none;
+  }
+}
+/* a watcher's message: one line where the notices show; just above the input while typing */
+#wline {
+  display: none;
+  max-width: 92vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #14080ed0;
+  color: #fff;
+  padding: 3px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+#wline.show {
+  display: block;
+}
+body.typing #wline {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(var(--vvt, 0px) + var(--vvh, 100vh) - 56px - 28px);
+}
+/* the 💬 tray: phrases in two rows that scroll sideways, above the emoji line and below the table */
+#chattray,
+#chatsheet {
+  position: fixed;
+  left: max(2vw, 6px);
+  right: max(2vw, 6px);
+  z-index: 41;
+  max-width: 560px;
+  margin: 0 auto;
+  background: var(--pan);
+  border: 1px solid var(--line);
+  box-shadow: 0 -6px 24px -8px #0008;
+}
+#chattray {
+  bottom: calc(52px + env(safe-area-inset-bottom));
+  border-radius: 16px;
+  padding: var(--sp-2);
+}
+#chattray[hidden],
+#chatsheet[hidden],
+#chatbar[hidden] {
+  display: none;
+}
+.phr {
+  display: grid;
+  grid-template-rows: repeat(2, var(--tap));
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: var(--sp-2);
+}
+.phr::-webkit-scrollbar {
+  display: none;
+}
+@media (max-height: 700px) {
+  .phr {
+    grid-template-rows: var(--tap);
+  }
+}
+.phr button {
+  padding: 0 var(--sp-3);
+  border-radius: 22px;
+  background: var(--pan);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.crow {
+  display: flex;
+  gap: var(--sp-2);
+}
+.ctype {
+  flex: 1;
+}
+/* the history: the lower half, the messages in the seats' colours, watchers in italics */
+#chatsheet {
+  bottom: 0;
+  height: 52svh;
+  border-radius: 18px 18px 0 0;
+  padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+#chatsheet .cph button {
+  min-height: var(--tap);
+}
+#chatsheet #chatlog {
+  flex: 1;
+  align-content: start;
+}
+#chatlog p b {
+  color: var(--pc, var(--felt2));
+}
+#chatlog p.w {
+  font-style: italic;
+  color: var(--mut);
+}
+#chatfoot .ctype {
+  width: 100%;
+}
+/* typing mode: the input just above the keyboard (from visualViewport), the table fitted into the space above */
+#chatbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(var(--vvt, 0px) + var(--vvh, 100vh) - 56px);
+  height: 56px;
+  z-index: 43;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--pan);
+  border-top: 1px solid var(--line);
+}
+#chatbar form {
+  flex: 1;
+  gap: 6px;
+}
+#msg {
+  min-width: 0;
+  min-height: var(--tap);
+  border-radius: 22px;
+  padding: 0 14px;
+  font-size: 16px;
+}
+#chatbar .x {
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+body.typing header,
+body.typing label.name,
+body.typing #status,
+body.typing #me,
+body.typing #pts,
+body.typing #players,
+body.typing #log,
+body.typing #net,
+body.typing #mid,
+body.typing #invite,
+body.typing #emo,
+body.typing #go,
+body.typing #updb,
+body.typing .wrap > .note {
+  display: none;
+}
+body.typing .felt {
+  position: fixed;
+  top: calc(var(--vvt, 0px) + 4px);
+  left: 6px;
+  right: 6px;
+  margin: 0;
+  z-index: 5;
+}
+body.typing .stack {
+  --st: 18cqw;
 }

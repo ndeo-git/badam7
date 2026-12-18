@@ -8,8 +8,8 @@
  * Never put here: Firebase code, event handlers.
  */
 
-import { session } from '../session.js?v=A.24';
-import { storage } from '../storage.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { storage } from '../storage.js?v=A.25';
 import {
   SUITS,
   SUIT_SYMBOL,
@@ -17,10 +17,10 @@ import {
   CARD_PATTERN,
   parseCard,
   isRedSuit,
-} from '../engine/cards.js?v=A.24';
-import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.24';
-import { cleanTableName, cleanName, maySpeak } from '../engine/actions.js?v=A.24';
-import { gameFor } from '../games/index.js?v=A.24';
+} from '../engine/cards.js?v=A.25';
+import { seatOfPlayer, nameOfSeat } from '../engine/round.js?v=A.25';
+import { cleanTableName, cleanName, maySpeak } from '../engine/actions.js?v=A.25';
+import { gameFor } from '../games/index.js?v=A.25';
 import {
   seatIndexById,
   aiLevelOf,
@@ -28,7 +28,7 @@ import {
   isGameOverShown,
   MAX_SEATS,
   seatLimit,
-} from '../engine/match.js?v=A.24';
+} from '../engine/match.js?v=A.25';
 import {
   settingsOf,
   lengthOf,
@@ -36,8 +36,8 @@ import {
   PUBLIC_AI_LEVELS,
   AI_LEVEL_NAMES,
   publicAiLevel,
-} from '../model/settings.js?v=A.24';
-import { escapeHtml, andList } from './dom.js?v=A.24';
+} from '../model/settings.js?v=A.25';
+import { escapeHtml, andList } from './dom.js?v=A.25';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
 /** @typedef {import('../model/schema.js').Seat} Seat */

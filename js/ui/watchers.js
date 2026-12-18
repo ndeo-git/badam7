@@ -21,13 +21,13 @@
  * The host's popup also holds the watchers' chat switch and a Mute button per watcher. A watcher who may not speak
  * loses the chat box and the emoji bar (the host drops what they send anyway).
  *
- * Depends on: session.js, engine/round.js (seat lookup), ui/dom.js, ui/sound.js, ui/view.js. Used by: render.js (each redraw), controls.js (taps), main.js
+ * Depends on: session.js, engine/round.js (seat lookup), ui/dom.js, ui/sound.js, ui/view.js, ui/chat.js. Used by: render.js (each redraw), controls.js (taps), main.js
  * (presence changes).
  * Never put here: Firebase code or game rules; the host's choices go through controls.js.
  */
 
-import { session } from '../session.js?v=A.24';
-import { byId, escapeHtml, toast } from './dom.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { byId, escapeHtml, toast } from './dom.js?v=A.25';
 import {
   game,
   watchers,
@@ -37,9 +37,10 @@ import {
   isMuted,
   mySeat,
   nameOf,
-} from './view.js?v=A.24';
-import { seatOfPlayer } from '../engine/round.js?v=A.24';
-import { joinChime, msSinceTurnSound } from './sound.js?v=A.24';
+} from './view.js?v=A.25';
+import { seatOfPlayer } from '../engine/round.js?v=A.25';
+import { joinChime, msSinceTurnSound } from './sound.js?v=A.25';
+import { closeChat } from './chat.js?v=A.25';
 
 /** Is the "Watching" popup open? Only on this phone. */
 let panelOpen = false;
@@ -136,7 +137,7 @@ function drawWatchPanel() {
 export function drawSpeakState() {
   const may = iMaySpeak();
   document.body.classList.toggle('nospeak', !may);
-  if (!may) byId('chatpanel').hidden = true;
+  if (!may) closeChat();
   if (couldSpeak === true && !may && mySeat() < 0)
     toast(isMuted(session.playerId) ? 'The host muted you' : 'Chat is for the players at this table');
   if (couldSpeak === false && may && mySeat() < 0) toast('You can chat and react again');

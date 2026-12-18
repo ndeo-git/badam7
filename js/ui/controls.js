@@ -11,18 +11,18 @@
  * Never put here: game rules or Firebase calls.
  */
 
-import { session } from '../session.js?v=A.24';
-import { storage } from '../storage.js?v=A.24';
-import { VERSION } from '../version.js?v=A.24';
-import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.24';
-import { newTableCode } from '../sync/table.js?v=A.24';
-import { saveHostKey } from '../sync/access.js?v=A.24';
-import { cleanName, cleanTableName, REACTION_EMOJI } from '../engine/actions.js?v=A.24';
-import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.24';
-import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.24';
-import { live } from './board.js?v=A.24';
-import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.24';
-import { render } from './render.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { storage } from '../storage.js?v=A.25';
+import { VERSION } from '../version.js?v=A.25';
+import { sendRequest, hostControl, goToTable, leaveTable, rename } from '../sync/connection.js?v=A.25';
+import { newTableCode } from '../sync/table.js?v=A.25';
+import { saveHostKey } from '../sync/access.js?v=A.25';
+import { cleanName, cleanTableName, REACTION_EMOJI } from '../engine/actions.js?v=A.25';
+import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.25';
+import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.25';
+import { live } from './board.js?v=A.25';
+import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.25';
+import { render } from './render.js?v=A.25';
 import {
   setSettingsPanel,
   isPanelOpen,
@@ -32,10 +32,22 @@ import {
   toggleLobbySettings,
   setLength,
   CUSTOM_LENGTH_RANGE,
-} from './settings-panel.js?v=A.24';
-import { sendReaction, toggleChat, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.24';
-import { setWatchPanel, isWatchPanelOpen, setJoinList, isJoinListOpen } from './watchers.js?v=A.24';
-import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.24';
+} from './settings-panel.js?v=A.25';
+import { sendReaction, askAboutAiSeat, currentAiSeatQuestion } from './social.js?v=A.25';
+import {
+  chatButton,
+  sendPhrase,
+  openHistory,
+  closeChat,
+  closeChatOutside,
+  enterTyping,
+  sendTyped,
+  inputLeft,
+  followViewport,
+  setBubblesOn,
+} from './chat.js?v=A.25';
+import { setWatchPanel, isWatchPanelOpen, setJoinList, isJoinListOpen } from './watchers.js?v=A.25';
+import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.25';
 import {
   game,
   mySeat,
@@ -46,7 +58,7 @@ import {
   gameLength,
   CARD_PATTERN,
   AI_LEVELS,
-} from './view.js?v=A.24';
+} from './view.js?v=A.25';
 
 /** The settings buttons' codes (data-f) and the engine's names for them. */
 const SETTING_FIELDS = {
@@ -239,6 +251,10 @@ export function handleAction(button, event) {
       if ((button.dataset.v === '1') !== isSoundOn()) toggleSound();
       render();
       break;
+    case 'myb':
+      setBubblesOn(button.dataset.v === '1');
+      render();
+      break;
     case 'myv':
       storage.set('sl.vib', /** @type {string} */ (button.dataset.v));
       if (button.dataset.v === '1') vibrate(60);
@@ -332,10 +348,19 @@ export function handleAction(button, event) {
       sendReaction(/** @type {string} */ (button.dataset.e), send);
       break;
     case 'chatlog':
-      toggleChat();
+      chatButton();
+      break;
+    case 'phrase':
+      sendPhrase(/** @type {string} */ (button.dataset.q), send);
+      break;
+    case 'chattype':
+      enterTyping();
+      break;
+    case 'chathist':
+      openHistory();
       break;
     case 'chatx':
-      byId('chatpanel').hidden = true;
+      closeChat();
       break;
     case 'fb':
       // the header button toggles the panel; the round-end link opens it as source 'round'
@@ -427,7 +452,7 @@ export function wireControls() {
     const target = /** @type {HTMLElement} */ (event.target);
     const button = /** @type {HTMLElement|null} */ (target.closest('[data-a]'));
     // a tap outside a panel closes it
-    if (!target.closest('#chatpanel,#chatb')) byId('chatpanel').hidden = true;
+    closeChatOutside(target);
     if (!target.closest('#fbpanel,#fbb') && !byId('fbpanel').hidden) openFeedback(false);
     if (isPanelOpen() && !target.closest('#setpanel,[data-a=gear]')) setSettingsPanel(false);
     if (isWatchPanelOpen() && !target.closest('#watchpanel,#wchip')) setWatchPanel(false);
@@ -482,16 +507,14 @@ export function wireControls() {
       handleAction(target, event);
     }
   });
+  // typing mode (A.25): Send (and Enter) keep the keyboard open; Send never takes the focus from the input
   byId('chat').addEventListener('submit', event => {
     event.preventDefault();
-    const input = /** @type {HTMLInputElement} */ (byId('msg'));
-    const text = input.value.trim();
-    if (!text) return;
-    sendRequest('ch', { text });
-    input.value = '';
-    input.blur();
-    byId('chatpanel').hidden = true;
+    sendTyped(sendRequest);
   });
+  byId('chatsend').addEventListener('pointerdown', event => event.preventDefault());
+  byId('msg').addEventListener('blur', inputLeft);
+  followViewport();
 }
 
 export { showRunning };

@@ -12,14 +12,15 @@
  * Never during a turn (only round-end and game-over screens carry it), and only for seated people: watchers don't
  * get it, and AI players have no phone. Sending or dismissing is remembered on the phone.
  *
- * Depends on: session.js, storage.js, sync/stats.js, ui/dom.js, ui/view.js. Never put here: game rules.
+ * Depends on: session.js, storage.js, sync/stats.js, ui/dom.js, ui/view.js, ui/chat.js. Never put here: game rules.
  */
 
-import { session } from '../session.js?v=A.24';
-import { storage } from '../storage.js?v=A.24';
-import { sendFeedback, FEEDBACK_RATINGS } from '../sync/stats.js?v=A.24';
-import { byId, escapeHtml, toast } from './dom.js?v=A.24';
-import { mySeat, isGameOverShown } from './view.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { storage } from '../storage.js?v=A.25';
+import { sendFeedback, FEEDBACK_RATINGS } from '../sync/stats.js?v=A.25';
+import { byId, escapeHtml, toast } from './dom.js?v=A.25';
+import { mySeat, isGameOverShown } from './view.js?v=A.25';
+import { closeChat } from './chat.js?v=A.25';
 
 /** The card asks from the end of this round on (the same rule on the round and early-end screens). */
 const ASK_FROM_ROUND = 2;
@@ -225,7 +226,7 @@ export function openFeedback(open, source, closeOthers) {
   byId('fbb').setAttribute('aria-expanded', String(open));
   if (!open) return;
   panelSource = source || 'menu';
-  byId('chatpanel').hidden = true;
+  closeChat();
   if (closeOthers) closeOthers();
 }
 

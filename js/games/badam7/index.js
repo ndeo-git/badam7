@@ -9,9 +9,9 @@
  * Never put here: DOM, Firebase, Date.now() or Math.random().
  */
 
-import { fullDeck, shuffle, CARD_PATTERN } from '../../engine/cards.js?v=A.24';
-import { OPENING_CARD, fitsPiles, emptyPiles, cardPoints, canGoOutAlone } from './rules.js?v=A.24';
-import { pickCard } from './ai.js?v=A.24';
+import { fullDeck, shuffle, CARD_PATTERN } from '../../engine/cards.js?v=A.25';
+import { OPENING_CARD, fitsPiles, emptyPiles, cardPoints, canGoOutAlone } from './rules.js?v=A.25';
+import { pickCard } from './ai.js?v=A.25';
 
 /** @typedef {import('../../model/schema.js').GameState} GameState */
 /** @typedef {import('../../model/schema.js').Card} Card */
@@ -143,4 +143,6 @@ export const badam7 = {
       pickCard(style, gameState.hands[seat], aiViewFor(gameState, seat), random, undefined, now),
   },
   settings: {},
+  // "Who's sitting on the 7s?" (the wording is in ui/chat.js)
+  phrases: ['sevens'],
 };

@@ -10,12 +10,12 @@
  * change at any time. The buttons send codes (data-f: hints, hintOv, think, timer); controls.js turns them into the
  * engine's setting names.
  *
- * Depends on: session.js, storage.js, model/settings.js, ui/view.js, ui/dom.js, ui/sound.js, ui/feedback.js.
+ * Depends on: session.js, storage.js, model/settings.js, ui/view.js, ui/dom.js, ui/sound.js, ui/feedback.js, ui/chat.js.
  * Never put here: Firebase code; changes go through controls.js to the host.
  */
 
-import { session } from '../session.js?v=A.24';
-import { storage } from '../storage.js?v=A.24';
+import { session } from '../session.js?v=A.25';
+import { storage } from '../storage.js?v=A.25';
 import {
   DEFAULT_SETTINGS,
   THINK_SECONDS,
@@ -24,13 +24,14 @@ import {
   WATCHER_OPTIONS,
   lengthText,
   estimateText,
-} from '../model/settings.js?v=A.24';
-import { byId, escapeHtml } from './dom.js?v=A.24';
-import { isMatchOn } from '../engine/match.js?v=A.24';
-import { isSoundOn } from './sound.js?v=A.24';
-import { openFeedback } from './feedback.js?v=A.24';
-import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.24';
-import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.24';
+} from '../model/settings.js?v=A.25';
+import { byId, escapeHtml } from './dom.js?v=A.25';
+import { isMatchOn } from '../engine/match.js?v=A.25';
+import { isSoundOn } from './sound.js?v=A.25';
+import { openFeedback } from './feedback.js?v=A.25';
+import { closeChat, bubblesOn } from './chat.js?v=A.25';
+import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.25';
+import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.25';
 
 /** @typedef {'rounds'|'pts'} CustomLengthType */
 
@@ -231,7 +232,7 @@ function tableRows(explained) {
   );
 }
 
-/** Every player's own settings, saved on this phone: hints (when allowed), sound, vibration. */
+/** Every player's own settings, saved on this phone: hints (when allowed), sound, vibration, chat bubbles (A.25). */
 function myRows() {
   const settings = session.gameState ? tableSettings() : DEFAULT_SETTINGS;
   const myHints = storage.get('sl.hints');
@@ -250,7 +251,14 @@ function myRows() {
   const vibration = navigator.vibrate
     ? switchRow('Vibration', 'myv', '', vibrationOn, 'A buzz on your turn and when you pass.')
     : '';
-  return hints + sound + vibration;
+  const bubbles = switchRow(
+    'Chat bubbles',
+    'myb',
+    '',
+    bubblesOn(),
+    'Messages at the player’s seat. Off: they still count on 💬 and stay in the history.'
+  );
+  return hints + sound + vibration + bubbles;
 }
 
 /** The ⚙ panel: table settings above my own for the host; my own (and a summary of the table's) for others. */
@@ -293,7 +301,7 @@ export function setSettingsPanel(open) {
   panelOpen = open;
   byId('gear').setAttribute('aria-expanded', String(open));
   if (open) {
-    byId('chatpanel').hidden = true;
+    closeChat();
     if (!byId('fbpanel').hidden) openFeedback(false);
   }
   drawSettingsPanel();

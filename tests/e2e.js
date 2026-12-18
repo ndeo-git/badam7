@@ -1,7 +1,7 @@
 // Browser tests: stats, feedback, admin, the AI level setting, and that the game still plays with the previous release.
 // Run from the repo root:  node tests/e2e.js [scenario ...]
 // Needs playwright-core and targaryen (npm i in tests/, or NODE_PATH) and Google Chrome.
-// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory, firstscreen, watchers, alerts, adminstats, expertcpu, access. Screenshots go to tests/out/ (git-ignored).
+// Scenarios: game, feedback, admin, match, seats, aiseats, takeover, settings, mixed, replay, shots, xss, newergame, fbplaces, cleanup2, seatmemory, firstscreen, watchers, alerts, adminstats, expertcpu, access, chat. Screenshots go to tests/out/ (git-ignored).
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const { chromium } = require('playwright-core');
 const { FakeFB, ADMIN } = require('./fakefb');
@@ -409,10 +409,11 @@ S.xss = async () => {
   const a = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, clock: T0, rm: true });
   await a.goto(ORIGIN + '/?t=' + code); await advanceUntil(a, async () => (await a.locator('#mid .seats').count()) > 0, 20000, 'lobby');
   const r0 = await probe(a, 'lobby, host line, chat'); ok(r0.text, 'the name shows as typed');
-  put(named({ ...playState({ mv: 25, turn: 1, hist: [{ i: 1, c: '10H' }], last: { i: 1, c: '10H' }, chat: [{ w: X, t: X, at: T0 }, { w: X, t: 'again ' + X, at: T0 + 1 }], rxs: [{ id: 'rx1', k: PIDS.K, w: X, e: '😂' }],
+  put(named({ ...playState({ mv: 25, turn: 1, hist: [{ i: 1, c: '10H' }], last: { i: 1, c: '10H' }, chat: [{ w: X, t: X, at: T0 }, { w: X, t: 'again ' + X, at: T0 + 1 }, { w: X, t: 'watching ' + X, k: 'pnobody', at: T0 + 2 }], rxs: [{ id: 'rx1', k: PIDS.K, w: X, e: '😂' }],
     anns: [{ id: 'an1', i: 1, s: 'sure', n: 1, now: false, at: T0 }], decl: { 1: { s: 'sure', n: 1 } } }) }));
-  await advance(a, 3000); await probe(a, 'play: chips, last card, calls, chat bubble, reaction');
-  await click(a, '#chatb'); await advance(a, 300); await probe(a, 'chat history');
+  await advance(a, 1000); ok((await a.locator('.sbub[data-p="1"]').count()) === 1 && /watching/.test(await txt(a, '#wline')), 'xss: the bubble at the seat and the watchers’ line show'); await probe(a, 'play: chat bubble at the seat, the watchers’ line');
+  await advance(a, 2000); await probe(a, 'play: chips, last card, calls, chat bubble, reaction');
+  await click(a, '#chatb'); await advance(a, 300); await click(a, '#chattray [data-a=chathist]'); await advance(a, 300); await probe(a, 'chat history');
   put(named({ ...playState({ phase: 'over', mv: 26, winner: 1, hands: [['3S'], [], ['4S']], lastPts: [3, 0, 4], scores: [103, 30, 50], fr: 3, set: { ...screenState({}).set, len: { t: 'pts', v: 100 } }, bust: { r: 2, v: 100, l: [{ sid: 's2', k: PIDS.K, name: X, t: 103 }] }, hist: [{ i: 1, c: '13S' }] }) }));
   await advance(a, 8000); await probe(a, 'round show, bust banner');
   if (await a.locator('#show [data-a=showx]').count()) await click(a, '#show [data-a=showx]'); await advance(a, 1000); await probe(a, 'scores table, cards left, bust caption');
@@ -1131,6 +1132,11 @@ S.mixed = async () => { // both directions: a previous-release host with two new
   { const { h, code } = await startTable(fb, '/old.html', 'Old host'); const p = await join(fb, code, 'New player'), q = await join(fb, code, 'New player 2');
     await click(h, '[data-a=bot]'); await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(p, code, '😂');
+    // A.25: a new player's phrase under an old host: stored as text (no id, no sender), shown at the sender's seat by name
+    await click(p, '#chatb'); await click(p, '#chattray [data-q=wah]');
+    await until(() => (state(fb, code).chat || []).some(m => m.t === 'Wah!' && m.w === 'New player'), 8000, 'a phrase reaches the old host');
+    { const pSeat = state(fb, code).seats.findIndex(s => s.name === 'New player');
+      await until(async () => /Wah!/.test(await txt(q, `.sbub[data-p="${pSeat}"]`)), 8000, 'the bubble at the sender’s seat, by name, under an old host'); ok(true, `old host (${OLD_VER}): a new page shows a phrase at the sender’s seat`); }
     await playOut(fb, code, [h, p, q]);
     { const R = Object.values(fb.get('stats/rounds') || {}); ok(R.length === 1 && R[0].done && R[0].dealt.v === OLD_VER && R[0].dealt.humans === 3, `old host (${OLD_VER}) + 2 new players: round played and recorded`, R); }
     // feedback (A.16) works for a new player under an old host: the round-end link opens the panel, as source "round"
@@ -1146,6 +1152,15 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     ok(/AI · Hard/.test(await txt(h, '#mid .seats')), 'the new host sees it as Hard');
     await click(h, '#gear'); await click(h, '[data-a=set][data-f=think][data-v="1"]'); await click(h, '[data-a=gearx]'); await sleep(500); await click(h, '[data-a=deal]');
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(q, code, '🙏');
+    // A.25: an old player's message under a new host is stored with its sender; the new host shows it at the seat, the
+    // other old player as before; a phrase from the new host shows as text on the old pages
+    await click(p, '#chatb'); await p.fill('#msg', 'hello from old'); await p.press('#msg', 'Enter');
+    await until(() => (state(fb, code).chat || []).some(m => m.t === 'hello from old' && m.k), 8000, 'an old player’s message, with its sender');
+    { const pSeat = state(fb, code).seats.findIndex(s => s.name === 'Old player');
+      await until(async () => /hello from old/.test(await txt(h, `.sbub[data-p="${pSeat}"]`)), 8000, 'the new host shows it at the seat'); }
+    await until(async () => /hello from old/.test(await txt(q, '#bubbles')), 8000, 'the other old player sees it');
+    await click(h, '#chatb'); await click(h, '#chattray [data-q=gg]');
+    await until(async () => /Good game 🙏/.test(await txt(p, '#bubbles')), 8000, 'an old player sees a new phrase as text'); ok(true, `new host + old players (${OLD_VER}): chat both ways`);
     await playOut(fb, code, [h, p, q]);
     const R = Object.values(fb.get('stats/rounds') || {});
     ok(R.length === 2 && R.every(r => r.done) && R.some(r => r.dealt.v === VER && r.dealt.humans === 3), `new host + 2 old players (${OLD_VER}): round played and recorded`, R);
@@ -1187,6 +1202,149 @@ S.mixed = async () => { // both directions: a previous-release host with two new
 // with the real 250 ms budget. Seeded positions at 3–5 players, played part-way at random; reports mean / p95 / max
 // and how often time ran out (Hard plays then). Fails only on an error, an illegal card, or Hard filling in for over
 // 5% of the moves at 4×.
+// A.25: chat. Bubbles at the sender's seat (by playerId, and by name for a message from an older host), one per seat,
+// 2 lines, never over the pile or the hand (bounding boxes, 3/5/8 players on 375×667 and 430×932); how long they stay;
+// the watchers' line; the 💬 tray (a phrase is sent with its id) and the history count; typing mode with a stubbed
+// visualViewport (the table fits above the input, Send keeps the focus, my turn closes it and keeps the draft, 💬
+// reopens it); bubbles off in ⚙; reduced motion. A made-up host holds the lease: the test writes the states.
+const CHAT_NAMES = ['Asha', 'Kaka', 'Aaji (AI)', 'Mavshi', 'Rohan', 'Tai', 'Dada (AI)', 'Priya'];
+const CHAT_PIDS = [PIDS.A, PIDS.K, 'bot2', 'pmav3', 'proh4', 'ptai5', 'bot6', 'ppri7'];
+function chatTable(n, o = {}) {
+  const rows = { S: [1, 13], H: [2, 12], D: [3, 11], C: [4, 10] }; // the S pile is full: the pile reaches both ends
+  const down = c => { const r = +c.slice(0, -1), s = c.slice(-1); return r >= rows[s][0] && r <= rows[s][1]; };
+  const left = []; for (const s of ['S', 'H', 'D', 'C']) for (let r = 1; r <= 13; r++) if (!down(r + s)) left.push(r + s);
+  const hands = Array.from({ length: n }, () => []); left.forEach((c, i) => hands[i % n].push(c));
+  const seats = CHAT_NAMES.slice(0, n).map((name, i) => ({ k: CHAT_PIDS[i], name, sid: 's' + i, m: { w: 0, rp: [] }, ...(/AI/.test(name) ? { bot: true, lvl: 'hard' } : {}) }));
+  return screenState({ phase: 'play', round: 2, fr: 1, seats, hands, rows, scores: seats.map((_, i) => 10 + i), turn: 1, first: false, mv: 40, hist: [{ i: 1, c: '10C' }], last: { i: 1, c: '10C' }, lastBy: { C: 1 }, ...o });
+}
+const LONG_TEXT = 'Thank you, thank you, I would like to thank my cards, my lucky chair, Aaji for the chai and everyone who passed on the sevens';
+function chatMessages(n, at) {
+  const list = [{ w: 'Asha', t: 'Hello from me', k: PIDS.A, at }, { w: 'Kaka', t: LONG_TEXT, at: at + 1 }]; // Kaka's has no k: an older host's message, placed by name
+  if (n >= 5) list.push({ w: 'Mavshi', t: 'Shabbas!', k: 'pmav3', q: 'shabbas', at: at + 2 }, { w: 'Rohan', t: 'Wah!', k: 'proh4', q: 'wah', at: at + 3 });
+  if (n >= 8) list.push({ w: 'Tai', t: 'Hurry up 😄', k: 'ptai5', at: at + 4 }, { w: 'Priya', t: 'Nice one! 👏', k: 'ppri7', at: at + 5 });
+  list.push({ w: 'Nikhil', t: 'go Aaji, go!', k: 'pwat9', at: at + 9 }); // a watcher
+  return list;
+}
+const fakeViewport = () => { // a visualViewport the test controls: window.__kb(px) opens a keyboard that high
+  const viewport = new EventTarget(); let keyboard = 0;
+  Object.defineProperty(viewport, 'height', { get: () => innerHeight - keyboard }); Object.defineProperty(viewport, 'width', { get: () => innerWidth }); viewport.offsetTop = 0;
+  Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true });
+  window.__kb = px => { keyboard = px; viewport.dispatchEvent(new Event('resize')); };
+};
+const boxes = (page, sel) => page.$$eval(sel, els => els.map(e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, p: e.dataset.p, text: e.textContent }; }));
+const overlaps = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.5 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.5;
+const acts = (fb, code) => Object.values(fb.get(`t/${code}/acts`) || {});
+S.chat = async () => {
+  const fb = new FakeFB({});
+  const PHONES = { se: { width: 375, height: 667 }, big: { width: 430, height: 932 } };
+  const put = (code, st) => fb.put(`t/${code}/state`, JSON.stringify(st));
+  // bubbles at 3, 5 and 8 players on a small and a large phone
+  for (const n of [3, 5, 8]) for (const [phone, viewport] of Object.entries(PHONES)) {
+    const code = `chat${n}${phone}`, where = `${n} players, ${phone}`; fb.put(`t/${code}/host`, phantom); put(code, chatTable(n));
+    const a = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, clock: T0, viewport, init: fakeViewport });
+    await a.goto(ORIGIN + '/?t=' + code); await advanceUntil(a, async () => (await a.locator('#hand .cd').count()) > 0, 20000, 'hand ' + where);
+    const sent = chatMessages(n, T0 + 5000); put(code, chatTable(n, { chat: sent, mv: 41 })); await advance(a, 1000);
+    const bubbles = await boxes(a, '.sbub'), chips = await boxes(a, '.chip'), board = (await boxes(a, '#board'))[0], hand = (await boxes(a, '#hand'))[0];
+    const seated = sent.filter(m => m.w !== 'Nikhil').map(m => String(CHAT_NAMES.indexOf(m.w))).sort();
+    ok(JSON.stringify(bubbles.map(b => b.p).sort()) === JSON.stringify(seated), `chat ${where}: one bubble at each sender’s seat (by player id, and by name without one)`, [bubbles.map(b => b.p), seated]);
+    const columns = await a.$$eval('.chip', els => els.map(e => ({ p: e.dataset.p, w: e.offsetWidth, x: e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2 }))); // a chip may be mid-animation: its centre and layout width
+    ok(bubbles.every(b => { const chip = columns.find(c => c.p === b.p); return chip && Math.abs(b.l + b.w / 2 - chip.x) < 1 && Math.abs(b.w - chip.w) < 1; }), `chat ${where}: each bubble is its seat’s column`, [bubbles, columns]);
+    ok(bubbles.every(b => !overlaps(b, board) && !overlaps(b, hand)), `chat ${where}: no bubble over the pile or the hand`, { bubbles, board, hand });
+    ok(bubbles.every((b, i) => bubbles.every((c, j) => i === j || !overlaps(b, c))), `chat ${where}: bubbles never overlap`, bubbles);
+    ok(bubbles.every(b => b.h <= 41) && await a.$eval('.sbub[data-p="1"] span', e => e.scrollHeight > e.clientHeight + 2), `chat ${where}: 2 lines at most, the long one cut`, bubbles.map(b => b.h));
+    ok(/👀 Nikhil: go Aaji, go!/.test(await txt(a, '#wline')) && await a.isVisible('#wline'), `chat ${where}: the watcher’s message on the watchers’ line`);
+    ok(/You: Hello from me/.test(await txt(a, '#chatsr')) || /Nikhil/.test(await txt(a, '#chatsr')), `chat ${where}: messages reach the screen reader`, await txt(a, '#chatsr'));
+    await a.screenshot({ path: path.join(OUT, `chat-bubbles-${n}p-${phone}.png`) });
+    if (n === 5 && phone === 'se') { // how long they stay: 4 s for a short one, up to 7 s for a long one
+      await advance(a, 3500); ok((await a.locator('.sbub[data-p="4"]').count()) === 0 && (await a.locator('.sbub[data-p="1"]').count()) === 1, 'chat: a short message’s bubble goes after 4 s, a long one stays');
+      await advance(a, 3000); ok((await a.locator('.sbub').count()) === 0, 'chat: and the long one goes by 7 s');
+      put(code, chatTable(n, { chat: sent.concat([{ w: 'Rohan', t: 'one', k: 'proh4', at: T0 + 9000 }, { w: 'Rohan', t: 'two', k: 'proh4', at: T0 + 9001 }]), mv: 42 })); await advance(a, 500);
+      ok(JSON.stringify((await boxes(a, '.sbub')).map(b => b.text)) === '["two"]', 'chat: a newer message from the same seat replaces its bubble', await boxes(a, '.sbub'));
+    }
+    if (n === 5) { // typing mode with a keyboard: the table fits above the input, nothing overlaps
+      await advance(a, 8000); put(code, chatTable(n, { chat: sent.concat(chatMessages(n, T0 + 20000)), mv: 43 })); await advance(a, 500);
+      await click(a, '#chatb'); await click(a, '#chattray [data-a=chattype]');
+      const keyboard = phone === 'se' ? 260 : 336; await a.evaluate(px => window.__kb(px), keyboard); await advance(a, 300);
+      const bar = (await boxes(a, '#chatbar'))[0], felt = (await boxes(a, '.felt'))[0], top = viewport.height - keyboard;
+      const tb = await boxes(a, '.sbub'), tc = await boxes(a, '.chip'), tboard = (await boxes(a, '#board'))[0];
+      ok(await a.evaluate(() => document.body.classList.contains('typing') && document.activeElement.id === 'msg'), `chat ${where}: typing mode, the input focused`);
+      ok(Math.abs(bar.b - top) < 1 && felt.b <= bar.t && felt.t >= 0, `chat ${where}: the input sits on the keyboard, the table above it`, { bar, felt, top });
+      ok(tc.length === n && tc.every(c => c.t >= 0 && c.b <= bar.t) && !(await a.isVisible('#hand')), `chat ${where}: every seat in view while typing; the hand hidden`, tc);
+      ok(tb.length > 0 && tb.every(b => b.b <= bar.t && !overlaps(b, tboard)) && tb.every((b, i) => tb.every((c, j) => i === j || !overlaps(b, c))), `chat ${where}: bubbles in view while typing, never over the pile`, { tb, tboard });
+      const line = (await boxes(a, '#wline'))[0]; ok(line.h > 0 && line.t >= felt.b - 0.5 && line.b <= bar.t + 0.5, `chat ${where}: the watchers’ line between the table and the input`, { line, felt, bar });
+      await a.screenshot({ path: path.join(OUT, `chat-typing-${n}p-${phone}.png`) });
+      await a.evaluate(() => window.__kb(0)); await click(a, '#chatbar .x');
+    }
+    ok(!a.errors.length, `chat ${where}: no page errors`, a.errors); await a.ctxClose();
+  }
+  // typing at 3 and 8 players too: the table fits on both phones
+  for (const n of [3, 8]) for (const [phone, viewport] of Object.entries(PHONES)) {
+    const code = `type${n}${phone}`, where = `${n} players, ${phone}`; fb.put(`t/${code}/host`, phantom); put(code, chatTable(n));
+    const a = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, clock: T0, viewport, init: fakeViewport });
+    await a.goto(ORIGIN + '/?t=' + code); await advanceUntil(a, async () => (await a.locator('#hand .cd').count()) > 0, 20000, 'hand ' + where);
+    put(code, chatTable(n, { chat: chatMessages(n, T0 + 5000), mv: 41 })); await advance(a, 500);
+    await click(a, '#chatb'); await click(a, '#chattray [data-a=chattype]');
+    const keyboard = phone === 'se' ? 260 : 336; await a.evaluate(px => window.__kb(px), keyboard); await advance(a, 300);
+    const bar = (await boxes(a, '#chatbar'))[0], felt = (await boxes(a, '.felt'))[0], tc = await boxes(a, '.chip'), tb = await boxes(a, '.sbub'), tboard = (await boxes(a, '#board'))[0];
+    ok(felt.b <= bar.t && tc.length === n && tc.every(c => c.t >= 0 && c.b <= bar.t) && tb.every(b => b.b <= bar.t && !overlaps(b, tboard)), `chat typing ${where}: the table, its seats and bubbles fit above the input`, { bar, felt, tc, tb });
+    await a.screenshot({ path: path.join(OUT, `chat-typing-${n}p-${phone}.png`) });
+    ok(!a.errors.length, `chat typing ${where}: no page errors`, a.errors); await a.ctxClose();
+  }
+  // the tray, the history, Send, my turn, the draft, bubbles off
+  const code = 'chatflow'; fb.put(`t/${code}/host`, phantom); put(code, chatTable(5));
+  const a = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, clock: T0, init: fakeViewport });
+  await a.goto(ORIGIN + '/?t=' + code); await advanceUntil(a, async () => (await a.locator('#hand .cd').count()) > 0, 20000, 'hand');
+  let chat = chatMessages(5, T0 + 5000); put(code, chatTable(5, { chat, mv: 41 })); await advance(a, 500);
+  ok(await txt(a, '#unread') === String(chat.length), 'chat: the unread count on 💬', await txt(a, '#unread'));
+  await click(a, '#chatb'); await advance(a, 200);
+  const phrases = await a.$$eval('#chattray [data-a=phrase]', els => els.map(e => [e.dataset.q, e.textContent, Math.round(e.getBoundingClientRect().height)]));
+  ok(phrases.length === 8 && phrases[7][0] === 'sevens' && /Who’s sitting on the 7s\?/.test(phrases[7][1]) && phrases.every(p => p[2] >= 44), 'chat: the tray has the 8 phrases (the game’s own last), 44 px each', phrases);
+  ok(new RegExp(`History · ${chat.length} new`).test(await txt(a, '#chattray [data-a=chathist]')), 'chat: the tray’s History button counts the new messages', await txt(a, '#chattray [data-a=chathist]'));
+  { const tray = (await boxes(a, '#chattray'))[0], emo = (await boxes(a, '#emo'))[0]; ok(tray.b <= emo.t, 'chat: the tray sits above the emoji line', { tray, emo }); }
+  await a.screenshot({ path: path.join(OUT, 'chat-tray.png') });
+  await click(a, '#chattray [data-q=sevens]'); await advance(a, 300);
+  ok(acts(fb, code).some(x => x.t === 'ch' && x.d.q === 'sevens' && x.d.text === 'Who’s sitting on the 7s?') && await a.isHidden('#chattray'), 'chat: a phrase is sent with its id and its text, and the tray closes', acts(fb, code));
+  await click(a, '#chatb'); await click(a, '#chattray [data-a=chathist]'); await advance(a, 300);
+  const log = await a.$$eval('#chatlog p', els => els.map(e => [e.className, e.textContent]));
+  ok(await a.isVisible('#chatsheet') && log.length === chat.length && log.some(([c, t]) => c === 'w' && /Nikhil 👀: go Aaji/.test(t)) && log.some(([, t]) => /^You: Hello from me/.test(t)) && await txt(a, '#unread') === '', 'chat: the history (watchers marked, mine as You) clears the count', log);
+  await a.screenshot({ path: path.join(OUT, 'chat-history.png') });
+  await click(a, '#chatsheet [data-a=chatx]'); ok(await a.isHidden('#chatsheet'), 'chat: Close closes the history');
+  put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: 'tap me', k: PIDS.K, at: T0 + 30000 }]), mv: 42 })); await advance(a, 300);
+  await click(a, '.sbub[data-p="1"]'); await advance(a, 200); ok(await a.isVisible('#chatsheet'), 'chat: tapping a bubble opens the history'); await click(a, '#chatsheet [data-a=chatx]');
+  // typing: Enter and Send keep the keyboard; my turn closes it and keeps the draft; 💬 reopens it
+  await click(a, '#chatb'); await click(a, '#chattray [data-a=chattype]'); await a.evaluate(() => window.__kb(300)); await advance(a, 200);
+  await a.keyboard.type('quick one'); await a.keyboard.press('Enter'); await advance(a, 200);
+  await a.keyboard.type('and another'); await click(a, '#chatsend'); await advance(a, 200);
+  const typed = acts(fb, code).filter(x => x.t === 'ch').map(x => x.d.text);
+  ok(typed.includes('quick one') && typed.includes('and another') && await a.evaluate(() => document.body.classList.contains('typing') && document.activeElement.id === 'msg'), 'chat: Enter and Send send, and the keyboard stays', typed);
+  await a.keyboard.type('my draft');
+  put(code, chatTable(5, { chat, turn: 0, mv: 43 })); await advance(a, 1500);
+  ok(await a.evaluate(() => !document.body.classList.contains('typing') && document.activeElement.id !== 'msg') && await a.inputValue('#msg') === 'my draft' && await a.isVisible('#hand'), 'chat: my turn closes the keyboard, keeps the draft and shows the hand');
+  await click(a, '#chatb'); await advance(a, 200);
+  ok(await a.isVisible('#chattray') && await a.$eval('#chattray .ctype', e => e.disabled) && /after your turn/.test(await txt(a, '#chattray .ctype')), 'chat: on my turn no typing is offered (phrases still are)');
+  await click(a, '#chatb'); put(code, chatTable(5, { chat, turn: 2, mv: 44 })); await advance(a, 1500);
+  await click(a, '#chatb'); await advance(a, 200);
+  ok(await a.evaluate(() => document.body.classList.contains('typing') && document.activeElement.id === 'msg') && await a.inputValue('#msg') === 'my draft', 'chat: 💬 reopens typing with the draft');
+  await a.mouse.click(200, 20); await advance(a, 200); // a tap outside the input
+  ok(await a.evaluate(() => !document.body.classList.contains('typing')), 'chat: a tap outside the input closes typing mode');
+  // bubbles off in ⚙: none show, the count and the history still work
+  await click(a, '#gear'); await click(a, '#setpanel [data-a=myb]'); await click(a, '[data-a=gearx]');
+  put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: 'muted bubble', k: PIDS.K, at: T0 + 40000 }, { w: 'Nikhil', t: 'muted line', k: 'pwat9', at: T0 + 40001 }]), turn: 2, mv: 45 })); await advance(a, 300);
+  ok((await a.locator('.sbub').count()) === 0 && !/muted line/.test(await txt(a, '#wline.show')) && await txt(a, '#unread') === '2' && await a.isHidden('#bubT'), 'chat: bubbles off: no bubbles, no watchers’ line, the bands go; the count still counts');
+  // the round's show closes typing mode, keeping the draft
+  await click(a, '#chatb'); await advance(a, 200); ok(await a.evaluate(() => document.body.classList.contains('typing')), 'chat: typing again (the draft waits)');
+  { const end = chatTable(5, { chat, turn: 2, mv: 46 }); end.hands[1] = []; put(code, { ...end, phase: 'over', winner: 1, lastPts: end.hands.map(h => h.length), fr: 2 }); }
+  await advanceUntil(a, async () => await a.isVisible('#show'), 15000, 'the round’s show');
+  ok(await a.evaluate(() => !document.body.classList.contains('typing')) && await a.isVisible('#show') && await a.inputValue('#msg') === 'my draft', 'chat: the round’s show closes typing mode and keeps the draft');
+  ok(!a.errors.length, 'chat flow: no page errors', a.errors); await a.ctxClose();
+  // reduced motion: bubbles appear and go without fading
+  put(code, chatTable(5, { chat, turn: 2, mv: 47 }));
+  const m = await open(fb, 'Asha', { pid: PIDS.A, ls: { 'sl.nick': 'Asha', 'sl.bell': '0' }, clock: T0, rm: true });
+  await m.goto(ORIGIN + '/?t=' + code); await advanceUntil(m, async () => (await m.locator('#hand .cd').count()) > 0, 20000, 'hand (reduced motion)');
+  put(code, chatTable(5, { chat: chat.concat([{ w: 'Kaka', t: 'still', k: PIDS.K, at: T0 + 50000 }]), turn: 2, mv: 48 })); await advance(m, 300);
+  ok(await m.$eval('.sbub', e => getComputedStyle(e).animationName) === 'none', 'chat: no fading with reduced motion');
+  ok(!m.errors.length, 'chat reduced motion: no page errors', m.errors); await m.ctxClose();
+};
 // A.21: who's watching (the 👀 chip and its popup), and a table with no watchers
 S.watchers = async () => {
   const fb = new FakeFB({});
@@ -1215,7 +1373,7 @@ S.watchers = async () => {
   // watchers back on (with the link): the game shows again, and their chat gets through
   await click(h, '#gear'); await click(h, '#setpanel [data-a=set][data-f=wch][data-v="0"]'); await until(() => state(fb, code).set.wch === 'link', 5000, 'watchers on'); await click(h, '[data-a=gearx]');
   await until(async () => await r.isVisible('.felt'), 8000, 'the watcher sees the game again');
-  await click(r, '#chatb'); await r.fill('#msg', 'hi again'); await r.press('#msg', 'Enter');
+  await click(r, '#chatb'); await click(r, '#chattray [data-a=chattype]'); await r.fill('#msg', 'hi again'); await r.press('#msg', 'Enter');
   await until(() => (state(fb, code).chat || []).some(m => m.t === 'hi again' && m.w === 'Rohan'), 8000, 'a watcher’s chat gets through with watchers on');
   // the host's popup (A.21): watchers' chat off, then on; then mute and unmute Rohan
   await click(h, '#wchip'); await until(async () => /Watchers can chat and react/.test(await txt(h, '#watchpanel')), 5000, 'the host’s popup has the chat switch');
@@ -1411,7 +1569,9 @@ S.access = async () => {
   // is bumped, old.html runs this working copy, which hides the button
   const oldCode = 'oldab1', old = await page('old:paused', { ls: { 'sl.nick': 'Kaka', ['sl.host.' + oldCode]: '1', ['sl.setup.' + oldCode]: '1', ['sl.autoseat.' + oldCode]: '1' } });
   await old.goto(ORIGIN + '/old.html?t=' + oldCode); await sleep(4000);
-  ok(!fb.get('t/' + oldCode) && (OLD_VER === VER || fb.denied.some(d => d.path.startsWith('t/' + oldCode + '/'))), `paused: an ${OLD_VER} page can’t start a table (the rules refuse it)`, fb.get('t/' + oldCode));
+  // an A.23 page tries and is refused by the rules; an A.24 page or newer knows the pause and explains it, writing nothing
+  const explains = /paused/i.test((await txt(old, '#status')) + (await txt(old, '#mid')));
+  ok(!fb.get('t/' + oldCode) && (OLD_VER === VER || explains || fb.denied.some(d => d.path.startsWith('t/' + oldCode + '/'))), `paused: an ${OLD_VER} page can’t start a table (refused, or it explains the pause)`, [fb.get('t/' + oldCode), explains]);
   console.log(`  ${OLD_VER} page while paused shows: “${(await txt(old, '#status')).trim()}” / “${(await txt(old, '#net')).trim()}”`);
   // the pause comes while a page is creating its table: the refused write is explained
   fb.put('cfg/pause', null);

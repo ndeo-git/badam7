@@ -19,7 +19,7 @@ import {
   passTurn,
   dealRound,
   clearBoard,
-} from './round.js?v=A.24';
+} from './round.js?v=A.25';
 import {
   seatLimit,
   newSeat,
@@ -35,7 +35,7 @@ import {
   endMatch,
   startNewGame,
   answerHostQuestion,
-} from './match.js?v=A.24';
+} from './match.js?v=A.25';
 import {
   AI_LEVELS,
   AI_LEVEL_NAMES,
@@ -47,9 +47,10 @@ import {
   settingsOf,
   PLAYER_LIMITS,
   WATCHER_OPTIONS,
-} from '../model/settings.js?v=A.24';
+} from '../model/settings.js?v=A.25';
 
 /** @typedef {import('../model/schema.js').GameState} GameState */
+/** @typedef {import('../model/schema.js').ChatMessage} ChatMessage */
 /** @typedef {import('../model/schema.js').Settings} Settings */
 /** @typedef {import('./round.js').EngineEnv} EngineEnv */
 
@@ -67,6 +68,8 @@ const REACTIONS_KEPT = 8;
 const QUESTIONS_KEPT = 6;
 /** A reaction id sent by a phone must look like one; otherwise the host makes its own. */
 const REACTION_ID_PATTERN = /^[a-z0-9]{4,12}$/;
+/** A quick phrase's id (A.25), as a phone sends it with the phrase's text; anything else is dropped (the text stays). */
+const PHRASE_ID_PATTERN = /^[a-z0-9]{1,16}$/;
 
 /**
  * Player-typed text as stored: trimmed and short. (It's escaped when drawn, never here.)
@@ -268,7 +271,7 @@ export function dropAsksOfAbsent(gameState, context) {
  * @param {GameState} gameState
  * @param {string} playerId
  * @param {string} type  'join' | 'mv' | 'pass' | 'ch' | 'rx' (the codes stored in the actions queue).
- * @param {{card?: string, moveNumber?: number, text?: string, emoji?: string, id?: string, nick?: string}} data
+ * @param {{card?: string, moveNumber?: number, text?: string, phrase?: string, emoji?: string, id?: string, nick?: string}} data
  * @param {EngineEnv} env
  */
 export function applyPlayerAction(gameState, playerId, type, data, env) {
@@ -288,7 +291,10 @@ export function applyPlayerAction(gameState, playerId, type, data, env) {
       .trim()
       .slice(0, CHAT_MESSAGE_LENGTH);
     if (!text) return;
-    gameState.chat.push({ author, text, at: env.now() });
+    /** @type {ChatMessage} */
+    const message = { author, text, at: env.now(), playerId };
+    if (PHRASE_ID_PATTERN.test(String(data.phrase || ''))) message.phrase = String(data.phrase);
+    gameState.chat.push(message);
     if (gameState.chat.length > CHAT_KEPT) gameState.chat.splice(0, gameState.chat.length - CHAT_KEPT);
   } else if (type === 'rx') {
     if (!ACCEPTED_EMOJI.includes(/** @type {string} */ (data.emoji))) return;

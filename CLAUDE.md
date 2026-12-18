@@ -48,7 +48,7 @@ family and relatives over WhatsApp links. No accounts for players.
 | Settings, game length, rounds estimate | `js/model/settings.js` |
 | Firebase, host lease, table data, stats and log, update check | `js/sync/*` |
 | Following a table, running the host | `js/sync/connection.js` |
-| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, chat, notices, prompts), `feedback.js` (the 📝 Feedback panel and card), `watchers.js` (the 👀 chip, the ✋ join badge, join notices and alerts), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
+| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, notices, prompts), `chat.js` (bubbles, the 💬 tray, history, typing mode), `feedback.js` (the 📝 Feedback panel and card), `watchers.js` (the 👀 chip, the ✋ join badge, join notices and alerts), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
 | Entry points | `js/main.js` (game), `js/admin/admin.js` (admin) |
 | Version | `js/version.js`, the `VER='…'` marker in index.html, every `?v=` |
 | Database rules | `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) |
@@ -135,6 +135,11 @@ family and relatives over WhatsApp links. No accounts for players.
       host keys (a key link, a mistyped key, the key as a table's first write and gone right after, a watcher can't
       read it, a revoked key, a typed key), keys left behind (removed by the next host and by admin's cleanup), and
       admin's Host access panel (A.24).
+    - `chat`: bubbles at the sender's seat (by player id, and by name for an older host's message), one per seat, 2
+      lines, never over the pile, the hand or each other, at 3, 5 and 8 players on 375×667 and 430×932; how long they
+      stay; the watchers' line; the 💬 tray (a phrase sent with its id) and the history count; typing mode with a
+      stubbed `visualViewport` (the table fits above the input, Send keeps the focus, my turn and the round's show
+      close it and keep the draft, 💬 reopens it); bubbles off; reduced motion (A.25). `mixed` exchanges chat both ways.
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -756,7 +761,8 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Version:** A.24. **Order** (a commit each): rules and their tests; the pause (pages, then admin); host keys
     (pages, then admin); the checks and the version.
 
-- **A.25 — Chat redesign** (plan drafted 2026-12-17 for Nikhil's review; no code yet. Layout mockups in
+- **A.25 — Chat redesign** (plan drafted 2026-12-17; open points decided by Nikhil 2026-12-18; built on branch
+  `a25`, not pushed; as built: the notes marked "As built" below and CHANGELOG.md. Layout mockups in
   `docs/chat-redesign/`: `3-players.png`, `5-players.png`, `8-players.png` at 390×844, and `typing-mode.png` at
   3, 5 and 8 players on an iPhone SE (375×667) and a large phone (430×932). They are the real page with the proposed
   elements drawn over it; the keyboard is simulated.)
@@ -777,6 +783,14 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **One bubble per seat:** a newer message from the same seat replaces it, so even 8 at once never pile up.
     - **Never over the hand or the pile:** the table always keeps a band at least 44 px (2 lines) high above and below
       the pile. Today the band is about 75 px at 390×844 at every table size; typing mode reserves it explicitly.
+      - **As built:** those 75 px were the empty ends of the piles mid-round; a pile that reaches its A or K fills
+        them. So every round now has two fixed bands, 40 px each (plus the 7 px gaps already there), between the seat
+        rows and the pile, and the pile's strips give back the space where they can (`--bands` in the strip-height
+        formula). With bubbles off in ⚙ the bands go. The cost: at 390×844 the strips are already at their largest, so
+        the felt grows by 80 px in a round; the hand still fits, and the points and recent-moves lines move below the
+        fold. On a short phone the strips are already at their smallest, so the page scrolls 80 px more (the turn's
+        scroll brings the hand into view). The three in-round screenshots change (new baselines).
+    - **How long** (decided): 4 s, plus a second per 30 characters, up to 7 s.
     - Your own message bubbles at your seat too, as the sign it was sent.
     - **Watchers' messages:** one line at a time where the table's notices already show (over the header, as A.21's
       pill; while typing, just above the input): "👀 Nikhil: go Aaji, go!".
@@ -840,12 +854,19 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Screens:** unchanged unless a bubble or the tray shows. New screenshots for bubbles, the tray, the history
       and typing mode.
     - **Before release:** a real iPhone and a real Android phone, since keyboards and `visualViewport` differ.
-  - **Open points** (for Nikhil):
-    1. **Typing during my own turn:** proposed: "Type a message…" isn't offered while it's my turn (phrases and
-       reactions still are), so the hand is never hidden when I must play.
-    2. **How long a bubble stays:** 4 s, or 4 s plus 1 s per 30 characters, up to 7 s?
-    3. **The phrase list** above: keep, or change?
-    4. **My own message as a bubble at my seat** (proposed: yes).
+  - **Decided** (Nikhil, 2026-12-18):
+    1. **No typing on my own turn:** "Type a message…" shows as "Type after your turn" (disabled); phrases and
+       reactions still work.
+    2. **A bubble stays** 4 s, plus a second per 30 characters, up to 7 s.
+    3. **The phrase list** stays as above.
+    4. **My own message** shows at my seat.
+  - **As built** (beyond the plan):
+    - In the lobby (no seat chips yet) and while a show covers the table, players' messages use the bubbles at the
+      top, as before A.25. Watchers' messages always use the watchers' line.
+    - A show starting closes the tray and the history too, not just typing mode.
+    - The history's input is a "Type a message…" button that opens typing mode (the keyboard opens from that tap).
+    - Typing mode keeps a 30 px line free between the table and the input for the watchers' line.
+    - The module is `js/ui/chat.js`; the old chat panel and its code in `social.js` are gone.
   - **Order** (a commit each): `k` and `q` with the host; bubbles; the tray; the history; typing mode; mute and
     reduced motion; the checks and the version.
 

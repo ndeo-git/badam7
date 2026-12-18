@@ -52,7 +52,12 @@
  */
 
 /** @typedef {{seat: number, card?: Card, isPass?: boolean, autoReason?: 'time'|'away'|'old'}} Move */
-/** @typedef {{author: string, text: string, at: number}} ChatMessage */
+/**
+ * A chat message. playerId (A.25) says who sent it, so new pages show it at the sender's seat (older hosts leave it
+ * out: new pages then match the author's name to a seat). phrase (A.25) is the id of a quick phrase from the 💬 tray,
+ * so a later phrase bank can show it in the reader's own words; the text is always there for older pages.
+ * @typedef {{author: string, text: string, at: number, playerId?: string, phrase?: string}} ChatMessage
+ */
 /** @typedef {{id: string, playerId?: string, author: string, emoji: string, at?: number}} Reaction */
 /** @typedef {{call: 'sure'|'unsure', cardsLeft: number}} Call */
 /** @typedef {{id: string, seat: number, call: 'sure'|'unsure', cardsLeft: number, outOfTurn: boolean, at: number}} Announcement */
@@ -152,7 +157,7 @@ const SEAT = {
   was: ['formerPlayer', { k: 'playerId', name: 'name' }],
 };
 const MOVE = { i: 'seat', c: 'card', pass: 'isPass', auto: 'autoReason' };
-const CHAT_MESSAGE = { w: 'author', t: 'text', at: 'at' };
+const CHAT_MESSAGE = { w: 'author', t: 'text', at: 'at', k: 'playerId', q: 'phrase' };
 const REACTION = { id: 'id', k: 'playerId', w: 'author', e: 'emoji', at: 'at' };
 const CALL = { s: 'call', n: 'cardsLeft' };
 const ANNOUNCEMENT = { id: 'id', i: 'seat', s: 'call', n: 'cardsLeft', now: 'outOfTurn', at: 'at' };
@@ -239,7 +244,15 @@ export const GAME_STATE = {
 };
 
 /** One request in the actions queue, t/<code>/acts: {k: player id, t: type, d: data, nick}. */
-export const ACTION_DATA = { c: 'card', n: 'moveNumber', text: 'text', e: 'emoji', id: 'id', nick: 'nick' };
+export const ACTION_DATA = {
+  c: 'card',
+  n: 'moveNumber',
+  text: 'text',
+  q: 'phrase',
+  e: 'emoji',
+  id: 'id',
+  nick: 'nick',
+};
 export const ACTION = { k: 'playerId', t: 'type', d: ['data', ACTION_DATA], nick: 'nick' };
 
 /** The game length on its own (settings, log entries). */
