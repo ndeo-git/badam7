@@ -137,7 +137,8 @@ family and relatives over WhatsApp links. No accounts for players.
       admin's Host access panel (A.24).
     - `chat`: a speech bubble at each seat at 3, 5 and 8 players (touching its seat, inside the table, at most 2
       lines, never over a cards-left box; how long it stays); a watcher's message in the line at the top; the sender's
-      colour (by player id or by name from an older host); bubbles off in ⚙ (the line instead); the chat section right under the hand at 3, 5 and 8 players on 375×667 and 430×932
+      colour (by player id or by name from an older host); bubbles off in ⚙ (the line instead); the game view held after Play now and a card played, let go by scrolling, back on my
+      turn; the chat section right under the hand at 3, 5 and 8 players on 375×667 and 430×932
       (about three messages in view, the points after it; under the Players card in the lobby; none on the setup
       screen); the table, two rows of cards and the emoji line fit on six phone sizes with the pile at full width;
       the unread count; the phrases (sent with their id); typing mode with a stubbed `visualViewport` (the table fits
@@ -803,6 +804,10 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **My turn while typing** (Nikhil): the keyboard stays, the turn chime plays, and a red "🔔 It’s your turn ·
       Play now" warning sits above the input, so a message about the game can still go out first; Play now goes back
       to the hand and keeps the draft.
+    - **The game view holds** (Nikhil: the page drifted after Play now and after playing a card): during a round the
+      page keeps the table at the top, as after a deal (`js/ui/gameview.js`); a layout change (a card played, the turn
+      bar, the hand losing a row) is undone. Scrolling by hand lets go; my turn, Play now and closing the keyboard
+      bring it back. It replaces "scroll just far enough to show the hand".
     - **⚙ My settings:** "Chat bubbles" on/off (per phone); off, new messages show in the line at the top instead.
     - **The 💬 count stays simple** (Nikhil, option 1): messages since the chat section was last on screen, even ones
       seen in a bubble.

@@ -13,7 +13,7 @@
  * Typing mode places the input from visualViewport (iOS Safari doesn't resize the page for the keyboard; Android
  * Chrome does) and shrinks only the pile so the table fits above it; the seats and card counts keep their size.
  *
- * Depends on: session.js, storage.js, ui/view.js, ui/dom.js, ui/show.js. Never put here: Firebase code (requests go
+ * Depends on: session.js, storage.js, ui/view.js, ui/dom.js, ui/show.js, ui/gameview.js. Never put here: Firebase code (requests go
  * through the send function controls.js passes in), game rules, or what a phrase means to the game (a game module
  * names its phrase ids; their wording is here).
  */
@@ -23,6 +23,7 @@ import { storage } from '../storage.js?v=A.25';
 import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.25';
 import { showOpen, isFinale } from './show.js?v=A.25';
 import { game, mySeat, seatColor, activeGame } from './view.js?v=A.25';
+import { holdGameView, releaseGameView } from './gameview.js?v=A.25';
 
 /** @typedef {import('../model/schema.js').ChatMessage} ChatMessage */
 /** @typedef {(type: string, data: Object<string, *>) => void} Send */
@@ -348,6 +349,7 @@ export function sendPhrase(id, send) {
 
 /** Scrolls to the chat section (💬, or a tap on the line at the top); the count clears. */
 export function goToChat() {
+  releaseGameView();
   const log = byId('chatlog');
   log.scrollTop = log.scrollHeight;
   try {
@@ -428,18 +430,16 @@ export function exitTyping() {
   drawTurnWarning(false);
   byId('board').style.maxWidth = '';
   placeBubbles();
+  // back where a round is played: the table at the top, the hand below it
+  holdGameView();
 }
 
 /**
- * "Play now" on the turn warning: back to the hand, the draft kept for later (💬 reopens it).
+ * "Play now" on the turn warning: back to the game view (leaving typing mode does it), the draft kept for later (💬
+ * reopens it).
  */
 export function playNow() {
   exitTyping();
-  try {
-    byId('me').scrollIntoView({ block: 'nearest' });
-  } catch (error) {
-    // older browsers: no scrolling options
-  }
 }
 
 /**

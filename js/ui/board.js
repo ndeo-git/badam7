@@ -6,7 +6,7 @@
  * Moves settle before the next turn starts (A.3): when a new move arrives, flashMove() starts its effects and live()
  * stays false until they're done; everything about the next turn (glow, chime, unlocked cards, countdown) waits.
  *
- * Depends on: session.js, ui/view.js, ui/dom.js, ui/sound.js, ui/show.js, ui/social.js (reaction badges),
+ * Depends on: session.js, ui/view.js, ui/dom.js, ui/sound.js, ui/show.js, ui/gameview.js, ui/social.js (reaction badges),
  * engine/round.js (SETTLE_MS). Never put here: Firebase code or game rules.
  */
 
@@ -26,6 +26,7 @@ import { isFinale, finaleMs } from './show.js?v=A.25';
 import { reactionBadges } from './social.js?v=A.25';
 import { render } from './render.js?v=A.25';
 import { gameView } from './game-views.js?v=A.25';
+import { gameViewForMyTurn } from './gameview.js?v=A.25';
 import {
   game,
   mySeat,
@@ -515,19 +516,13 @@ export function showPassStamp() {
 
 let yourTurnKey = '';
 
-/** "It's your turn": the chime (with vibration) once per turn, and the hand scrolls into view. */
+/** "It's your turn": the chime (with vibration) once per turn, and back to the game view (the table and my hand). */
 export function announceYourTurn() {
   const state = game();
   const key = state.phase === 'play' && mySeat() >= 0 && state.turn === mySeat() && live() ? moveKey() : '';
   if (key && key !== yourTurnKey && session.hasState) {
     yourTurnChime();
-    setTimeout(() => {
-      try {
-        byId('me').scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
-      } catch (error) {
-        // older browsers: no scrolling options
-      }
-    }, 900);
+    setTimeout(gameViewForMyTurn, 900);
   }
   yourTurnKey = key;
 }

@@ -1334,6 +1334,16 @@ S.chat = async () => {
   ok(acts(fb, code).some(x => x.t === 'ch' && x.d.text === 'before I play'), 'chat: a message still goes out on my turn');
   await a.keyboard.type('my draft'); await click(a, '#turnwarn [data-a=chatplay]'); await advance(a, 300);
   ok(await a.evaluate(() => !document.body.classList.contains('typing') && document.activeElement.id !== 'msg') && await a.inputValue('#msg') === 'my draft' && await a.isVisible('#hand'), 'chat: Play now: back to the hand, the draft kept');
+  // the game view: the table at the top (as after a deal), held through layout changes until I scroll myself
+  const feltOff = () => a.evaluate(() => Math.round(document.querySelector('.felt').getBoundingClientRect().top - parseFloat(getComputedStyle(document.querySelector('.felt')).scrollMarginTop)));
+  ok(Math.abs(await feltOff()) <= 2, 'game view: Play now goes back to the table at the top', await feltOff());
+  { const played = chatTable(5, { chat, turn: 1, mv: 60 }); played.hands[0] = played.hands[0].slice(1); put(code, played); await advance(a, 1500); }
+  ok(Math.abs(await feltOff()) <= 2, 'game view: a card played (the hand loses one) leaves the table at the top', await feltOff());
+  await a.mouse.move(200, 400); await a.mouse.wheel(0, 300); await advance(a, 500);
+  { const away = await feltOff(); put(code, chatTable(5, { chat, turn: 2, mv: 61 })); await advance(a, 1500);
+    ok(away < -100 && Math.abs((await feltOff()) - away) <= 2, 'game view: after scrolling by hand, a move doesn’t pull the page back', [away, await feltOff()]); }
+  put(code, chatTable(5, { chat, turn: 0, mv: 62 })); await advance(a, 4000); // the last move's animation, then the turn
+  ok(Math.abs(await feltOff()) <= 2, 'game view: my turn goes back to the table at the top', await feltOff());
   await click(a, '#chatb'); await advance(a, 200);
   ok(await a.evaluate(() => document.body.classList.contains('typing')) && await a.isVisible('#turnwarn') && await a.inputValue('#msg') === 'my draft', 'chat: 💬 reopens typing with the draft (with the warning on my turn)');
   put(code, chatTable(5, { chat, turn: 2, mv: 45 })); await advance(a, 1500);

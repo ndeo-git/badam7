@@ -64,6 +64,7 @@ js/ui/board.js          piles, player chips, hand, turn bar, countdown, fly-in, 
 js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the lobby's folding Settings, the game-length choices
 js/ui/social.js         reactions, Sure / Not-sure notices, the host's seat prompts, update banner
+js/ui/gameview.js       the game view in a round (A.25): the table at the top, held through layout changes until the person scrolls
 js/ui/chat.js           table chat (A.25): the newest message in a bubble at its seat (or a line at the top), the chat section under the hand
                         (messages, phrases, "Type a message…"), typing mode (the input above the keyboard)
 js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)

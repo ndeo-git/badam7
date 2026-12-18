@@ -48,6 +48,7 @@ import {
   followViewport,
   setBubblesOn,
 } from './chat.js?v=A.25';
+import { followGameView } from './gameview.js?v=A.25';
 import { setWatchPanel, isWatchPanelOpen, setJoinList, isJoinListOpen } from './watchers.js?v=A.25';
 import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.25';
 import {
@@ -523,6 +524,7 @@ export function wireControls() {
   byId('chatsend').addEventListener('pointerdown', event => event.preventDefault());
   byId('msg').addEventListener('blur', inputLeft);
   followViewport();
+  followGameView();
 }
 
 export { showRunning };
