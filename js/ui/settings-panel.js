@@ -29,7 +29,7 @@ import { byId, escapeHtml } from './dom.js?v=A.25';
 import { isMatchOn } from '../engine/match.js?v=A.25';
 import { isSoundOn } from './sound.js?v=A.25';
 import { openFeedback } from './feedback.js?v=A.25';
-import { closeChat, bubblesOn } from './chat.js?v=A.25';
+import { closeChat, lineOn } from './chat.js?v=A.25';
 import { tableSettings, gameLength, settingsSummary, tableName } from './view.js?v=A.25';
 import { TABLE_NAME_LENGTH } from '../engine/actions.js?v=A.25';
 
@@ -232,7 +232,7 @@ function tableRows(explained) {
   );
 }
 
-/** Every player's own settings, saved on this phone: hints (when allowed), sound, vibration, chat bubbles (A.25). */
+/** Every player's own settings, saved on this phone: hints (when allowed), sound, vibration, the message line (A.25). */
 function myRows() {
   const settings = session.gameState ? tableSettings() : DEFAULT_SETTINGS;
   const myHints = storage.get('sl.hints');
@@ -251,14 +251,14 @@ function myRows() {
   const vibration = navigator.vibrate
     ? switchRow('Vibration', 'myv', '', vibrationOn, 'A buzz on your turn and when you pass.')
     : '';
-  const bubbles = switchRow(
-    'Chat bubbles',
+  const messageLine = switchRow(
+    'Messages at the top',
     'myb',
     '',
-    bubblesOn(),
-    'Messages at the player’s seat. Off: they still count on 💬 and stay in the history.'
+    lineOn(),
+    'Each new message shows briefly at the top of the screen. Off: they still show under your hand.'
   );
-  return hints + sound + vibration + bubbles;
+  return hints + sound + vibration + messageLine;
 }
 
 /** The ⚙ panel: table settings above my own for the host; my own (and a summary of the table's) for others. */

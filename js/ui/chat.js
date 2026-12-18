@@ -1,27 +1,27 @@
 // @ts-check
 /**
- * chat.js — table chat (A.25): a speech bubble at the sender's seat, the watchers' line, the 💬 tray of quick
- * phrases, the history sheet with its unread count, and typing mode (the input above the keyboard, the hand hidden,
- * the table fitted into the space that's left).
+ * chat.js — table chat (A.25): the newest message in one line at the top of the screen, the chat section under the
+ * hand (the last few messages, the quick phrases, "Type a message…"), the unread count on 💬, and typing mode (the
+ * input above the keyboard, the hand hidden, the table fitted into the space that's left).
  *
- * Where a message shows: at the seat named by its playerId; a message from an older host has none, so it goes to the
- * seat whose player has the author's name. Anyone else (a watcher) gets the one-line watchers' line. In the lobby,
- * and while a show covers the table, seated players' messages use the bubbles at the top, as before A.25.
+ * The chat section sits right under my hand during a round (the points and recent moves follow it), and below the
+ * middle panel otherwise (the lobby's Players card, the scores between rounds). A message's colour is its sender's
+ * seat colour: the seat named by its playerId, or, from an older host that doesn't send one, the seat whose person
+ * has the author's name. Anyone else is a watcher (👀).
  *
  * Typing mode places the input from visualViewport (iOS Safari doesn't resize the page for the keyboard; Android
- * Chrome does), and shrinks only the pile to fit: the seats, card counts and bubble bands keep their size.
+ * Chrome does) and shrinks only the pile so the table fits above it; the seats and card counts keep their size.
  *
- * Depends on: session.js, storage.js, ui/view.js, ui/dom.js, ui/show.js, ui/board.js (fitting the round). Never put here: Firebase code (requests go
+ * Depends on: session.js, storage.js, ui/view.js, ui/dom.js, ui/show.js. Never put here: Firebase code (requests go
  * through the send function controls.js passes in), game rules, or what a phrase means to the game (a game module
  * names its phrase ids; their wording is here).
  */
 
 import { session } from '../session.js?v=A.25';
 import { storage } from '../storage.js?v=A.25';
-import { byId, escapeHtml, bubble } from './dom.js?v=A.25';
-import { showOpen } from './show.js?v=A.25';
+import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.25';
+import { showOpen, isFinale } from './show.js?v=A.25';
 import { game, mySeat, seatColor, activeGame } from './view.js?v=A.25';
-import { fitBoard } from './board.js?v=A.25';
 
 /** @typedef {import('../model/schema.js').ChatMessage} ChatMessage */
 /** @typedef {(type: string, data: Object<string, *>) => void} Send */
@@ -30,7 +30,7 @@ import { fitBoard } from './board.js?v=A.25';
 // Quick phrases: ids are stored with a message, the words live here (the personality layer may swap them later)
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The common phrases, in the tray's order (PERSONALITY.md's plain tone). */
+/** The common phrases, in order (PERSONALITY.md's plain tone). */
 const COMMON_PHRASES = [
   ['nice', 'Nice one! 👏'],
   ['wah', 'Wah!'],
@@ -47,8 +47,8 @@ const GAME_PHRASES = { sevens: 'Who’s sitting on the 7s?' };
 /** @type {Object<string, string>} */
 const PHRASE_TEXT = Object.assign(Object.fromEntries(COMMON_PHRASES), GAME_PHRASES);
 
-/** The tray's phrase ids: the common ones, then the game's own. @returns {string[]} */
-function trayPhraseIds() {
+/** The phrase ids offered: the common ones, then the game's own. @returns {string[]} */
+function phraseIds() {
   const own = (activeGame().phrases || []).filter(id => PHRASE_TEXT[id]);
   return COMMON_PHRASES.map(([id]) => id).concat(own);
 }
@@ -58,36 +58,6 @@ function trayPhraseIds() {
  * @param {ChatMessage} message
  */
 const messageText = message => (message.phrase && PHRASE_TEXT[message.phrase]) || message.text;
-
-// ---------------------------------------------------------------------------------------------------------------
-// Bubbles at the seat, and the watchers' line
-// ---------------------------------------------------------------------------------------------------------------
-
-/** A bubble stays 4 s, a second longer per 30 characters, up to 7 s (decided by Nikhil). */
-const BUBBLE_MIN_MS = 4000;
-const BUBBLE_MAX_MS = 7000;
-const BUBBLE_MS_PER_CHAR = 1000 / 30;
-/** At most this many new messages are shown at once (a burst after a reconnect stays readable). */
-const MESSAGES_SHOWN = 8;
-/** Bubbles off in ⚙ My settings (per phone). */
-const BUBBLES_STORAGE = 'sl.bub';
-
-/** @param {string} text @returns {number} How long its bubble stays. */
-export const bubbleMs = text =>
-  Math.min(BUBBLE_MAX_MS, BUBBLE_MIN_MS + Math.round(text.length * BUBBLE_MS_PER_CHAR));
-
-/** Bubbles on for this phone (the default). */
-export const bubblesOn = () => storage.get(BUBBLES_STORAGE) !== '0';
-
-/** @param {boolean} on */
-export function setBubblesOn(on) {
-  storage.set(BUBBLES_STORAGE, on ? '1' : '0');
-  document.body.classList.toggle('nobub', !on);
-  if (!on) {
-    document.querySelectorAll('.sbub').forEach(element => element.remove());
-    byId('wline').classList.remove('show');
-  }
-}
 
 /**
  * The seat a message belongs to, or -1 (a watcher). Without a playerId (an older host), the seat whose person has
@@ -101,12 +71,74 @@ export function seatOfMessage(message) {
   return seats.findIndex(seat => !seat.isAI && seat.name === message.author);
 }
 
+/**
+ * Who wrote a message, as this phone shows it: "You" for my own, the name otherwise.
+ * @param {ChatMessage} message
+ * @param {number} seat
+ */
+const authorOf = (message, seat) =>
+  seat >= 0 && seat === mySeat() ? 'You' : String(message.author || 'Guest');
+
+// ---------------------------------------------------------------------------------------------------------------
+// The newest message at the top of the screen
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The line stays 4 s, a second longer per 30 characters, up to 7 s (decided by Nikhil). */
+const LINE_MIN_MS = 4000;
+const LINE_MAX_MS = 7000;
+const LINE_MS_PER_CHAR = 1000 / 30;
+/** The line off in ⚙ My settings (per phone; the key kept from the first A.25 build's bubbles switch). */
+const LINE_STORAGE = 'sl.bub';
+
+/** @param {string} text @returns {number} How long the line shows it. */
+export const lineMs = text => Math.min(LINE_MAX_MS, LINE_MIN_MS + Math.round(text.length * LINE_MS_PER_CHAR));
+
+/** The line at the top is on for this phone (the default). */
+export const lineOn = () => storage.get(LINE_STORAGE) !== '0';
+
+/** @param {boolean} on */
+export function setLineOn(on) {
+  storage.set(LINE_STORAGE, on ? '1' : '0');
+  if (!on) byId('chatline').classList.remove('show');
+}
+
+/** @type {number|undefined} */
+let lineTimer;
+
+/**
+ * The newest message in one line at the top (just above the input while typing); a newer one replaces it. Tapping
+ * it goes to the chat section.
+ * @param {ChatMessage} message
+ */
+function showLine(message) {
+  const seat = seatOfMessage(message);
+  const text = messageText(message);
+  const who = authorOf(message, seat);
+  byId('chatsr').textContent = who + ': ' + text;
+  if (!lineOn()) return;
+  const line = byId('chatline');
+  line.style.setProperty('--pc', seat >= 0 ? seatColor(seat) : '#888');
+  line.innerHTML = `<b>${seat >= 0 ? '' : '👀 '}${escapeHtml(who)}</b>: ${escapeHtml(text)}`;
+  line.classList.add('show');
+  clearTimeout(lineTimer);
+  lineTimer = setTimeout(() => line.classList.remove('show'), lineMs(text));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// New messages and the unread count
+// ---------------------------------------------------------------------------------------------------------------
+
 /** The newest message time already shown (null until the first state). @type {number|null} */
 let lastChatAt = null;
-/** Messages since the history was last open. */
+/** Messages that came while the chat section was out of view. */
 let unreadCount = 0;
+/** The section's messages are on screen (from an IntersectionObserver; without one, never: 💬 clears the count). */
+let logInView = false;
+/** How much of the messages must be on screen to count as read, and the emoji line's height (it covers the bottom). */
+const READ_RATIO = 0.6;
+const EMOJI_LINE_PX = 48;
 
-/** New messages: a bubble each (not the ones already there when the page opened), counted until the history opens. */
+/** New messages (not the ones already there when the page opened): the line at the top, and counted if unseen. */
 export function checkChat() {
   const chat = game().chat || [];
   const newest = chat.reduce((latest, message) => Math.max(latest, message.at || 0), 0);
@@ -116,201 +148,119 @@ export function checkChat() {
   }
   if (newest <= lastChatAt) return;
   const since = lastChatAt;
-  for (const message of chat.filter(message => message.at > since).slice(-MESSAGES_SHOWN)) {
-    showMessage(message);
-    if (byId('chatsheet').hidden) unreadCount++;
-  }
+  const fresh = chat.filter(message => message.at > since);
+  showLine(fresh[fresh.length - 1]);
+  if (!logInView || isTyping()) unreadCount += fresh.length;
   lastChatAt = newest;
   drawUnread();
 }
 
-/** @param {ChatMessage} message */
-function showMessage(message) {
-  const seat = seatOfMessage(message);
-  const text = messageText(message);
-  const who = seat >= 0 && seat === mySeat() ? 'You' : String(message.author || 'Guest');
-  byId('chatsr').textContent = who + ': ' + text;
-  if (!bubblesOn()) return;
-  if (seat < 0) return watcherLine(who, text);
-  const chip = /** @type {HTMLElement|null} */ (document.querySelector(`.chip[data-p="${seat}"]`));
-  if (!chip || showOpen()) return bubble(`<b>${escapeHtml(who)}</b>: ${escapeHtml(text)}`);
-  seatBubble(seat, chip, text);
-}
-
-/**
- * The bubble in the band between the sender's row and the pile, as wide as the seat's column, at most 2 lines.
- * A newer message from the same seat replaces it. Tapping it opens the history.
- * @param {number} seat
- * @param {HTMLElement} chip
- * @param {string} text
- */
-function seatBubble(seat, chip, text) {
-  const top = !!chip.closest('#chT');
-  const row = byId(top ? 'bubT' : 'bubB');
-  document.querySelectorAll(`.sbub[data-p="${seat}"]`).forEach(element => element.remove());
-  const element = document.createElement('button');
-  element.type = 'button';
-  element.className = 'sbub ' + (top ? 'dn' : 'up');
-  element.dataset.a = 'chathist';
-  element.dataset.p = String(seat);
-  element.style.setProperty('--pc', seatColor(seat));
-  element.innerHTML = `<span>${escapeHtml(text)}</span>`;
-  const ms = bubbleMs(text);
-  element.style.animationDuration = ms + 'ms';
-  row.appendChild(element);
-  placeBubble(element);
-  setTimeout(() => element.remove(), ms);
-}
-
-/** Lines a bubble up with its seat's column (chips move when the screen turns or the table changes). @param {HTMLElement} element */
-function placeBubble(element) {
-  const chip = /** @type {HTMLElement|null} */ (
-    document.querySelector(`.chip[data-p="${element.dataset.p}"]`)
-  );
-  const row = /** @type {HTMLElement} */ (element.parentElement);
-  if (!chip || !row) return element.remove();
-  // the layout box, not the drawn one: a chip may be mid-animation (scaled)
-  element.style.left = chip.offsetLeft - row.offsetLeft + 'px';
-  element.style.width = chip.offsetWidth + 'px';
-}
-
-/** Re-aligns the bubbles showing (after the chips are redrawn or the screen changes size). */
-export function placeBubbles() {
-  document.querySelectorAll('.sbub').forEach(element => placeBubble(/** @type {HTMLElement} */ (element)));
-}
-
-/** @type {number|undefined} */
-let watcherTimer;
-
-/**
- * A watcher's message: one line where the table's notices show (just above the input while typing).
- * @param {string} name
- * @param {string} text
- */
-function watcherLine(name, text) {
-  const element = byId('wline');
-  element.textContent = '👀 ' + name + ': ' + text;
-  element.classList.add('show');
-  clearTimeout(watcherTimer);
-  watcherTimer = setTimeout(() => element.classList.remove('show'), bubbleMs(text));
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// The 💬 tray and the history sheet
-// ---------------------------------------------------------------------------------------------------------------
-
-/** It's my turn in a round: typing mode then shows a warning with a way back to the hand. */
-export function isMyTurn() {
-  const state = session.gameState;
-  return !!state && state.phase === 'play' && mySeat() >= 0 && state.turn === mySeat();
-}
-
-/** The unread count on 💬 and in the tray's History button. */
+/** The unread count on 💬. */
 function drawUnread() {
   byId('unread').textContent = unreadCount ? String(unreadCount) : '';
-  const history = document.querySelector('#chattray [data-a=chathist]');
-  if (history) history.textContent = 'History' + (unreadCount ? ` · ${unreadCount} new` : '');
 }
 
-/** The button that opens typing mode (also on my turn: a message may be urgent, Nikhil 2026-12-18). */
-function typeButtonHtml() {
-  return '<button type="button" class="ctype" data-a="chattype">⌨ Type a message…</button>';
-}
-
-/** Draws the tray's contents (the phrases, typing, history). */
-function drawTray() {
-  const phrases = trayPhraseIds()
-    .map(id => `<button type="button" data-a="phrase" data-q="${id}">${escapeHtml(PHRASE_TEXT[id])}</button>`)
-    .join('');
-  byId('chattray').innerHTML =
-    `<div class="phr">${phrases}</div>` +
-    `<div class="crow">${typeButtonHtml()}<button type="button" class="alt" data-a="chathist"></button></div>`;
+/** Clears the count once the messages are seen. */
+function markRead() {
+  unreadCount = 0;
   drawUnread();
 }
 
-/** Opens or closes the tray. @param {boolean} open */
-function setTray(open) {
-  const tray = byId('chattray');
-  if (open) drawTray();
-  tray.hidden = !open;
-  byId('chatb').setAttribute('aria-expanded', String(open));
+// ---------------------------------------------------------------------------------------------------------------
+// The chat section under the hand
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Where the section sits now: 'me' (under the hand, in a round) or 'mid' (under the middle panel). */
+let sectionPlace = '';
+
+/** Draws the section: its messages (a few in view, the rest a scroll away) and the phrases, in the right place. */
+export function drawChat() {
+  const section = byId('chatsec');
+  const state = session.gameState;
+  // not on the host's setup screen (nobody else is here yet)
+  section.hidden = !state || !!state.settingUp;
+  if (section.hidden) return;
+  const place = state && (state.phase === 'play' || isFinale()) ? 'me' : 'mid';
+  if (place !== sectionPlace) {
+    byId(place).after(section);
+    sectionPlace = place;
+  }
+  const log = byId('chatlog');
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  const html =
+    (game().chat || [])
+      .map((message, index) => {
+        const seat = seatOfMessage(message);
+        const style = ` style="--pc:${seat >= 0 ? seatColor(seat) : '#888'}"`;
+        const watcher = seat >= 0 ? '' : ' 👀';
+        return `<p class="${seat >= 0 ? '' : 'w'}" data-a="chatmsg" data-i="${index}"${style}><b>${escapeHtml(authorOf(message, seat))}${watcher}:</b> ${escapeHtml(messageText(message))}</p>`;
+      })
+      .join('') || '<p class="note">No messages yet. Say hello!</p>';
+  if (log.dataset.h !== html) {
+    log.dataset.h = html;
+    log.innerHTML = html;
+    if (atEnd || !log.dataset.seen) log.scrollTop = log.scrollHeight;
+    log.dataset.seen = '1';
+  }
+  const phrases = byId('phrases');
+  const ids = phraseIds().join();
+  if (phrases.dataset.h !== ids) {
+    phrases.dataset.h = ids;
+    phrases.innerHTML = phraseIds()
+      .map(
+        id => `<button type="button" data-a="phrase" data-q="${id}">${escapeHtml(PHRASE_TEXT[id])}</button>`
+      )
+      .join('');
+  }
 }
 
 /**
- * 💬: back to typing if a draft waits, otherwise the tray opens or closes.
+ * A tap on a message: it shows whole (messages are cut at 2 lines), or cut again.
+ * @param {HTMLElement} element
  */
-export function chatButton() {
-  const draft = /** @type {HTMLInputElement} */ (byId('msg')).value.trim();
-  if (draft) return enterTyping();
-  setTray(byId('chattray').hidden);
+export function toggleMessage(element) {
+  element.classList.toggle('full');
 }
 
 /**
- * A phrase from the tray: sent as an ordinary message with its id, and the tray closes.
+ * A quick phrase: sent as an ordinary message with its id.
  * @param {string} id
  * @param {Send} send
  */
 export function sendPhrase(id, send) {
   if (!PHRASE_TEXT[id]) return;
   send('ch', { text: PHRASE_TEXT[id], phrase: id });
-  setTray(false);
 }
 
-/** The history sheet's messages, in the seats' colours, watchers in italics. Only drawn while it's open. */
-export function drawChatLog() {
-  if (byId('chatsheet').hidden) return;
-  const log = byId('chatlog');
-  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
-  const me = mySeat();
-  const html =
-    (game().chat || [])
-      .map(message => {
-        const seat = seatOfMessage(message);
-        const name = seat >= 0 && seat === me ? 'You' : message.author;
-        const style = seat >= 0 ? ` style="--pc:${seatColor(seat)}"` : '';
-        return `<p class="${seat >= 0 ? '' : 'w'}"${style}><b>${escapeHtml(name)}${seat >= 0 ? '' : ' 👀'}:</b> ${escapeHtml(messageText(message))}</p>`;
-      })
-      .join('') || '<p class="note">Chat with the table here.</p>';
-  if (log.dataset.h !== html) {
-    log.dataset.h = html;
-    log.innerHTML = html;
-  }
-  const foot = byId('chatfoot');
-  const button = typeButtonHtml();
-  if (foot.dataset.h !== button) {
-    foot.dataset.h = button;
-    foot.innerHTML = button;
-  }
-  if (atEnd) log.scrollTop = log.scrollHeight;
-}
-
-/** Opens the history sheet (from the tray or a bubble); it clears the unread count. */
-export function openHistory() {
-  setTray(false);
-  if (isTyping()) exitTyping();
-  byId('chatsheet').hidden = false;
-  unreadCount = 0;
-  drawUnread();
-  drawChatLog();
+/** Scrolls to the chat section (💬, or a tap on the line at the top); the count clears. */
+export function goToChat() {
   const log = byId('chatlog');
   log.scrollTop = log.scrollHeight;
+  try {
+    byId('chatsec').scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+  } catch (error) {
+    // older browsers: no scrolling options
+  }
+  markRead();
 }
 
-/** Closes the tray, the history and typing mode (another panel opened, or this person may no longer speak). */
+/** 💬: back to typing if a draft waits, otherwise to the chat section. */
+export function chatButton() {
+  const draft = /** @type {HTMLInputElement} */ (byId('msg')).value.trim();
+  if (draft) return enterTyping();
+  goToChat();
+}
+
+/** Closes typing mode (another panel opened, or this person may no longer speak). */
 export function closeChat() {
-  setTray(false);
-  byId('chatsheet').hidden = true;
   if (isTyping()) exitTyping();
 }
 
 /**
- * A tap somewhere on the page: closes whatever chat part it was outside of.
+ * A tap somewhere on the page: outside the input bar, it closes typing mode.
  * @param {HTMLElement} target
  */
 export function closeChatOutside(target) {
-  if (!byId('chattray').hidden && !target.closest('#chattray,#chatb')) setTray(false);
-  if (!byId('chatsheet').hidden && !target.closest('#chatsheet,#chatb,.sbub'))
-    byId('chatsheet').hidden = true;
   if (isTyping() && !target.closest('#chatbar')) exitTyping();
 }
 
@@ -319,11 +269,11 @@ export function closeChatOutside(target) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * The input bar's height, the line kept free just above it (the watchers' line, or the taller "your turn" warning),
+ * The input bar's height, the line kept free just above it (the message line, or the taller "your turn" warning),
  * and the gap below the table.
  */
 const BAR_PX = 56;
-const WATCHER_LINE_PX = 30;
+const MESSAGE_LINE_PX = 30;
 const TURN_WARNING_PX = 50;
 const TABLE_GAP_PX = 4;
 /** The pile's narrowest width while typing, and the widest (the board's own max-width). */
@@ -335,13 +285,17 @@ const FIT_STEPS = 12;
 /** Typing mode is open (the input above the keyboard). */
 export const isTyping = () => document.body.classList.contains('typing');
 
+/** It's my turn in a round: typing mode then shows a warning with a way back to the hand. */
+export function isMyTurn() {
+  const state = session.gameState;
+  return !!state && state.phase === 'play' && mySeat() >= 0 && state.turn === mySeat();
+}
+
 /**
  * Typing mode: the input just above the keyboard (where the hand was), the hand, status, scores and header hidden,
  * the table fitted above. Called straight from a tap, so the phone opens its keyboard.
  */
 export function enterTyping() {
-  setTray(false);
-  byId('chatsheet').hidden = true;
   document.body.classList.add('typing');
   byId('chatbar').hidden = false;
   const input = /** @type {HTMLInputElement} */ (byId('msg'));
@@ -359,8 +313,6 @@ export function exitTyping() {
   if (document.activeElement === input) input.blur();
   drawTurnWarning(false);
   byId('board').style.maxWidth = '';
-  fitBoard(true);
-  placeBubbles();
 }
 
 /**
@@ -377,7 +329,7 @@ export function playNow() {
 
 /**
  * The warning above the input while it's my turn and I'm typing: the turn chime plays as usual, and I choose when to
- * go back to the hand, so a message about the game can still go out first.
+ * go back to the hand, so a message about the game can still go out first (Nikhil, 2026-12-18).
  * @param {boolean} shown
  */
 function drawTurnWarning(shown) {
@@ -403,9 +355,8 @@ export function sendTyped(send) {
 let showWasOpen = false;
 
 /**
- * After each state: a show starting closes the tray, the history and typing mode (the draft stays). On my turn,
- * typing mode stays open with a warning above the input. While typing the table is fitted again, since the seats
- * may have changed.
+ * After each state: a show starting closes typing mode (the draft stays). On my turn, typing mode stays open with a
+ * warning above the input. While typing the table is fitted again, since the seats may have changed.
  */
 export function drawTyping() {
   const showing = showOpen();
@@ -428,25 +379,23 @@ function readViewport() {
   return height;
 }
 
-/** The widest pile that keeps the whole table above the input bar; the seats and bubble bands keep their size. */
+/** The widest pile that keeps the whole table above the input bar; the seats keep their size. */
 function fitTable() {
-  const line = byId('turnwarn').hidden ? WATCHER_LINE_PX : TURN_WARNING_PX;
+  const line = byId('turnwarn').hidden ? MESSAGE_LINE_PX : TURN_WARNING_PX;
   const room = readViewport() - BAR_PX - line - TABLE_GAP_PX;
   const felt = /** @type {HTMLElement} */ (document.querySelector('.felt'));
   const board = byId('board');
   board.style.maxWidth = PILE_MAX_PX + 'px';
-  if (felt.offsetHeight > room) {
-    let low = PILE_MIN_PX;
-    let high = PILE_MAX_PX;
-    for (let step = 0; step < FIT_STEPS; step++) {
-      const middle = (low + high) / 2;
-      board.style.maxWidth = middle + 'px';
-      if (felt.offsetHeight > room) high = middle;
-      else low = middle;
-    }
-    board.style.maxWidth = Math.floor(low) + 'px';
+  if (felt.offsetHeight <= room) return;
+  let low = PILE_MIN_PX;
+  let high = PILE_MAX_PX;
+  for (let step = 0; step < FIT_STEPS; step++) {
+    const middle = (low + high) / 2;
+    board.style.maxWidth = middle + 'px';
+    if (felt.offsetHeight > room) high = middle;
+    else low = middle;
   }
-  placeBubbles();
+  board.style.maxWidth = Math.floor(low) + 'px';
 }
 
 /**
@@ -459,14 +408,28 @@ export function inputLeft() {
   }, 0);
 }
 
-/** Follows the keyboard: placing the bar and fitting the table whenever the visible area changes. */
+/**
+ * Follows the keyboard (placing the bar and fitting the table whenever the visible area changes), and watches the
+ * chat section: messages on screen count as read.
+ */
 export function followViewport() {
   const viewport = window.visualViewport;
-  const update = () => (isTyping() ? fitTable() : placeBubbles());
+  const update = () => {
+    if (isTyping()) fitTable();
+  };
   if (viewport) {
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', () => readViewport());
   }
   addEventListener('resize', update);
-  document.body.classList.toggle('nobub', !bubblesOn());
+  if (window.IntersectionObserver) {
+    // most of the messages on screen, not just their top edge peeking above the emoji line
+    new IntersectionObserver(
+      entries => {
+        logInView = entries[entries.length - 1].intersectionRatio >= READ_RATIO && !isTyping();
+        if (logInView) markRead();
+      },
+      { threshold: [0, READ_RATIO], rootMargin: `0px 0px -${EMOJI_LINE_PX}px 0px` }
+    ).observe(byId('chatlog'));
+  }
 }

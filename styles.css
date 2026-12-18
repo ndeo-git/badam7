@@ -2,8 +2,8 @@
    Depends on: nothing; loaded by index.html as styles.css?v=<version>, so a page always gets its own version's styles.
    Never put here: anything the game logic depends on. Order matters: rules are kept in their original order, because a
    later rule wins over an earlier one of the same strength, so add new rules at the end of their section, not elsewhere.
-   Layers (z-index): show 38, confetti and #fx 39, header and emoji line 40, chat tray and history 41, messages #tops
-   42, the typing bar 43. */
+   Layers (z-index): show 38, confetti and #fx 39, header and emoji line 40, panels 41, messages #tops 42, the typing
+   bar 43. */
 
 /* VOICE: warm family card night after dinner, playful but tidy
    IDEA: the velvet satti board laid on the floor mat, rows growing out from the sevens
@@ -165,9 +165,9 @@ input {
 .col {
   container-type: inline-size;
 }
-/* strips grow with the free screen height: 396px = header, chips, a two-row hand and the emoji line; --x = height gained when the hand needs one row; --bands = the chat bubbles' bands (A.25) */
+/* strips grow with the free screen height: 396px = header, chips, a two-row hand and the emoji line; --x = height gained when the hand needs one row */
 .stack {
-  --st: clamp(18cqw, calc((100svh - 396px + var(--x, 0px) - var(--bands, 0px) - 102cqw) / 12), 27cqw);
+  --st: clamp(18cqw, calc((100svh - 396px + var(--x, 0px) - 102cqw) / 12), 27cqw);
   position: relative;
   height: calc(12 * var(--st, 20cqw) + 102cqw);
 }
@@ -2440,8 +2440,8 @@ button.next {
 }
 /* a watcher who may not speak (A.21): no chat box, no emoji bar */
 body.nospeak #emo,
-body.nospeak #chattray,
-body.nospeak #chatsheet,
+body.nospeak #chatsec .phr,
+body.nospeak #chatsec .ctype,
 body.nospeak #chatbar {
   display: none;
 }
@@ -2453,8 +2453,8 @@ body.noview #log,
 body.noview #status,
 body.noview #show,
 body.noview #emo,
-body.noview #chattray,
-body.noview #chatsheet,
+body.noview #chatsec,
+body.noview #chatline,
 body.noview #chatbar,
 body.noview #invite {
   display: none;
@@ -2665,181 +2665,59 @@ body.go #updb {
   bottom: calc(54px + 61px + env(safe-area-inset-bottom));
 }
 
-/* ---- Chat (A.25): bubbles at the seat, the watchers' line, the 💬 tray, the history, typing mode ---- */
-/* the bands between the seat rows and the pile, where bubbles show: never over the pile or the hand */
-.felt {
-  --bands: 80px;
-}
-.bubrow {
-  position: relative;
-  height: 40px;
-}
-#chT:empty ~ .bubrow,
-body.nobub .bubrow {
+/* ---- Chat (A.25): the newest message at the top, the chat section under the hand, typing mode ---- */
+/* the newest message: one line at the top (just above the input while typing); a tap goes to the chat section */
+#chatline {
   display: none;
-}
-#chT:empty ~ #board,
-body.nobub #board {
-  --bands: 0px;
-}
-.sbub {
-  position: absolute;
-  min-height: 0;
-  max-height: 40px;
-  padding: 3px 7px;
-  background: #fffdf8;
-  color: #2b1320;
-  border-radius: 10px;
-  border-left: 4px solid var(--pc, #999);
-  font:
-    600 13px/1.2 Mukta,
-    sans-serif;
-  text-align: left;
-  overflow-wrap: anywhere;
-  box-shadow: 0 2px 8px #0006;
-  z-index: 3;
-  animation: sbub 4s ease forwards;
-}
-.sbub.dn {
-  top: 0;
-}
-.sbub.up {
-  bottom: 0;
-}
-.sbub span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.sbub::after {
-  content: '';
-  position: absolute;
-  left: calc(50% - 5px);
-  width: 10px;
-  height: 10px;
-  background: #fffdf8;
-  transform: rotate(45deg);
-}
-.sbub.dn::after {
-  top: -5px;
-}
-.sbub.up::after {
-  bottom: -5px;
-}
-@keyframes sbub {
-  0% {
-    opacity: 0;
-  }
-  6% {
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sbub {
-    animation: none;
-  }
-}
-/* a watcher's message: one line where the notices show; just above the input while typing */
-#wline {
-  display: none;
+  pointer-events: auto;
   max-width: 92vw;
+  min-height: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: #14080ed0;
+  background: #14080ee0;
   color: #fff;
-  padding: 3px 12px;
+  padding: 3px 12px 3px 9px;
   border-radius: 14px;
-  font-size: 14px;
+  border-left: 4px solid var(--pc, #888);
+  font:
+    400 14px/1.4 Mukta,
+    sans-serif;
+  box-shadow: 0 3px 10px #0004;
 }
-#wline.show {
+#chatline.show {
   display: block;
 }
-body.typing #wline {
+body.typing #chatline {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   top: calc(var(--vvt, 0px) + var(--vvh, 100vh) - 56px - 28px);
 }
-/* the 💬 tray: phrases in two rows that scroll sideways, above the emoji line and below the table */
-#chattray,
-#chatsheet {
-  position: fixed;
-  left: max(2vw, 6px);
-  right: max(2vw, 6px);
-  z-index: 41;
-  max-width: 560px;
-  margin: 0 auto;
+/* the chat section under the hand: about three messages in view (the rest a scroll back), the phrases in one row
+   that scrolls sideways, and the field that opens typing mode */
+#chatsec {
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
   background: var(--pan);
   border: 1px solid var(--line);
-  box-shadow: 0 -6px 24px -8px #0008;
+  border-radius: 14px;
 }
-#chattray {
-  bottom: calc(52px + env(safe-area-inset-bottom));
-  border-radius: 16px;
-  padding: var(--sp-2);
-}
-#chattray[hidden],
-#chatsheet[hidden],
-#chatbar[hidden] {
-  display: none;
-}
-.phr {
-  display: grid;
-  grid-template-rows: repeat(2, var(--tap));
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+#chatsec #chatlog {
+  max-height: calc(3 * 1.4em + 3 * 4px + 4px);
   margin-bottom: var(--sp-2);
+  overscroll-behavior: contain;
 }
-.phr::-webkit-scrollbar {
-  display: none;
+#chatlog p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+  cursor: pointer;
 }
-@media (max-height: 700px) {
-  .phr {
-    grid-template-rows: var(--tap);
-  }
-}
-.phr button {
-  padding: 0 var(--sp-3);
-  border-radius: 22px;
-  background: var(--pan);
-  color: var(--ink);
-  border: 1.5px solid var(--line);
-  font-size: 15px;
-  white-space: nowrap;
-}
-.crow {
-  display: flex;
-  gap: var(--sp-2);
-}
-.ctype {
-  flex: 1;
-}
-/* the history: the lower half, the messages in the seats' colours, watchers in italics */
-#chatsheet {
-  bottom: 0;
-  height: 52svh;
-  border-radius: 18px 18px 0 0;
-  padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-}
-#chatsheet .cph button {
-  min-height: var(--tap);
-}
-#chatsheet #chatlog {
-  flex: 1;
-  align-content: start;
+#chatlog p.full {
+  display: block;
 }
 #chatlog p b {
   color: var(--pc, var(--felt2));
@@ -2848,8 +2726,40 @@ body.typing #wline {
   font-style: italic;
   color: var(--mut);
 }
-#chatfoot .ctype {
+.phr {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: var(--sp-2);
+}
+.phr::-webkit-scrollbar {
+  display: none;
+}
+.phr button {
+  flex: none;
+  padding: 0 var(--sp-3);
+  border-radius: 22px;
+  background: var(--pan);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#chatsec .ctype {
   width: 100%;
+  text-align: left;
+  background: var(--bg);
+  color: var(--mut);
+  border: 1.5px solid var(--line);
+  border-radius: 22px;
+  font-weight: 400;
+}
+#chatbar[hidden] {
+  display: none;
+}
+body.typing #chatsec {
+  display: none;
 }
 /* typing mode: the input just above the keyboard (from visualViewport), the table fitted into the space above */
 #chatbar {
@@ -2932,21 +2842,6 @@ body.typing .stack {
   background: #fff;
   color: #c3142d;
 }
-body.turnwarn #wline {
+body.turnwarn #chatline {
   display: none;
-}
-/* short phones (A.25): one-line bubbles, so the bands take half the room and the pile stays readable */
-@media (max-height: 700px) {
-  .felt {
-    --bands: 44px;
-  }
-  .bubrow {
-    height: 22px;
-  }
-  .sbub {
-    max-height: 22px;
-  }
-  .sbub span {
-    -webkit-line-clamp: 1;
-  }
 }

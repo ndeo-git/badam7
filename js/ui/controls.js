@@ -20,7 +20,7 @@ import { saveHostKey } from '../sync/access.js?v=A.25';
 import { cleanName, cleanTableName, REACTION_EMOJI } from '../engine/actions.js?v=A.25';
 import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.25';
 import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.25';
-import { live, fitBoard } from './board.js?v=A.25';
+import { live } from './board.js?v=A.25';
 import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.25';
 import { render } from './render.js?v=A.25';
 import {
@@ -37,7 +37,8 @@ import { sendReaction, askAboutAiSeat, currentAiSeatQuestion } from './social.js
 import {
   chatButton,
   sendPhrase,
-  openHistory,
+  goToChat,
+  toggleMessage,
   closeChat,
   closeChatOutside,
   enterTyping,
@@ -45,7 +46,7 @@ import {
   sendTyped,
   inputLeft,
   followViewport,
-  setBubblesOn,
+  setLineOn,
 } from './chat.js?v=A.25';
 import { setWatchPanel, isWatchPanelOpen, setJoinList, isJoinListOpen } from './watchers.js?v=A.25';
 import { openFeedback, setPanelRating, sendFromCard, dismissCard, setDraftText } from './feedback.js?v=A.25';
@@ -253,7 +254,7 @@ export function handleAction(button, event) {
       render();
       break;
     case 'myb':
-      setBubblesOn(button.dataset.v === '1');
+      setLineOn(button.dataset.v === '1');
       render();
       break;
     case 'myv':
@@ -360,8 +361,11 @@ export function handleAction(button, event) {
     case 'chatplay':
       playNow();
       break;
-    case 'chathist':
-      openHistory();
+    case 'chatgo':
+      goToChat();
+      break;
+    case 'chatmsg':
+      toggleMessage(button);
       break;
     case 'chatx':
       closeChat();
@@ -519,7 +523,6 @@ export function wireControls() {
   byId('chatsend').addEventListener('pointerdown', event => event.preventDefault());
   byId('msg').addEventListener('blur', inputLeft);
   followViewport();
-  addEventListener('resize', () => fitBoard());
 }
 
 export { showRunning };

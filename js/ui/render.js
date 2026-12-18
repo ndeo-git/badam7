@@ -21,7 +21,6 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
-  fitBoard,
 } from './board.js?v=A.25';
 import {
   syncShowWithState,
@@ -36,7 +35,7 @@ import {
 } from './show.js?v=A.25';
 import { checkReactions, checkAnnouncements, drawHostPrompt, drawUpdateBanner } from './social.js?v=A.25';
 import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.25';
-import { checkChat, drawChatLog, drawTyping, placeBubbles, closeChat } from './chat.js?v=A.25';
+import { checkChat, drawChat, drawTyping, closeChat } from './chat.js?v=A.25';
 import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.25';
 import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.25';
 import {
@@ -126,10 +125,8 @@ export function render() {
   );
   drawMiddle(me);
   drawGoBar(me);
-  fitBoard(); // after the bars at the bottom are drawn: the round fits above them
   byId('invite').hidden = !session.tableCode || inLobby(); // the lobby's Players card has the invite (A.18)
-  drawChatLog();
-  placeBubbles();
+  drawChat();
   checkReactions();
   checkChampion();
   checkEmptyMatchEnd();
@@ -643,6 +640,7 @@ export function showClosed(message) {
   /** @type {HTMLElement} */ (document.querySelector('.felt')).classList.remove('mine');
   byId('chT').innerHTML = byId('chB').innerHTML = '';
   closeChat();
+  byId('chatsec').hidden = true;
   stopShow();
   byId('invite').hidden = true;
   byId('status').textContent = message;

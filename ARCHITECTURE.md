@@ -64,8 +64,8 @@ js/ui/board.js          piles, player chips, hand, turn bar, countdown, fly-in, 
 js/ui/show.js           the end-of-round show and the champion show
 js/ui/settings-panel.js the ⚙ panel, the setup screen, the lobby's folding Settings, the game-length choices
 js/ui/social.js         reactions, Sure / Not-sure notices, the host's seat prompts, update banner
-js/ui/chat.js           table chat (A.25): bubbles at the sender's seat, the watchers' line, the 💬 tray of phrases,
-                        the history sheet, typing mode (the input above the keyboard, from visualViewport)
+js/ui/chat.js           table chat (A.25): the newest message in a line at the top, the chat section under the hand
+                        (messages, phrases, "Type a message…"), typing mode (the input above the keyboard)
 js/ui/feedback.js       the 📝 Feedback panel and the "Enjoying the app?" card (round end, match end)
 js/ui/watchers.js       who's watching and joining (A.21): the 👀 chip and popup, the host's ✋ join badge and list, join notices and alerts
 js/ui/render.js         render(): the whole screen, the middle panels (lobby's Players card, scores, standings) and
@@ -251,11 +251,12 @@ A.25 also `k` → `playerId`, the sender, and `q` → `phrase`, a quick phrase's
 `winner`. Requests (`ACTION`) and log entries (`LOG_ENTRY`) have their own small mappings in the same file.
 
 **Chat (A.25):** a message is still one state write. The host stamps the sender (`playerId`) and keeps a phrase id
-if one came with the text. `js/ui/chat.js` places each new message: at the sender's seat (by `playerId`, or by the
-author's name for a message from an older host), in the band between that seat's row and the pile (`#bubT`,
-`#bubB`); a watcher's goes to the one-line `#wline`. Typing mode (`body.typing`) hides everything but the felt and the
-input bar, places the bar from `visualViewport` (`--vvh`, `--vvt`), and narrows `#board` until the felt fits above it,
-so only the pile shrinks. A game module may list phrase ids (`phrases`); their words live in `chat.js`.
+if one came with the text. `js/ui/chat.js` shows each new message in `#chatline` at the top, and draws the section
+`#chatsec`, which it moves under `#me` during a round and under `#mid` otherwise. A message's colour is its sender's
+seat (by `playerId`, or the author's name from an older host). Typing mode (`body.typing`) hides everything but the
+felt and the input bar, places the bar from `visualViewport` (`--vvh`, `--vvt`), and narrows `#board` until the
+felt fits above it, so only the pile shrinks. A game module may list phrase ids (`phrases`); their words live in
+`chat.js`.
 
 ## The life of one move
 
@@ -289,8 +290,8 @@ so only the pile shrinks. A game module may list phrase ids (`phrases`); their w
 - **Sounds:** every sound goes through `playTones()`, which respects 🔊 and drops sounds that come late because the
   browser had audio locked.
 - **Scrolling:** after a deal the page scrolls the board into view, once the fonts have loaded (at most 1.5 s).
-- **Layers (z-index):** show 38, confetti and `#fx` 39, header and emoji line 40, chat tray and history 41, messages
-  `#tops` 42, the typing bar 43.
+- **Layers (z-index):** show 38, confetti and `#fx` 39, header and emoji line 40, panels 41, messages `#tops` 42, the
+  typing bar 43.
   Anything drawn over the board goes in `#fx`; inside the felt it can end up under the cards.
 - **Timings:**
   - a disconnected person's turn: the AI plays after 8 s, or after 1.4 s once they've been gone 30 s;

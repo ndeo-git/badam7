@@ -48,7 +48,7 @@ family and relatives over WhatsApp links. No accounts for players.
 | Settings, game length, rounds estimate | `js/model/settings.js` |
 | Firebase, host lease, table data, stats and log, update check | `js/sync/*` |
 | Following a table, running the host | `js/sync/connection.js` |
-| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, notices, prompts), `chat.js` (bubbles, the 💬 tray, history, typing mode), `feedback.js` (the 📝 Feedback panel and card), `watchers.js` (the 👀 chip, the ✋ join badge, join notices and alerts), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
+| Screens | `js/ui/`: `render.js` (panels), `board.js` (felt, chips, hand), `show.js` (round and champion shows), `settings-panel.js` (⚙), `social.js` (reactions, notices, prompts), `chat.js` (the message line, the chat section, typing mode), `feedback.js` (the 📝 Feedback panel and card), `watchers.js` (the 👀 chip, the ✋ join badge, join notices and alerts), `controls.js` (every tap), `sound.js`, `view.js` (read-only helpers), `game-views.js` |
 | Entry points | `js/main.js` (game), `js/admin/admin.js` (admin) |
 | Version | `js/version.js`, the `VER='…'` marker in index.html, every `?v=` |
 | Database rules | `database.rules.json` (with `ADMIN_EMAIL` as a placeholder) |
@@ -135,13 +135,13 @@ family and relatives over WhatsApp links. No accounts for players.
       host keys (a key link, a mistyped key, the key as a table's first write and gone right after, a watcher can't
       read it, a revoked key, a typed key), keys left behind (removed by the next host and by admin's cleanup), and
       admin's Host access panel (A.24).
-    - `chat`: bubbles at the sender's seat (by player id, and by name for an older host's message), one per seat, 2
-      lines, never over the pile, the hand or each other, at 3, 5 and 8 players on 375×667 and 430×932; how long they
-      stay; the watchers' line; the 💬 tray (a phrase sent with its id) and the history count; typing mode with a
-      stubbed `visualViewport` (the table fits above the input, Send keeps the focus, my turn shows the warning and
-      Play now keeps the draft, the round's show closes it, 💬 reopens it); the round fits (the table, two rows of
-      cards and the emoji line on six phone sizes); bubbles off; reduced motion (A.25). `mixed` exchanges chat both
-      ways.
+    - `chat`: the newest message in the line at the top (the sender's colour, by player id or by name from an older
+      host; how long it stays); the chat section right under the hand at 3, 5 and 8 players on 375×667 and 430×932
+      (about three messages in view, the points after it; under the Players card in the lobby; none on the setup
+      screen); the table, two rows of cards and the emoji line fit on six phone sizes with the pile at full width;
+      the unread count; the phrases (sent with their id); typing mode with a stubbed `visualViewport` (the table fits
+      above the input, Send keeps the focus, my turn shows the warning, Play now keeps the draft, the round's show
+      closes it, 💬 reopens it); the line off in ⚙ (A.25). `mixed` exchanges chat both ways.
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -763,123 +763,51 @@ Done phases and their detailed plans: CHANGELOG.md.
   - **Version:** A.24. **Order** (a commit each): rules and their tests; the pause (pages, then admin); host keys
     (pages, then admin); the checks and the version.
 
-- **A.25 — Chat redesign** (plan drafted 2026-12-17; open points decided by Nikhil 2026-12-18; built on branch
-  `a25`, not pushed; as built: the notes marked "As built" below and CHANGELOG.md. Layout mockups in
-  `docs/chat-redesign/`: `3-players.png`, `5-players.png`, `8-players.png` at 390×844, and `typing-mode.png` at
-  3, 5 and 8 players on an iPhone SE (375×667) and a large phone (430×932). They are the real page with the proposed
-  elements drawn over it; the keyboard is simulated.)
-  - **Problem:** 💬 opens a panel at the top that covers the seats and the pile (the first column of each mockup), so
-    people rarely chat. Messages pop up at the top of the screen, away from whoever said them.
-  - **What exists today** (the plan builds on it):
-    - `chat` in the state: the last 40 messages, each `{w: author name, t: text, at}`, up to 200 characters; sent
-      through the `ch` request; the host adds them. A message doesn't say which seat sent it (reactions do: `k`).
-    - The emoji bar at the bottom: 💬 (with an unread count) and six one-tap reactions.
-    - New messages show as bubbles at the top, 2 at a time, for about 5 s. Watchers may chat unless the host says no
-      (A.21).
-  - **1. Speech bubbles at the seat:**
-    - A new message shows in a bubble at the sender's seat for about 4 s, then fades.
-    - **Where:** in the band between a seat row and the pile: below a seat in the top row, above one in the bottom
-      row, with a tail pointing at the seat. It is exactly as wide as the seat's column, so neighbouring bubbles never
-      overlap (the first 8-player mockup let them overlap; the final one doesn't), and at most 2 lines long, then "…".
-      Tapping a bubble opens the history.
-    - **One bubble per seat:** a newer message from the same seat replaces it, so even 8 at once never pile up.
-    - **Never over the hand or the pile:** the table always keeps a band at least 44 px (2 lines) high above and below
-      the pile. Today the band is about 75 px at 390×844 at every table size; typing mode reserves it explicitly.
-      - **As built:** those 75 px were the empty ends of the piles mid-round; a pile that reaches its A or K fills
-        them. So every round now has two fixed bands, 40 px each (plus the 7 px gaps already there), between the seat
-        rows and the pile, and the pile's strips give back the space where they can (`--bands` in the strip-height
-        formula). With bubbles off in ⚙ the bands go.
-      - **The round fits** (Nikhil, 2026-12-18, after trying it: on small phones the cards needed scrolling): with
-        the table at the top, the felt, the turn bar, two rows of my cards and the emoji line always fit. The pile
-        narrows only as far as needed (`fitBoard` in `board.js`; never below 150 px; a third row of cards may
-        scroll). On phones under 700 px tall the bubbles are one line, so the bands take 22 px each instead of 40.
-        Measured pile widths: 360×640 203 px and 375×667 228 px (A.24: about 340); 360×740 263; 390×844 and taller
-        unchanged.
-    - **How long** (decided): 4 s, plus a second per 30 characters, up to 7 s.
-    - Your own message bubbles at your seat too, as the sign it was sent.
-    - **Watchers' messages:** one line at a time where the table's notices already show (over the header, as A.21's
-      pill; while typing, just above the input): "👀 Nikhil: go Aaji, go!".
-    - The bubble text also goes to the existing screen-reader live region.
-  - **2. Quick tray (💬):**
-    - 💬 opens a tray above the emoji bar and below the table: short phrases in two rows that scroll sideways, then
-      "Type a message…" and "History · 3 new". One tap on a phrase sends it and closes the tray.
-    - **No emoji row:** the reactions stay one tap away in the bar as today. (A first mockup put them in the tray as
-      well; it grew tall enough to cover the bottom row of seats.) The tray never covers the table; on a short screen
-      the phrases take one row.
-    - **Phrases:** 8, in the plain tone (PERSONALITY.md's Ghar / Plain): "Nice one! 👏", "Wah!", "Shabbas!", "Arre,
-      nothing for me", "Hurry up 😄", "Good game 🙏", "One more round?", plus one from the game (Badam 7: "Who's
-      sitting on the 7s?"). The wording lives in the UI; a game module may add phrase ids, never sentences. The
-      personality layer later swaps the bank by mood and household, keeping the ids.
-    - A phrase is sent as an ordinary message (its text) with a phrase id, so older pages show the text and a later
-      bank can show it in the reader's own words.
-  - **3. History:** "History" (or tapping a bubble) opens a sheet over the lower half: the messages in the seats'
-    colours, watchers in italics, and the input at the bottom. It's closed by default. The unread count on 💬 counts
-    the messages since it was last open.
-  - **4. Typing mode** (Nikhil's addition):
-    - **The layout:** "Type a message…" (or the history's input) opens the keyboard. The input bar sits just above
-      the keyboard, where the hand was. The hand, the status line, the scores and the header are hidden while typing.
-    - **The table fits the space above:** the seats and card counts keep their size and the full width. Only the pile
-      shrinks, through its own size variable (the strip height `--st` and the card size), not a CSS transform. It
-      keeps the 44 px bubble bands above and below.
-      - In the mockups that leaves the table 317 px on an iPhone SE (667 px screen, about 260 px of keyboard) and
-        506 px on a large phone (932 px, about 336 px of keyboard). Nothing overlaps at 3, 5 or 8 players.
-      - Shrinking the whole table instead (the first try) left it as a narrow strip on the large phone.
-    - **Keyboard height:** from `visualViewport` (its `resize` and `scroll` events: height and offsetTop). iOS
-      Safari doesn't resize the page for the keyboard and Android Chrome does, so the bar is placed from the visual
-      viewport on both. Without `visualViewport`, the input simply sits at the bottom and the page scrolls, as today.
-    - **My turn while typing** (as changed 2026-12-18): the keyboard stays, the normal turn alert plays, and a
-      warning above the input offers "Play now", which closes the keyboard, keeps the draft and shows the hand. 💬
-      reopens typing mode with the draft.
-    - **Send keeps the keyboard open** (the Send button never takes the focus; Enter sends too), for quick
-      back-and-forth, until a tap outside the input or Play now.
-    - **The round's show or the champion screen** closes typing mode the same way, keeping the draft.
-  - **5. Settings and access:**
-    - **Mute:** "Chat bubbles: On / Off" in ⚙ My settings, per phone. Off hides the bubbles and the watchers' line;
-      messages still count on 💬 and stay in the history.
-    - **Reduced motion:** bubbles, the tray and the sheet appear and disappear without fading or sliding.
-    - **44 px:** every phrase, button, Send and Close, and each bubble (2 lines tall) as a tap target.
-  - **6. Mixed versions:**
-    - The stored chat stays one list, `chat`. New pages add two optional keys to a message: `k` → `playerId` (the
-      sender) and `q` → `phrase` (a phrase id). They get schema entries, with defaults where read.
-    - **A message without `k`** (from an A.24 host) goes to the seat whose player has that name, else to the
-      watchers' line.
-    - **Older pages** ignore `k` and `q` and show every message as today: the text is always there.
-    - **The `ch` request** gains an optional phrase id; an older host ignores it.
-    - No rules change and no extra writes: a message is still one state write, as today.
-    - Per-move deltas (A.26) will move chat out of the state; `k` makes that easier.
-  - **Tests:**
-    - **e2e, a new `chat` scenario:**
-      - a bubble at the right seat (by `k`, and by name for a message from an older host) and one per seat;
-      - the 2-line clamp;
-      - no overlap with the pile or the hand, by bounding boxes, at 3, 5 and 8 players on 375×667 and 430×932;
-      - the tray sends a phrase (stored with its id), and the history count;
-      - typing mode with a stubbed `visualViewport` and a shorter viewport: the table fits, the input sits above,
-        my turn closes it and keeps the draft, 💬 reopens it, Send keeps the focus;
-      - mute, and reduced motion.
-    - `xss`: bubbles, the watchers' line and the history. `mixed` both ways, against A.24.
-    - **Screens:** unchanged unless a bubble or the tray shows. New screenshots for bubbles, the tray, the history
-      and typing mode.
-    - **Before release:** a real iPhone and a real Android phone, since keyboards and `visualViewport` differ.
-  - **Decided** (Nikhil, 2026-12-18):
-    1. **Typing on my own turn** (changed 2026-12-18, after trying it: a message about the game may need to go out
-       before my move): allowed. If my turn comes while I type, the keyboard stays, the turn chime plays as usual,
-       and a red "🔔 It’s your turn · Play now" warning sits above the input; Play now goes back to the hand and
-       keeps the draft for 💬. (First built as "no typing on my turn", with my turn closing the keyboard.)
-    2. **A bubble stays** 4 s, plus a second per 30 characters, up to 7 s.
-    3. **The phrase list** stays as above.
-    4. **My own message** shows at my seat.
-  - **As built** (beyond the plan):
-    - In the lobby (no seat chips yet) and while a show covers the table, players' messages use the bubbles at the
-      top, as before A.25. Watchers' messages always use the watchers' line.
-    - A show starting closes the tray and the history too, not just typing mode.
-    - The history's input is a "Type a message…" button that opens typing mode (the keyboard opens from that tap).
-    - Typing mode keeps a 30 px line free between the table and the input for the watchers' line.
-    - The module is `js/ui/chat.js`; the old chat panel and its code in `social.js` are gone.
-    - **Settings in one order** (Nikhil, 2026-12-18): the one-line settings summary (the lobby's ⚙ Settings, the
-      round-end line with Edit, other players' "Table: …" in ⚙) follows the setup screen: game length, hints, AI,
-      timer, then the table's name and watchers. The ⚙ panel itself already did.
-  - **Order** (a commit each): `k` and `q` with the host; bubbles; the tray; the history; typing mode; mute and
-    reduced motion; the checks and the version.
+- **A.25 — Chat redesign** (plan drafted 2026-12-17; redesigned with Nikhil 2026-12-18 after trying the first build;
+  built on branch `a25`, not pushed; details in CHANGELOG.md)
+  - **Problem:** 💬 opened a panel at the top that covered the seats and the pile, so people rarely chatted.
+  - **What existed** (the plan built on it): `chat` in the state, the last 40 messages `{w: author, t: text, at}` of
+    up to 200 characters, sent through the `ch` request and added by the host; the emoji bar with 💬 (an unread
+    count) and six reactions; new messages as bubbles at the top; watchers may chat unless the host says no (A.21).
+  - **First build, dropped** (2026-12-18): speech bubbles at the sender's seat, a 💬 tray, a history sheet. Mockups:
+    `docs/chat-redesign/`. The bubbles needed two fixed 40 px bands between the seats and the pile (the pile reaches
+    them once it gets to its A or K), and on small phones the hand then needed scrolling; narrowing the pile to fit
+    made the pile and cards too small (Nikhil). The history sheet was hard to reach.
+  - **As built:**
+    - **The newest message at the top:** one line, "Kaka: who's sitting on the 7s?", with the sender's seat colour
+      on its left edge (👀 for a watcher), for 4 s plus a second per 30 characters, up to 7 s; a newer one replaces
+      it. Tapping it goes to the chat section. While typing it sits just above the input.
+    - **The chat section, under my hand:** about three messages in view (the rest of the 40 a scroll back), names in
+      the seats' colours, mine as "You", watchers marked 👀 in italics; a message is cut at 2 lines, a tap shows it
+      whole. Below them, the quick phrases in one row that scrolls sideways, and a "Type a message…" field. The
+      points and recent moves come after it. In the lobby and between rounds it sits under the middle panel (the
+      Players card, the scores); none on the host's setup screen. The table keeps its A.24 size: the table, two
+      rows of cards and the emoji line fit on every phone as before.
+    - **💬** goes to the section (or back to typing if a draft waits). Its count is of messages that came while the
+      section was out of view; it clears once most of the messages are on screen.
+    - **Phrases** (kept for now; may go later): "Nice one! 👏", "Wah!", "Shabbas!", "Arre, nothing for me", "Hurry up
+      😄", "Good game 🙏", "One more round?", plus one from the game (Badam 7: "Who's sitting on the 7s?"). Sent as
+      an ordinary message with a phrase id; the wording lives in the UI, a game module lists ids only (`phrases`).
+    - **Typing mode** (Nikhil's addition; kept, option A): the field opens the keyboard; the input bar sits just
+      above it (placed from `visualViewport`: iOS Safari doesn't resize the page for the keyboard, Android Chrome
+      does); the header, hand, status, scores and section hide; the table fits above by narrowing only the pile.
+      Send and Enter keep the keyboard open; a tap outside or the phone's own Done closes it; the round's show closes
+      it. The draft is kept, and 💬 reopens it.
+    - **My turn while typing** (Nikhil): the keyboard stays, the turn chime plays, and a red "🔔 It’s your turn ·
+      Play now" warning sits above the input, so a message about the game can still go out first; Play now goes back
+      to the hand and keeps the draft.
+    - **⚙ My settings:** "Messages at the top" on/off (per phone); off, messages still show in the section.
+    - **Settings in one order** (Nikhil): the one-line settings summary (the lobby's ⚙ Settings, the round-end line
+      with Edit, other players' "Table: …" in ⚙) follows the setup screen: game length, hints, AI, timer, then the
+      table's name and watchers. The ⚙ panel already did.
+    - **Code:** `js/ui/chat.js`; the old chat panel and its code in `social.js` are gone.
+  - **Mixed versions:** the stored chat stays one list. New hosts add `k` → `playerId` (the sender) and, for a
+    phrase, `q` → `phrase`; the `ch` request carries `q`. A message without `k` (an A.24 host) takes the colour of
+    the seat with the author's name. Older pages ignore both and show the text. No rules change; a message is still
+    one state write. Per-move deltas (A.26) will move chat out of the state; `k` makes that easier.
+  - **Tests:** e2e `chat` (see "How to test"); `xss` covers the line and the section; `mixed` exchanges chat both ways
+    with A.24. **Before release:** a real iPhone and a real Android phone, since keyboards and `visualViewport`
+    differ.
 
 - **A.26 — Per-move deltas** (needs A.23's measurements)
   - **Smaller writes:** send per-move changes (the card played, whose turn) instead of the full state, and move

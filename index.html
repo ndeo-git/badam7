@@ -50,10 +50,11 @@
 <button type="button" id="gear" class="hb" data-a="gear" aria-label="Settings" title="Settings" aria-expanded="false">⚙</button><button type="button" id="fbb" class="hb fbb" data-a="fb" title="Send feedback" aria-expanded="false">📝 Feedback</button><button type="button" id="bell" class="hb"></button></header>
 <label class="name">Your name <input id="nick" maxlength="18" placeholder="e.g. Nikhil" autocomplete="nickname"></label>
 <span id="turnt" class="sr" aria-live="polite"></span>
-<div class="felt"><div id="chT" class="chips"></div><div id="bubT" class="bubrow"></div><div id="board"></div><div id="bubB" class="bubrow"></div><div id="chB" class="chips"></div><span id="rx" class="sr" aria-live="polite"></span><div id="passed" aria-live="assertive"></div><div id="tbadges"><button type="button" id="jbadge" class="tchip ask" data-a="joins" aria-expanded="false" hidden></button><button type="button" id="wchip" class="tchip" data-a="watchers" aria-expanded="false" hidden></button></div></div>
+<div class="felt"><div id="chT" class="chips"></div><div id="board"></div><div id="chB" class="chips"></div><span id="rx" class="sr" aria-live="polite"></span><div id="passed" aria-live="assertive"></div><div id="tbadges"><button type="button" id="jbadge" class="tchip ask" data-a="joins" aria-expanded="false" hidden></button><button type="button" id="wchip" class="tchip" data-a="watchers" aria-expanded="false" hidden></button></div></div>
 <div id="status">Opening the table…</div>
 <div id="me"><div id="bar"></div>
 <div id="hand" class="hand"></div></div>
+<section id="chatsec" aria-label="Table chat" hidden><div id="chatlog"></div><div id="phrases" class="phr"></div><button type="button" class="ctype" data-a="chattype">Type a message…</button></section>
 <div id="pts"></div>
 <div class="players" id="players"></div>
 <div id="log"></div>
@@ -64,10 +65,8 @@
 <div id="fx" aria-hidden="true"></div>
 <div id="go" hidden></div>
 <div id="updb" hidden></div>
-<div id="tops"><div id="toast" role="status"></div><div id="notice" role="status"></div><div id="wline"></div><div id="bubbles" aria-live="polite"></div></div>
+<div id="tops"><div id="toast" role="status"></div><div id="notice" role="status"></div><button type="button" id="chatline" data-a="chatgo" aria-hidden="true" tabindex="-1"></button><div id="bubbles" aria-live="polite"></div></div>
 <span id="chatsr" class="sr" aria-live="polite"></span>
-<div id="chattray" role="dialog" aria-label="Quick messages" hidden></div>
-<div id="chatsheet" role="dialog" aria-label="Table chat" hidden><div class="cph"><b>Table chat</b><button type="button" class="x" data-a="chatx">Close</button></div><div id="chatlog"></div><div id="chatfoot"></div></div>
 <div id="chatbar" hidden><div id="turnwarn" role="alert" hidden><span>🔔 It’s your turn</span><button type="button" data-a="chatplay">Play now</button></div><form id="chat"><input id="msg" maxlength="200" placeholder="Type a message…" autocomplete="off" enterkeyhint="send" aria-label="Message"><button id="chatsend">Send</button></form><button type="button" class="x" data-a="chatx" aria-label="Close chat">✕</button></div>
 <div id="fbpanel" role="dialog" aria-label="Feedback" hidden><div class="cph"><b>Enjoying the app?</b><button type="button" class="x" data-a="fbx">Close</button></div>
 <form id="fbf"><p class="sub">Rate the app, not your score 🙂</p><div id="fbs" class="fbq" role="radiogroup" aria-label="Your rating"><button type="button" role="radio" data-a="fbr" data-v="down" aria-checked="false" aria-label="Needs work"><span>👎</span><small>Needs work</small></button><button type="button" role="radio" data-a="fbr" data-v="ok" aria-checked="false" aria-label="OK"><span>👌</span><small>OK</small></button><button type="button" role="radio" data-a="fbr" data-v="up" aria-checked="false" aria-label="Good"><span>👍</span><small>Good</small></button><button type="button" role="radio" data-a="fbr" data-v="love" aria-checked="false" aria-label="Love it"><span>❤️</span><small>Love it</small></button></div>
