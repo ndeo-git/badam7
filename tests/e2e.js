@@ -8,7 +8,7 @@ const { FakeFB, ADMIN } = require('./fakefb');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const OLD = execSync('git show 30bb6d9:index.html', { cwd: ROOT }).toString(); // the previous release (A.24); after each release, point both commits here at it
+const OLD = execSync('git show 5d6b920:index.html', { cwd: ROOT }).toString(); // the previous release (A.25); after each release, point both commits here at it
 const ORIGIN = 'http://game.test', LENS_N = 3, OLD_VER = (OLD.match(/VER='([^']+)'/) || [])[1];
 let NEWER = ''; // when set, the version check sees this newer release
 const VER = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/VER='([^']+)'/) || [])[1]; // the page version written into stats and feedback
@@ -30,7 +30,7 @@ async function open(fb, name, opt = {}) {
     // the old page loads its own modules and styles, stamped with its version: serve those from git. Right after a
     // release both pages have the same version, so the working copy is served: otherwise every page would run the
     // released code and changes made since would go untested
-    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER && OLD_VER !== VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 30bb6d9:${f.slice(1)}`, { cwd: ROOT }) });
+    if ((f.startsWith('/js/') || f === '/styles.css') && u.searchParams.get('v') === OLD_VER && OLD_VER !== VER) return r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: execSync(`git show 5d6b920:${f.slice(1)}`, { cwd: ROOT }) });
     if (NEWER && u.searchParams.has('vc')) return r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/VER='[^']+'/, `VER='${NEWER}'`) });
     const p = path.join(ROOT, f); if (!fs.existsSync(p)) return r.fulfill({ status: 404, body: 'nope' });
     const CT = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json' };
@@ -1157,13 +1157,15 @@ S.mixed = async () => { // both directions: a previous-release host with two new
     await until(() => state(fb, code).phase === 'play', 8000, 'dealt'); await react(q, code, '🙏');
     // A.25: an old player's message under a new host is stored with its sender; the new host shows it at the seat, the
     // other old player as before; a phrase from the new host shows as text on the old pages
-    await click(p, '#chatb'); await p.fill('#msg', 'hello from old'); await p.press('#msg', 'Enter');
+    // the old page's chat: A.24's panel (💬, then #bubbles at the top), or A.25's section under the hand
+    const oldHasSection = !!(await p.$('#chatsec')), oldChat = oldHasSection ? '#chatlog' : '#bubbles';
+    await click(p, oldHasSection ? '#chatsec .ctype' : '#chatb'); await p.fill('#msg', 'hello from old'); await p.press('#msg', 'Enter');
     await until(() => (state(fb, code).chat || []).some(m => m.t === 'hello from old' && m.k), 8000, 'an old player’s message, with its sender');
     { const pSeat = state(fb, code).seats.findIndex(s => s.name === 'Old player');
       await until(async () => /hello from old/.test(await txt(h, '#chatlog')) && (await h.$eval('#chatlog p:last-child', e => getComputedStyle(e).getPropertyValue('--pc').trim())) === (await h.$eval(`.chip[data-p="${pSeat}"]`, e => getComputedStyle(e).getPropertyValue('--pc').trim())), 8000, 'the new host shows it in the sender’s colour'); }
-    await until(async () => /hello from old/.test(await txt(q, '#bubbles')), 8000, 'the other old player sees it');
+    await until(async () => /hello from old/.test(await txt(q, oldChat)), 8000, 'the other old player sees it');
     await click(h, '#phrases [data-q=gg]');
-    await until(async () => /Good game 🙏/.test(await txt(p, '#bubbles')), 8000, 'an old player sees a new phrase as text'); ok(true, `new host + old players (${OLD_VER}): chat both ways`);
+    await until(async () => /Good game 🙏/.test(await txt(p, oldChat)), 8000, 'an old player sees a new phrase as text'); ok(true, `new host + old players (${OLD_VER}): chat both ways`);
     await playOut(fb, code, [h, p, q]);
     const R = Object.values(fb.get('stats/rounds') || {});
     ok(R.length === 2 && R.every(r => r.done) && R.some(r => r.dealt.v === VER && r.dealt.humans === 3), `new host + 2 old players (${OLD_VER}): round played and recorded`, R);

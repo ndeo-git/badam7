@@ -3,8 +3,8 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.24 (the master pause and host keys, both off; admin's Host access panel), live since
-  2026-12-17.
+- **Current version:** A.25 (the chat redesign: speech bubbles at the seats, the chat under the hand, typing mode;
+  only my turn scrolls the page back to the table), live since 2026-12-18.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -766,7 +766,8 @@ Done phases and their detailed plans: CHANGELOG.md.
     (pages, then admin); the checks and the version.
 
 - **A.25 — Chat redesign** (plan drafted 2026-12-17; redesigned with Nikhil 2026-12-18 after trying the first build;
-  built on branch `a25`, not pushed; details in CHANGELOG.md)
+  done, live 2026-12-18, 5d6b920; tested by Nikhil on an iPhone, Android and the family test next; details in
+  CHANGELOG.md)
   - **Problem:** 💬 opened a panel at the top that covered the seats and the pile, so people rarely chatted.
   - **What existed** (the plan built on it): `chat` in the state, the last 40 messages `{w: author, t: text, at}` of
     up to 200 characters, sent through the `ch` request and added by the host; the emoji bar with 💬 (an unread
