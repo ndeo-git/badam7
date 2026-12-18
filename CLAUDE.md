@@ -805,7 +805,8 @@ Done phases and their detailed plans: CHANGELOG.md.
       Play now" warning sits above the input, so a message about the game can still go out first; Play now goes back
       to the hand and keeps the draft.
     - **No automatic scrolling in a round except to the game view** (Nikhil, 2026-12-18; `js/ui/gameview.js`): the
-      game view is the table at the top, as after a deal. The page goes there on my turn (not while typing: the
+      game view is the table at the top, as after a deal, or a little higher when a short phone would otherwise hide
+      a row of the hand: the top of every row (a card's corner) shows above the emoji line. The page goes there on my turn (not while typing: the
       warning shows), on Play now, and on Send on my turn (the message goes, the keyboard closes). After a deal and at
       a round's end (to the scores) it scrolls as before. Nothing else moves it: closing the keyboard leaves it where
       it was, and the browser's scroll anchoring is off (`overflow-anchor: none`), so the hand losing a row doesn't

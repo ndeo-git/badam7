@@ -1298,6 +1298,16 @@ S.chat = async () => {
     ok(m.over <= 0 && m.pile >= Math.min(460, m.room - 20), `chat fit ${w}×${hgt}: the table (pile ${m.pile} px, full width), two rows of cards and the emoji line fit`, m);
     ok(!f.errors.length, `chat fit ${w}×${hgt}: no page errors`, f.errors); await f.ctxClose();
   }
+  // going to the game view on a phone too short for the table and every row of a full hand: it scrolls a little
+  // further, so the top of every row shows above the emoji line
+  { const rcode = 'chatrows'; fb.put(`t/${rcode}/host`, phantom); put(rcode, { ...dealt(4, 13), turn: 1 });
+    const r = await opened(rcode, { width: 320, height: 568 }, { rm: true }); await advance(r, 1500);
+    await r.evaluate(() => scrollTo(0, 0)); put(rcode, { ...dealt(4, 13), turn: 0, mv: 41 }); await advance(r, 4000);
+    const m = await r.evaluate(() => { const emo = document.querySelector('#emo').getBoundingClientRect().top, hand = document.querySelector('#hand'), cards = [...hand.querySelectorAll('.cd')];
+      const tops = cards.map(c => c.offsetTop), last = hand.getBoundingClientRect().top + Math.max(...tops) - Math.min(...tops);
+      return { rows: new Set(tops).size, peek: Math.round(emo - last), felt: Math.round(document.querySelector('.felt').getBoundingClientRect().top), y: scrollY, max: document.documentElement.scrollHeight - innerHeight, emo, handTop: hand.getBoundingClientRect().top, tops }; });
+    ok(m.rows >= 2 && m.peek >= 35 && m.felt < 48, 'game view on a short phone: every row of the hand shows (the table a little higher)', m);
+    ok(!r.errors.length, 'game view rows: no page errors', r.errors); await r.ctxClose(); }
   // the flow on a small phone: the count, the line and 💬 lead to the section, phrases, a long message, typing
   const code = 'chatflow'; fb.put(`t/${code}/host`, phantom); put(code, chatTable(5));
   const a = await opened(code, PHONES.se, { rm: true }); // reduced motion: scrolling is instant under the frozen clock
