@@ -3,8 +3,8 @@
 Multiplayer web game so Nikhil can play Badam 7 (known in Vidarbha as Satti Lavani, सत्ती लावणी; a.k.a. Sevens) with
 family and relatives over WhatsApp links. No accounts for players.
 
-- **Current version:** A.23 (admin: reach, concurrency, bandwidth and match stats; the game length can change once a
-  match is decided), live since 2026-12-17.
+- **Current version:** A.24 (the master pause and host keys, both off; admin's Host access panel), live since
+  2026-12-17.
 - **Live site:** https://ndeo-git.github.io/badam7/ (GitHub Pages, `main` branch, repo root). The link must never
   change.
 - **This file** is the working guide.
@@ -678,7 +678,7 @@ Done phases and their detailed plans: CHANGELOG.md.
     console on a family game day.
 
 - **A.24 — Host keys and the master pause** (decided by Nikhil 2026-12-17; plan drafted and its open points
-  decided the same day; one rules change; branch `a24`)
+  decided the same day; one rules change; done, live 2026-12-17, 30bb6d9, rules published first)
   - **Goal:** two emergency levers for admin, both off by default, so nothing changes for the family until one is
     needed: stop new tables (the pause), or let only people with a key start them (host keys). Tables in progress
     always carry on, and anyone can still join an existing table by its link.
