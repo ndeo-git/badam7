@@ -23,7 +23,7 @@ import { storage } from '../storage.js?v=A.25';
 import { byId, escapeHtml, reducedMotion } from './dom.js?v=A.25';
 import { showOpen, isFinale } from './show.js?v=A.25';
 import { game, mySeat, seatColor, activeGame } from './view.js?v=A.25';
-import { holdGameView, releaseGameView } from './gameview.js?v=A.25';
+import { toGameView } from './gameview.js?v=A.25';
 
 /** @typedef {import('../model/schema.js').ChatMessage} ChatMessage */
 /** @typedef {(type: string, data: Object<string, *>) => void} Send */
@@ -349,7 +349,6 @@ export function sendPhrase(id, send) {
 
 /** Scrolls to the chat section (💬, or a tap on the line at the top); the count clears. */
 export function goToChat() {
-  releaseGameView();
   const log = byId('chatlog');
   log.scrollTop = log.scrollHeight;
   try {
@@ -430,16 +429,15 @@ export function exitTyping() {
   drawTurnWarning(false);
   byId('board').style.maxWidth = '';
   placeBubbles();
-  // back where a round is played: the table at the top, the hand below it
-  holdGameView();
 }
 
 /**
- * "Play now" on the turn warning: back to the game view (leaving typing mode does it), the draft kept for later (💬
+ * "Play now" on the turn warning: back to the game view, the draft kept for later (💬
  * reopens it).
  */
 export function playNow() {
   exitTyping();
+  toGameView();
 }
 
 /**
@@ -455,7 +453,8 @@ function drawTurnWarning(shown) {
 }
 
 /**
- * Sends what's typed; typing mode stays open (the Send button never takes the focus) for quick back-and-forth.
+ * Sends what's typed. Typing mode stays open (the Send button never takes the focus) for quick back-and-forth; on my
+ * turn it closes and the page goes back to the game.
  * @param {Send} send
  */
 export function sendTyped(send) {
@@ -464,6 +463,8 @@ export function sendTyped(send) {
   if (!text) return;
   send('ch', { text });
   input.value = '';
+  // on my turn the message was the last thing before playing: back to the game (Nikhil, 2026-12-18)
+  if (isMyTurn()) playNow();
 }
 
 /** The round's show was open at the last redraw. */

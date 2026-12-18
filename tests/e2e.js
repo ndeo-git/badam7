@@ -1331,32 +1331,45 @@ S.chat = async () => {
   { const warn = (await boxes(a, '#turnwarn'))[0], felt = (await boxes(a, '.felt'))[0];
     ok(await a.evaluate(() => document.body.classList.contains('typing') && document.activeElement.id === 'msg') && /your turn/.test(await txt(a, '#turnwarn')) && felt.b <= warn.t + 0.5, 'chat: my turn while typing: the keyboard stays, a warning above the input, the table above it', { warn, felt }); }
   await a.keyboard.type('before I play'); await a.keyboard.press('Enter'); await advance(a, 200);
-  ok(acts(fb, code).some(x => x.t === 'ch' && x.d.text === 'before I play'), 'chat: a message still goes out on my turn');
-  await a.keyboard.type('my draft'); await click(a, '#turnwarn [data-a=chatplay]'); await advance(a, 300);
+  ok(acts(fb, code).some(x => x.t === 'ch' && x.d.text === 'before I play') && await a.evaluate(() => !document.body.classList.contains('typing')), 'chat: a message still goes out on my turn, and the keyboard closes');
+  await click(a, '#chatsec .ctype'); await advance(a, 200); await a.keyboard.type('my draft'); await click(a, '#turnwarn [data-a=chatplay]'); await advance(a, 300);
   ok(await a.evaluate(() => !document.body.classList.contains('typing') && document.activeElement.id !== 'msg') && await a.inputValue('#msg') === 'my draft' && await a.isVisible('#hand'), 'chat: Play now: back to the hand, the draft kept');
-  // the game view: the table at the top (as after a deal), held through layout changes until I scroll myself
+  // the game view (the table at the top, as after a deal): only my turn, a deal, Play now and Send on my turn go there
   const feltOff = () => a.evaluate(() => Math.round(document.querySelector('.felt').getBoundingClientRect().top - parseFloat(getComputedStyle(document.querySelector('.felt')).scrollMarginTop)));
   ok(Math.abs(await feltOff()) <= 2, 'game view: Play now goes back to the table at the top', await feltOff());
-  { const played = chatTable(5, { chat, turn: 1, mv: 60 }); played.hands[0] = played.hands[0].slice(1); put(code, played); await advance(a, 1500); }
-  ok(Math.abs(await feltOff()) <= 2, 'game view: a card played (the hand loses one) leaves the table at the top', await feltOff());
-  await a.mouse.move(200, 400); await a.mouse.wheel(0, 300); await advance(a, 500);
-  { const away = await feltOff(); put(code, chatTable(5, { chat, turn: 2, mv: 61 })); await advance(a, 1500);
-    ok(away < -100 && Math.abs((await feltOff()) - away) <= 2, 'game view: after scrolling by hand, a move doesn’t pull the page back', [away, await feltOff()]); }
-  put(code, chatTable(5, { chat, turn: 0, mv: 62 })); await advance(a, 4000); // the last move's animation, then the turn
-  ok(Math.abs(await feltOff()) <= 2, 'game view: my turn goes back to the table at the top', await feltOff());
   await click(a, '#chatb'); await advance(a, 200);
   ok(await a.evaluate(() => document.body.classList.contains('typing')) && await a.isVisible('#turnwarn') && await a.inputValue('#msg') === 'my draft', 'chat: 💬 reopens typing with the draft (with the warning on my turn)');
   put(code, chatTable(5, { chat, turn: 2, mv: 45 })); await advance(a, 1500);
   ok(await a.isHidden('#turnwarn') && await a.evaluate(() => document.body.classList.contains('typing')), 'chat: my turn over: the warning goes, typing goes on');
   await a.mouse.click(200, 20); await advance(a, 200);
   ok(await a.evaluate(() => !document.body.classList.contains('typing')), 'chat: a tap outside the input closes typing mode');
+  { // nothing else moves the page in a round: scrolled to show the chat a little, the hand losing a row, moves and
+    // messages leave it where it is; my turn goes back to the game view
+    const many = ['1H', '3H', '13H', '1D', '2D', '12D', '13D', '1C', '2C', '3C', '11C', '12C'];
+    const mine = (cards, o) => { const st = chatTable(5, o); st.hands[0] = cards; return st; };
+    const top = () => a.evaluate(() => Math.round(document.querySelector('.felt').getBoundingClientRect().top));
+    put(code, mine(many, { chat, turn: 1, mv: 60 })); await advance(a, 1500);
+    await a.evaluate(() => document.querySelector('.felt').scrollIntoView({ block: 'start' })); await a.mouse.move(200, 400); await a.mouse.wheel(0, 150); await advance(a, 500);
+    const before = await top(), rows = () => a.evaluate(() => new Set([...document.querySelectorAll('#hand .cd')].map(c => c.offsetTop)).size), rowsBefore = await rows();
+    put(code, mine(many.slice(0, 4), { chat: chat = chat.concat([{ w: 'Kaka', t: 'a move and a message', k: PIDS.K, at: T0 + 35000 }]), turn: 2, mv: 61 })); await advance(a, 2500);
+    put(code, mine(many.slice(0, 4), { chat, turn: 3, mv: 62 })); await advance(a, 2500);
+    ok(rowsBefore === 2 && await rows() === 1 && Math.abs((await top()) - before) <= 1, 'game view: scrolled down a little, the hand losing a row, moves and messages don’t move the page', [rowsBefore, await rows(), before, await top()]);
+    put(code, mine(many.slice(0, 4), { chat, turn: 0, mv: 63 })); await advance(a, 4000); // the last move's animation, then the turn
+    ok(Math.abs(await feltOff()) <= 2, 'game view: my turn goes back to the table at the top', await feltOff());
+    // Send on my turn: the message goes, the keyboard closes, back to the game view (the draft was the message)
+    await a.evaluate(() => scrollBy(0, 200)); await advance(a, 200);
+    await click(a, '#chatb'); await advance(a, 200); await a.keyboard.type(' now'); await a.keyboard.press('Enter'); await advance(a, 300);
+    ok(acts(fb, code).some(x => x.t === 'ch' && x.d.text === 'my draft now') && await a.evaluate(() => !document.body.classList.contains('typing')) && Math.abs(await feltOff()) <= 2, 'game view: Send on my turn sends, closes the keyboard and goes back to the table', await feltOff());
+    await a.evaluate(() => { document.getElementById('msg').value = 'my draft'; }); // the draft the steps below expect
+    put(code, mine(many.slice(0, 4), { chat, turn: 2, mv: 64 })); await advance(a, 1500);
+  }
   // the line off in ⚙: messages still reach the section and the count
   await click(a, '#gear'); await click(a, '#setpanel [data-a=myb]'); await click(a, '[data-a=gearx]'); await a.evaluate(() => document.querySelector('.felt').scrollIntoView({ block: 'start' })); await advance(a, 300);
-  put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: 'line off', k: PIDS.K, at: T0 + 40000 }]), turn: 2, mv: 46 })); await advance(a, 300);
+  put(code, chatTable(5, { chat: chat = chat.concat([{ w: 'Kaka', t: 'line off', k: PIDS.K, at: T0 + 40000 }]), turn: 2, mv: 66 })); await advance(a, 300);
   ok(await a.isVisible('#chatline') && /line off/.test(await txt(a, '#chatline')) && (await a.locator('#cbubs .cb').count()) === 0 && /line off/.test(await txt(a, '#chatlog')) && await txt(a, '#unread') === '1', 'chat: bubbles off: the message in the line at the top, in the section and counted');
   // the round's show closes typing mode, keeping the draft
   await click(a, '#chatb'); await advance(a, 200); ok(await a.evaluate(() => document.body.classList.contains('typing')), 'chat: typing again (the draft waits)');
-  { const end = chatTable(5, { chat, turn: 2, mv: 47 }); end.hands[1] = []; put(code, { ...end, phase: 'over', winner: 1, lastPts: end.hands.map(h => h.length), fr: 2 }); }
+  { const end = chatTable(5, { chat, turn: 2, mv: 67 }); end.hands[1] = []; put(code, { ...end, phase: 'over', winner: 1, lastPts: end.hands.map(h => h.length), fr: 2 }); }
   await advanceUntil(a, async () => await a.isVisible('#show'), 15000, 'the round’s show');
   ok(await a.evaluate(() => !document.body.classList.contains('typing')) && await a.inputValue('#msg') === 'my draft', 'chat: the round’s show closes typing mode and keeps the draft');
   ok(!a.errors.length, 'chat flow: no page errors', a.errors); await a.ctxClose();

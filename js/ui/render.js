@@ -36,7 +36,7 @@ import {
 import { checkReactions, checkAnnouncements, drawHostPrompt, drawUpdateBanner } from './social.js?v=A.25';
 import { drawSettingsPanel, setupPanel, lobbySettings } from './settings-panel.js?v=A.25';
 import { checkChat, drawChat, drawTyping, closeChat, clearBubbles } from './chat.js?v=A.25';
-import { holdGameView, keepGameView } from './gameview.js?v=A.25';
+import { toGameView } from './gameview.js?v=A.25';
 import { roundEndFeedback, matchEndFeedback } from './feedback.js?v=A.25';
 import { drawWatcherChip, drawSpeakState, drawJoinBadge } from './watchers.js?v=A.25';
 import {
@@ -124,7 +124,6 @@ export function render() {
     '--x',
     (state.phase === 'play' || isFinale()) && byId('hand').offsetHeight < 90 ? '56px' : '0px'
   );
-  keepGameView(); // a card played or the turn bar changing never moves the table off the top
   drawMiddle(me);
   drawGoBar(me);
   byId('invite').hidden = !session.tableCode || inLobby(); // the lobby's Players card has the invite (A.18)
@@ -202,7 +201,7 @@ function drawRecentLine() {
 }
 
 /**
- * After a deal the page moves to the game view and holds it, once the fonts have loaded (late fonts change the header
+ * After a deal the page moves to the game view, once the fonts have loaded (late fonts change the header
  * height).
  */
 function scrollToBoardOnDeal() {
@@ -211,7 +210,7 @@ function scrollToBoardOnDeal() {
   if (round && round !== lastScrolledRound && session.hasState) {
     const scroll = () =>
       setTimeout(() => {
-        holdGameView(true);
+        toGameView(true);
       }, 100);
     Promise.race([
       document.fonts ? document.fonts.ready : 0,

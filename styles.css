@@ -2665,6 +2665,13 @@ body.go #updb {
   bottom: calc(54px + 61px + env(safe-area-inset-bottom));
 }
 
+/* the browser never scrolls the page by itself to keep what's on screen in place (scroll anchoring): when the hand
+   loses a row, the table stays put and the chat below it moves up (A.25, Nikhil) */
+html,
+body {
+  overflow-anchor: none;
+}
+
 /* ---- Chat (A.25): the newest message at the top, the chat section under the hand, typing mode ---- */
 /* the newest message: one line at the top (just above the input while typing); a tap goes to the chat section */
 #chatline {
