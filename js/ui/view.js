@@ -377,7 +377,10 @@ export function limitBustText() {
 // Lines shared by several screens
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The settings summary: "Hints off · AI: Easy, Hard · 45 s timer · 5 rounds". Plain text. */
+/**
+ * The settings summary, in the setup screen's order (game length, play, then the table: Nikhil, 2026-12-18):
+ * "5 rounds · Hints off · AI: Easy, Hard · 45 s timer · “Deo family” · Watchers with the link". Plain text.
+ */
 export function settingsSummary() {
   const settings = tableSettings();
   const aiSeats = game().seats.filter(seat => seat.isAI);
@@ -386,7 +389,9 @@ export function settingsSummary() {
   let lengthWords = 'Limit ' + length.value;
   if (length.type === 'open') lengthWords = 'Open-ended';
   else if (length.type === 'rounds') lengthWords = length.value + ' round' + (length.value > 1 ? 's' : '');
+  const name = tableName();
   return [
+    lengthWords,
     'Hints ' + (settings.hints ? 'on' : 'off'),
     aiSeats.length
       ? 'AI: ' +
@@ -395,7 +400,8 @@ export function settingsSummary() {
           .join(', ')
       : '',
     settings.turnTimerSeconds ? settings.turnTimerSeconds + ' s timer' : 'No timer',
-    lengthWords,
+    name ? '“' + name + '”' : '',
+    settings.watchers === 'none' ? 'No watchers' : 'Watchers with the link',
   ]
     .filter(Boolean)
     .join(' · ');

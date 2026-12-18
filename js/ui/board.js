@@ -322,6 +322,92 @@ export function drawChips() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Fitting the round on the screen (A.25)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The pile never gets narrower than this; below it the page scrolls instead. */
+const PILE_MIN_PX = 150;
+/** Steps of the search for the widest pile that fits. */
+const FIT_STEPS = 10;
+/** Room kept between the hand and the emoji line. */
+const FIT_GAP_PX = 4;
+/** The rows of my hand that always fit with the table; more scroll. */
+const HAND_ROWS_SHOWN = 2;
+
+/**
+ * How far my hand reaches below its first rows.
+ * @param {number} rows  The rows that must show.
+ * @returns {number} px below the bottom of those rows (0 when the hand has no more).
+ */
+function handRowsBeyond(rows) {
+  // layout positions, not drawn ones: playable cards bob up and would look like a row of their own
+  const cards = /** @type {HTMLElement[]} */ ([...byId('hand').querySelectorAll('.cd')]);
+  const tops = [...new Set(cards.map(card => card.offsetTop))].sort((a, b) => a - b);
+  if (tops.length <= rows) return 0;
+  const bottomOf = /** @param {HTMLElement[]} list */ list =>
+    Math.max(...list.map(card => card.offsetTop + card.offsetHeight));
+  return Math.max(0, bottomOf(cards) - bottomOf(cards.filter(card => card.offsetTop <= tops[rows - 1])));
+}
+
+/** What the last fit was for, and the pile width it chose ('' = no limit). */
+let fitKey = '';
+let fittedWidth = '';
+
+/**
+ * In a round, the pile narrows (only as far as needed) so the felt, the turn bar, the hand and the emoji line fit on
+ * the screen together under the header. The chat bubbles' bands (A.25) took 80 px that short phones didn't have;
+ * the strips were already at their smallest there, so only the pile's width can give. Typing mode fits the table its
+ * own way (ui/chat.js).
+ * @param {boolean} [force]  Fit again even if nothing seems to have changed (after typing mode).
+ */
+export function fitBoard(force) {
+  const board = byId('board');
+  if (document.body.classList.contains('typing')) return;
+  const chipsShown = !!byId('chT').firstChild;
+  const me = byId('me');
+  const emo = byId('emo');
+  const key = [
+    innerWidth,
+    innerHeight,
+    chipsShown,
+    me.offsetHeight,
+    emo.hidden,
+    byId('go').hidden,
+    document.body.className,
+  ].join('|');
+  if (key === fitKey && !force) {
+    board.style.maxWidth = fittedWidth;
+    return;
+  }
+  fitKey = key;
+  board.style.maxWidth = '';
+  fittedWidth = '';
+  if (!chipsShown) return;
+  const felt = /** @type {HTMLElement} */ (document.querySelector('.felt'));
+  const header = /** @type {HTMLElement} */ (document.querySelector('header'));
+  // the emoji line, or the bar above it when something waits there (#go)
+  const go = byId('go');
+  const bars = [emo, go].filter(element => !element.hidden && element.offsetHeight);
+  const bottom = Math.min(innerHeight, ...bars.map(element => element.getBoundingClientRect().top));
+  const room = bottom - header.offsetHeight - FIT_GAP_PX;
+  const lowest = me.offsetHeight ? me : byId('status');
+  // two rows of cards must show (Nikhil, 2026-12-18); a third, at the start of a round with few players, may scroll
+  const extraRows = me.offsetHeight ? handRowsBeyond(HAND_ROWS_SHOWN) : 0;
+  const needed = () => lowest.getBoundingClientRect().bottom - extraRows - felt.getBoundingClientRect().top;
+  if (needed() <= room) return;
+  let low = PILE_MIN_PX;
+  let high = board.offsetWidth;
+  for (let step = 0; step < FIT_STEPS; step++) {
+    const middle = (low + high) / 2;
+    board.style.maxWidth = middle + 'px';
+    if (needed() > room) high = middle;
+    else low = middle;
+  }
+  fittedWidth = Math.floor(low) + 'px';
+  board.style.maxWidth = fittedWidth;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Turn bar and countdown
 // ---------------------------------------------------------------------------------------------------------------
 

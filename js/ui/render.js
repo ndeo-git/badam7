@@ -21,6 +21,7 @@ import {
   showPassStamp,
   announceYourTurn,
   oldHostTwoCardsBell,
+  fitBoard,
 } from './board.js?v=A.25';
 import {
   syncShowWithState,
@@ -125,6 +126,7 @@ export function render() {
   );
   drawMiddle(me);
   drawGoBar(me);
+  fitBoard(); // after the bars at the bottom are drawn: the round fits above them
   byId('invite').hidden = !session.tableCode || inLobby(); // the lobby's Players card has the invite (A.18)
   drawChatLog();
   placeBubbles();

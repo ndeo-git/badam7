@@ -20,7 +20,7 @@ import { saveHostKey } from '../sync/access.js?v=A.25';
 import { cleanName, cleanTableName, REACTION_EMOJI } from '../engine/actions.js?v=A.25';
 import { byId, toast, vibrate, reducedMotion } from './dom.js?v=A.25';
 import { errorBuzz, toggleSound, isSoundOn, showSoundButton } from './sound.js?v=A.25';
-import { live } from './board.js?v=A.25';
+import { live, fitBoard } from './board.js?v=A.25';
 import { closeShow, revealAll, showOpen, championShowing, showRunning } from './show.js?v=A.25';
 import { render } from './render.js?v=A.25';
 import {
@@ -41,6 +41,7 @@ import {
   closeChat,
   closeChatOutside,
   enterTyping,
+  playNow,
   sendTyped,
   inputLeft,
   followViewport,
@@ -356,6 +357,9 @@ export function handleAction(button, event) {
     case 'chattype':
       enterTyping();
       break;
+    case 'chatplay':
+      playNow();
+      break;
     case 'chathist':
       openHistory();
       break;
@@ -515,6 +519,7 @@ export function wireControls() {
   byId('chatsend').addEventListener('pointerdown', event => event.preventDefault());
   byId('msg').addEventListener('blur', inputLeft);
   followViewport();
+  addEventListener('resize', () => fitBoard());
 }
 
 export { showRunning };

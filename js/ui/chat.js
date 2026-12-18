@@ -11,7 +11,7 @@
  * Typing mode places the input from visualViewport (iOS Safari doesn't resize the page for the keyboard; Android
  * Chrome does), and shrinks only the pile to fit: the seats, card counts and bubble bands keep their size.
  *
- * Depends on: session.js, storage.js, ui/view.js, ui/dom.js, ui/show.js. Never put here: Firebase code (requests go
+ * Depends on: session.js, storage.js, ui/view.js, ui/dom.js, ui/show.js, ui/board.js (fitting the round). Never put here: Firebase code (requests go
  * through the send function controls.js passes in), game rules, or what a phrase means to the game (a game module
  * names its phrase ids; their wording is here).
  */
@@ -21,6 +21,7 @@ import { storage } from '../storage.js?v=A.25';
 import { byId, escapeHtml, bubble } from './dom.js?v=A.25';
 import { showOpen } from './show.js?v=A.25';
 import { game, mySeat, seatColor, activeGame } from './view.js?v=A.25';
+import { fitBoard } from './board.js?v=A.25';
 
 /** @typedef {import('../model/schema.js').ChatMessage} ChatMessage */
 /** @typedef {(type: string, data: Object<string, *>) => void} Send */
@@ -198,7 +199,7 @@ function watcherLine(name, text) {
 // The 💬 tray and the history sheet
 // ---------------------------------------------------------------------------------------------------------------
 
-/** It's my turn in a round: typing isn't offered (the hand must stay in view); phrases and reactions still are. */
+/** It's my turn in a round: typing mode then shows a warning with a way back to the hand. */
 export function isMyTurn() {
   const state = session.gameState;
   return !!state && state.phase === 'play' && mySeat() >= 0 && state.turn === mySeat();
@@ -211,11 +212,9 @@ function drawUnread() {
   if (history) history.textContent = 'History' + (unreadCount ? ` · ${unreadCount} new` : '');
 }
 
-/** The button that opens typing mode, or why it's not offered now. */
+/** The button that opens typing mode (also on my turn: a message may be urgent, Nikhil 2026-12-18). */
 function typeButtonHtml() {
-  return isMyTurn()
-    ? '<button type="button" class="ctype" disabled>⌨ Type after your turn</button>'
-    : '<button type="button" class="ctype" data-a="chattype">⌨ Type a message…</button>';
+  return '<button type="button" class="ctype" data-a="chattype">⌨ Type a message…</button>';
 }
 
 /** Draws the tray's contents (the phrases, typing, history). */
@@ -238,11 +237,11 @@ function setTray(open) {
 }
 
 /**
- * 💬: back to typing if a draft waits (and it isn't my turn), otherwise the tray opens or closes.
+ * 💬: back to typing if a draft waits, otherwise the tray opens or closes.
  */
 export function chatButton() {
   const draft = /** @type {HTMLInputElement} */ (byId('msg')).value.trim();
-  if (draft && !isMyTurn()) return enterTyping();
+  if (draft) return enterTyping();
   setTray(byId('chattray').hidden);
 }
 
@@ -319,9 +318,13 @@ export function closeChatOutside(target) {
 // Typing mode
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The input bar's height, the watchers' line kept free just above it, and the gap below the table. */
+/**
+ * The input bar's height, the line kept free just above it (the watchers' line, or the taller "your turn" warning),
+ * and the gap below the table.
+ */
 const BAR_PX = 56;
 const WATCHER_LINE_PX = 30;
+const TURN_WARNING_PX = 50;
 const TABLE_GAP_PX = 4;
 /** The pile's narrowest width while typing, and the widest (the board's own max-width). */
 const PILE_MIN_PX = 90;
@@ -337,7 +340,6 @@ export const isTyping = () => document.body.classList.contains('typing');
  * the table fitted above. Called straight from a tap, so the phone opens its keyboard.
  */
 export function enterTyping() {
-  if (isMyTurn()) return;
   setTray(false);
   byId('chatsheet').hidden = true;
   document.body.classList.add('typing');
@@ -345,6 +347,7 @@ export function enterTyping() {
   const input = /** @type {HTMLInputElement} */ (byId('msg'));
   input.focus({ preventScroll: true });
   readViewport();
+  drawTurnWarning(isMyTurn());
   fitTable();
 }
 
@@ -354,8 +357,34 @@ export function exitTyping() {
   byId('chatbar').hidden = true;
   const input = byId('msg');
   if (document.activeElement === input) input.blur();
+  drawTurnWarning(false);
   byId('board').style.maxWidth = '';
+  fitBoard(true);
   placeBubbles();
+}
+
+/**
+ * "Play now" on the turn warning: back to the hand, the draft kept for later (💬 reopens it).
+ */
+export function playNow() {
+  exitTyping();
+  try {
+    byId('me').scrollIntoView({ block: 'nearest' });
+  } catch (error) {
+    // older browsers: no scrolling options
+  }
+}
+
+/**
+ * The warning above the input while it's my turn and I'm typing: the turn chime plays as usual, and I choose when to
+ * go back to the hand, so a message about the game can still go out first.
+ * @param {boolean} shown
+ */
+function drawTurnWarning(shown) {
+  const warning = byId('turnwarn');
+  if (warning.hidden === !shown) return;
+  warning.hidden = !shown;
+  document.body.classList.toggle('turnwarn', shown);
 }
 
 /**
@@ -374,16 +403,17 @@ export function sendTyped(send) {
 let showWasOpen = false;
 
 /**
- * After each state: a show starting closes the tray, the history and typing mode, and my turn closes typing mode
- * (the draft stays, the hand shows and the usual turn alert plays). While typing the table is fitted again, since
- * the seats may have changed.
+ * After each state: a show starting closes the tray, the history and typing mode (the draft stays). On my turn,
+ * typing mode stays open with a warning above the input. While typing the table is fitted again, since the seats
+ * may have changed.
  */
 export function drawTyping() {
   const showing = showOpen();
   if (showing && !showWasOpen) closeChat();
   showWasOpen = showing;
   if (!isTyping()) return;
-  if (isMyTurn() || showing) return exitTyping();
+  if (showing) return exitTyping();
+  drawTurnWarning(isMyTurn());
   fitTable();
 }
 
@@ -400,7 +430,8 @@ function readViewport() {
 
 /** The widest pile that keeps the whole table above the input bar; the seats and bubble bands keep their size. */
 function fitTable() {
-  const room = readViewport() - BAR_PX - WATCHER_LINE_PX - TABLE_GAP_PX;
+  const line = byId('turnwarn').hidden ? WATCHER_LINE_PX : TURN_WARNING_PX;
+  const room = readViewport() - BAR_PX - line - TABLE_GAP_PX;
   const felt = /** @type {HTMLElement} */ (document.querySelector('.felt'));
   const board = byId('board');
   board.style.maxWidth = PILE_MAX_PX + 'px';

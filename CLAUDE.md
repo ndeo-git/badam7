@@ -138,8 +138,10 @@ family and relatives over WhatsApp links. No accounts for players.
     - `chat`: bubbles at the sender's seat (by player id, and by name for an older host's message), one per seat, 2
       lines, never over the pile, the hand or each other, at 3, 5 and 8 players on 375×667 and 430×932; how long they
       stay; the watchers' line; the 💬 tray (a phrase sent with its id) and the history count; typing mode with a
-      stubbed `visualViewport` (the table fits above the input, Send keeps the focus, my turn and the round's show
-      close it and keep the draft, 💬 reopens it); bubbles off; reduced motion (A.25). `mixed` exchanges chat both ways.
+      stubbed `visualViewport` (the table fits above the input, Send keeps the focus, my turn shows the warning and
+      Play now keeps the draft, the round's show closes it, 💬 reopens it); the round fits (the table, two rows of
+      cards and the emoji line on six phone sizes); bubbles off; reduced motion (A.25). `mixed` exchanges chat both
+      ways.
   - `node tests/compare.js [--estimate]`: compares this run with `tests/out/baseline/`:
     - replay states, parsed (key order ignored);
     - screenshots, pixel by pixel (scattered anti-aliasing and dithering are ignored);
@@ -786,10 +788,13 @@ Done phases and their detailed plans: CHANGELOG.md.
       - **As built:** those 75 px were the empty ends of the piles mid-round; a pile that reaches its A or K fills
         them. So every round now has two fixed bands, 40 px each (plus the 7 px gaps already there), between the seat
         rows and the pile, and the pile's strips give back the space where they can (`--bands` in the strip-height
-        formula). With bubbles off in ⚙ the bands go. The cost: at 390×844 the strips are already at their largest, so
-        the felt grows by 80 px in a round; the hand still fits, and the points and recent-moves lines move below the
-        fold. On a short phone the strips are already at their smallest, so the page scrolls 80 px more (the turn's
-        scroll brings the hand into view). The three in-round screenshots change (new baselines).
+        formula). With bubbles off in ⚙ the bands go.
+      - **The round fits** (Nikhil, 2026-12-18, after trying it: on small phones the cards needed scrolling): with
+        the table at the top, the felt, the turn bar, two rows of my cards and the emoji line always fit. The pile
+        narrows only as far as needed (`fitBoard` in `board.js`; never below 150 px; a third row of cards may
+        scroll). On phones under 700 px tall the bubbles are one line, so the bands take 22 px each instead of 40.
+        Measured pile widths: 360×640 203 px and 375×667 228 px (A.24: about 340); 360×740 263; 390×844 and taller
+        unchanged.
     - **How long** (decided): 4 s, plus a second per 30 characters, up to 7 s.
     - Your own message bubbles at your seat too, as the sign it was sent.
     - **Watchers' messages:** one line at a time where the table's notices already show (over the header, as A.21's
@@ -822,10 +827,11 @@ Done phases and their detailed plans: CHANGELOG.md.
     - **Keyboard height:** from `visualViewport` (its `resize` and `scroll` events: height and offsetTop). iOS
       Safari doesn't resize the page for the keyboard and Android Chrome does, so the bar is placed from the visual
       viewport on both. Without `visualViewport`, the input simply sits at the bottom and the page scrolls, as today.
-    - **My turn while typing:** the keyboard closes on its own (the input loses focus), the draft is kept, the hand
-      shows, and the normal turn alert plays. 💬 reopens typing mode with the draft.
+    - **My turn while typing** (as changed 2026-12-18): the keyboard stays, the normal turn alert plays, and a
+      warning above the input offers "Play now", which closes the keyboard, keeps the draft and shows the hand. 💬
+      reopens typing mode with the draft.
     - **Send keeps the keyboard open** (the Send button never takes the focus; Enter sends too), for quick
-      back-and-forth, until my turn or a tap outside the input.
+      back-and-forth, until a tap outside the input or Play now.
     - **The round's show or the champion screen** closes typing mode the same way, keeping the draft.
   - **5. Settings and access:**
     - **Mute:** "Chat bubbles: On / Off" in ⚙ My settings, per phone. Off hides the bubbles and the watchers' line;
@@ -855,8 +861,10 @@ Done phases and their detailed plans: CHANGELOG.md.
       and typing mode.
     - **Before release:** a real iPhone and a real Android phone, since keyboards and `visualViewport` differ.
   - **Decided** (Nikhil, 2026-12-18):
-    1. **No typing on my own turn:** "Type a message…" shows as "Type after your turn" (disabled); phrases and
-       reactions still work.
+    1. **Typing on my own turn** (changed 2026-12-18, after trying it: a message about the game may need to go out
+       before my move): allowed. If my turn comes while I type, the keyboard stays, the turn chime plays as usual,
+       and a red "🔔 It’s your turn · Play now" warning sits above the input; Play now goes back to the hand and
+       keeps the draft for 💬. (First built as "no typing on my turn", with my turn closing the keyboard.)
     2. **A bubble stays** 4 s, plus a second per 30 characters, up to 7 s.
     3. **The phrase list** stays as above.
     4. **My own message** shows at my seat.
@@ -867,6 +875,9 @@ Done phases and their detailed plans: CHANGELOG.md.
     - The history's input is a "Type a message…" button that opens typing mode (the keyboard opens from that tap).
     - Typing mode keeps a 30 px line free between the table and the input for the watchers' line.
     - The module is `js/ui/chat.js`; the old chat panel and its code in `social.js` are gone.
+    - **Settings in one order** (Nikhil, 2026-12-18): the one-line settings summary (the lobby's ⚙ Settings, the
+      round-end line with Edit, other players' "Table: …" in ⚙) follows the setup screen: game length, hints, AI,
+      timer, then the table's name and watchers. The ⚙ panel itself already did.
   - **Order** (a commit each): `k` and `q` with the host; bubbles; the tray; the history; typing mode; mute and
     reduced motion; the checks and the version.
 

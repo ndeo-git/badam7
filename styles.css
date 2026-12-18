@@ -2908,3 +2908,45 @@ body.typing .felt {
 body.typing .stack {
   --st: 18cqw;
 }
+/* my turn while typing (A.25): a warning above the input, with the way back to the hand */
+#turnwarn {
+  position: absolute;
+  left: var(--sp-2);
+  right: var(--sp-2);
+  bottom: calc(100% + 3px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 2px 4px 2px var(--sp-3);
+  border-radius: 14px;
+  background: #c3142d;
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 3px 12px #0006;
+}
+#turnwarn[hidden] {
+  display: none;
+}
+#turnwarn button {
+  background: #fff;
+  color: #c3142d;
+}
+body.turnwarn #wline {
+  display: none;
+}
+/* short phones (A.25): one-line bubbles, so the bands take half the room and the pile stays readable */
+@media (max-height: 700px) {
+  .felt {
+    --bands: 44px;
+  }
+  .bubrow {
+    height: 22px;
+  }
+  .sbub {
+    max-height: 22px;
+  }
+  .sbub span {
+    -webkit-line-clamp: 1;
+  }
+}
